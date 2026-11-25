@@ -159,6 +159,8 @@ function fmtDate(ts: string): string {
 }
 
 onMounted(load)
+
+useHead({ title: 'Files' })
 </script>
 
 <template>

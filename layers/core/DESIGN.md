@@ -36,6 +36,11 @@ Reach for these before writing your own markup. They hold the styling, so a fix 
 - Show on the page only what the user needs right now: short labels, validation errors, and a short note on why a control is disabled (`help="Set by the platform operator."`).
 - No subtitle that repeats the page title.
 
+## Page titles
+
+- **Every page sets its own document title** with `useHead({ title })`: the most specific thing on screen (the record, view, conversation or file name, with a generic noun while it loads), else the page heading. It's what the browser's tabs and back-button history show.
+- **Set only the page's part.** Shells add the rest with `useTitleSuffix()`: the active app in the default layout, `Admin` in the admin layout, `Settings` in the org settings shell, then the site name at the end (`Liam O'Connor · CRM · Go Apps`). A shell page with its own children (like the org settings shell) calls `useTitleSuffix('…')` itself.
+
 ## Containers and rows
 
 - **Content sits in cards, not loose on the page background.** Each list, form section or group of controls is a `UCard`: its title (with any badge or actions) in `#header`, its rows or fields in the body, its main action ("Add …") in `#footer` when it has one. The page background holds only the page title and the cards.

@@ -61,6 +61,8 @@ async function onSetGroupMode(groupMode: 'audiences' | 'teams') {
     await refresh()
   }
 }
+
+useHead({ title: 'Settings' })
 </script>
 
 <template>

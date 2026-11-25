@@ -68,6 +68,8 @@ onMounted(async () => {
     message.value = e?.data?.statusMessage || 'Could not load your organizations.'
   }
 })
+
+useHead({ title: () => status.value === 'pick' ? 'Choose an organization' : status.value === 'error' ? 'Sign-in failed' : 'Continuing sign-in' })
 </script>
 
 <template>

@@ -82,6 +82,8 @@ function pagePath(url: string | null): string {
     return url
   }
 }
+
+useHead({ title })
 </script>
 
 <template>

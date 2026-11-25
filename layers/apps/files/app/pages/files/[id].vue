@@ -234,6 +234,8 @@ onMounted(async () => {
   // Docs and sites open straight into edit mode.
   if (isEditable.value) editing.value = true
 })
+
+useHead({ title: () => item.value?.title || 'File' })
 </script>
 
 <template>

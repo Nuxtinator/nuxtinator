@@ -788,6 +788,8 @@ const handleDelete = async () => {
     deleting.value = false
   }
 }
+
+useHead({ title: 'Users' })
 </script>
 
 <template>

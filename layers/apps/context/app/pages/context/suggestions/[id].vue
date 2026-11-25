@@ -145,6 +145,8 @@ const confirmCopy = computed(() => {
     color: 'primary' as const
   }
 })
+
+useHead({ title: () => set.value ? `Suggested changes to ${set.value.portfolio_name}` : 'Suggestion' })
 </script>
 
 <template>

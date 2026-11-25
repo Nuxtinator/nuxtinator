@@ -224,6 +224,8 @@ async function togglePreview() {
   }
   previewOn.value = !previewOn.value
 }
+
+useHead({ title: () => isNew.value ? 'New widget' : saved.value?.name || 'Widget' })
 </script>
 
 <template>

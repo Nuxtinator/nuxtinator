@@ -93,6 +93,8 @@ async function allow() {
     fail(e?.data?.statusMessage || 'Could not start sign-in for this site.')
   }
 }
+
+useHead({ title: 'Connect feedback widget' })
 </script>
 
 <template>

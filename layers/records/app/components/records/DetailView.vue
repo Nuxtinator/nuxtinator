@@ -77,6 +77,7 @@ watch([typeKey, orgKey], async ([key, org]) => {
 
 const { record, pending, error, refresh, patchFields } = useRecordsRecord(typeKey, recordId)
 const shareConfirm = useRecordsShareConfirm()
+if (!props.embedded) useHead({ title: () => record.value?.name || undefined })
 
 // The back link goes wherever the user came from (a meeting the task was
 // opened from, a contact's timeline, ...) — the router stashes the SPA

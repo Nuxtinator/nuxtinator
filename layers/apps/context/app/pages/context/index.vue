@@ -2,6 +2,8 @@
 definePageMeta({ middleware: 'auth' })
 
 const sidebarOpen = ref(false)
+
+useHead({ title: 'Context' })
 </script>
 
 <template>

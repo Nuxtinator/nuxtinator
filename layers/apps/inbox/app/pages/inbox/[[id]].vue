@@ -345,6 +345,14 @@ async function onSaveIdentity(patch: { alias?: string | null, signature?: string
     toast.add({ title: 'Save failed', description: err instanceof Error ? err.message : undefined, color: 'error' })
   }
 }
+
+useHead({
+  title: () => {
+    const c = thread.value?.conversation
+    return c?.subject || c?.counterpartyName || thread.value?.channel?.value
+      || viewLabel.value.charAt(0).toUpperCase() + viewLabel.value.slice(1)
+  }
+})
 </script>
 
 <template>

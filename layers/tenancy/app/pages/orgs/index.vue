@@ -9,6 +9,8 @@ const { orgs, pending, refresh } = await useUserOrgs()
 const isOperatorAdmin = computed(() => !!(user.value as { is_admin?: boolean } | null)?.is_admin)
 
 const statusLabel = (org: { suspended: boolean }) => org.suspended ? 'Suspended' : 'Active'
+
+useHead({ title: 'Organizations' })
 </script>
 
 <template>

@@ -88,6 +88,8 @@ const onToggle = async (app: OrgApp) => {
     })
   }
 }
+
+useHead({ title: 'Apps' })
 </script>
 
 <template>

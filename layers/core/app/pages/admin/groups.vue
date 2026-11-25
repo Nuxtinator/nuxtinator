@@ -12,6 +12,8 @@ const searchUsers = async (q: string): Promise<GroupsManagerUser[]> => {
   const res = await $fetch<{ rows: GroupsManagerUser[] }>('/api/admin/users', { query: { q, pageSize: 50, sort: 'display_name', dir: 'asc' } })
   return res.rows
 }
+
+useHead({ title: 'Groups' })
 </script>
 
 <template>

@@ -20,6 +20,8 @@ useHead({
     dir: () => activeLocale.value?.dir ?? uiLocale.value.dir ?? 'ltr'
   }
 })
+
+useTitleSuffix(null)
 </script>
 
 <template>

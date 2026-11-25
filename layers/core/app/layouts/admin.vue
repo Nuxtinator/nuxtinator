@@ -5,6 +5,7 @@ const route = useRoute()
 const mobileOpen = ref(false)
 
 const { sections } = await useAdminSections()
+useTitleSuffix('Admin')
 
 // Build a two-level tree from the flat section list. Sections with a
 // `parent` matching another section's `path` render indented underneath

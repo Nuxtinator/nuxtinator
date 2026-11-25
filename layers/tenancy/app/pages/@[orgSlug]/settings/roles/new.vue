@@ -49,6 +49,8 @@ const submit = async () => {
     saving.value = false
   }
 }
+
+useHead({ title: 'New custom role' })
 </script>
 
 <template>

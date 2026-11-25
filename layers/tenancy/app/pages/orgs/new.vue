@@ -63,6 +63,8 @@ async function onSubmit() {
     loading.value = false
   }
 }
+
+useHead({ title: 'Create organization' })
 </script>
 
 <template>

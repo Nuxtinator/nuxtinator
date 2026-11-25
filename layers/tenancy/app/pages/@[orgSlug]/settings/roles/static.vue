@@ -165,6 +165,8 @@ const labelFor = (s: CellState) => ({
   granted: 'Added (+)',
   revoked: 'Removed (−)'
 }[s])
+
+useHead({ title: 'Static role overrides' })
 </script>
 
 <template>

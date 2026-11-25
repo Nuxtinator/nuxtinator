@@ -25,6 +25,8 @@ const canManageSettings = computed(() => org.value?.perms?.includes('org.setting
 // a dedicated state rather than a generic error alert — gives the user a
 // clear "this is the suspended page" experience.
 const isSuspended = computed(() => (error.value as { statusCode?: number } | null)?.statusCode === 423)
+
+useHead({ title: () => org.value?.name })
 </script>
 
 <template>

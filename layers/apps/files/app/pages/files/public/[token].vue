@@ -50,7 +50,7 @@ onMounted(async () => {
   }
 })
 
-useHead({ title: computed(() => item.value?.kind === 'site' ? item.value.title : 'Shared file') })
+useHead({ title: computed(() => item.value?.title || 'Shared file') })
 </script>
 
 <template>

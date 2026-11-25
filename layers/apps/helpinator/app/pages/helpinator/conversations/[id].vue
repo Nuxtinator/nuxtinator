@@ -50,6 +50,12 @@ function unreadHits(m: HelpinatorTranscriptMessage) {
 function inboxLink(inboxId: string): string {
   return pathTo(`/inbox/${inboxId}`)
 }
+
+useHead({
+  title: () => data.value?.messages.find(m => m.role === 'user')?.content.slice(0, 80)
+    || conversation.value?.visitor_email
+    || 'Conversation'
+})
 </script>
 
 <template>

@@ -234,6 +234,8 @@ async function startReindex() {
 onBeforeUnmount(() => {
   if (reindexTimer) clearTimeout(reindexTimer)
 })
+
+useHead({ title: 'AI' })
 </script>
 
 <template>

@@ -111,7 +111,7 @@ onUnmounted(() => {
   }
 })
 
-useHead({ title: 'Record Video' })
+useHead({ title: 'Record' })
 </script>
 
 <template>

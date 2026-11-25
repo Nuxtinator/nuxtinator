@@ -50,6 +50,8 @@ const moved = computed(() => (streamsData.value?.streams ?? []).filter(s => prim
 const waiting = computed(() => (streamsData.value?.streams ?? []).filter(s => s.needsReceive && primary.value && s.resolvedDomain !== primary.value.domain))
 
 const advancedOpen = ref(false)
+
+useHead({ title: 'Email' })
 </script>
 
 <template>

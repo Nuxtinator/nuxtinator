@@ -503,6 +503,8 @@ const handleRemove = async () => {
     removing.value = false
   }
 }
+
+useHead({ title: 'Members' })
 </script>
 
 <template>

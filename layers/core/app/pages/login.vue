@@ -100,6 +100,8 @@ function switchToReset() {
   error.value = ''
   successMessage.value = ''
 }
+
+useHead({ title: () => view.value === 'login' ? 'Sign in' : 'Reset password' })
 </script>
 
 <template>

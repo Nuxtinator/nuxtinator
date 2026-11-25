@@ -96,6 +96,8 @@ const redirectToLogin = () => {
     router.push('/login')
   }
 }
+
+useHead({ title: 'Create account' })
 </script>
 
 <template>

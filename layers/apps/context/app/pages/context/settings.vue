@@ -7,6 +7,8 @@ const sidebarOpen = ref(false)
 
 const { hasPermission, pending } = usePermissions()
 const canManage = computed(() => hasPermission('context.settings'))
+
+useHead({ title: 'Settings' })
 </script>
 
 <template>

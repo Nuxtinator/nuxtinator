@@ -2,6 +2,8 @@
 definePageMeta({
   middleware: 'auth'
 })
+
+useHead({ title: 'Account' })
 </script>
 
 <template>

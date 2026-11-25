@@ -58,6 +58,10 @@ async function restore() {
     restoring.value = false
   }
 }
+
+const { data: sidebarSections } = useNuxtData<{ sections: { key: string, title: string }[] }>(`context-sidebar-sections-${slug.value}`)
+const sectionTitle = computed(() => sidebarSections.value?.sections.find(s => s.key === key.value)?.title)
+useHead({ title: () => sectionTitle.value ? `Versions · ${sectionTitle.value}` : 'Version history' })
 </script>
 
 <template>

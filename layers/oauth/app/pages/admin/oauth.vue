@@ -383,6 +383,8 @@ const eventsTotal = computed(() => eventsData.value?.total ?? 0)
 const clientsRows = computed(() => clientsData.value?.rows ?? [])
 const familiesRows = computed(() => familiesData.value?.rows ?? [])
 const eventsRows = computed(() => eventsData.value?.rows ?? [])
+
+useHead({ title: 'OAuth' })
 </script>
 
 <template>

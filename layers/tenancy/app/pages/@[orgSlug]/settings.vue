@@ -32,6 +32,8 @@ const navItems = computed<SidebarNavItem[]>(() => {
 watch(() => route.path, () => {
   mobileOpen.value = false
 })
+
+useTitleSuffix('Settings')
 </script>
 
 <template>

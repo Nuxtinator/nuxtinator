@@ -62,6 +62,7 @@ const {
   q, sort, dir, page, pageSize,
   refresh, refreshRecords, loadMore, beginDrag, endDrag, optimistic, move
 } = useViewsDetail(viewId, requestedTab, calendarRange)
+if (!props.embedded) useHead({ title: () => view.value?.name || undefined })
 
 function selectTab(id: string) {
   if (props.embedded) embeddedTab.value = id

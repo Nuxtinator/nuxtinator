@@ -53,6 +53,8 @@ const onDeleteCustom = async (r: CustomRole) => {
     })
   }
 }
+
+useHead({ title: 'Roles' })
 </script>
 
 <template>

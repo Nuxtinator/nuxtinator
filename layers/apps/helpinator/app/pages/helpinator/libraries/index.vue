@@ -8,6 +8,8 @@ definePageMeta({ middleware: 'auth' })
 const pathTo = useHelpinatorPath()
 const { data: status } = useHelpinatorStatus()
 const { data: libraries, pending } = useFetch<HelpinatorLibrarySummary[]>('/api/helpinator/libraries', { default: () => [] })
+
+useHead({ title: 'Libraries' })
 </script>
 
 <template>

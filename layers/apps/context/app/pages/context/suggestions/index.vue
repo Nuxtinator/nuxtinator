@@ -29,6 +29,8 @@ const { data, pending } = await useAsyncData(
   { watch: [state] }
 )
 const sets = computed(() => data.value?.sets ?? [])
+
+useHead({ title: 'Suggestions' })
 </script>
 
 <template>

@@ -26,6 +26,8 @@ function openCreate(audience: 'mine' | 'teams') {
   createAudience.value = audience
   createOpen.value = true
 }
+
+useHead({ title: 'Views' })
 </script>
 
 <template>

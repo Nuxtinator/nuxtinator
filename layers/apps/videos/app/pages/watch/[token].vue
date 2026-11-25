@@ -135,7 +135,7 @@ const cancelEdit = () => {
   editTitle.value = ''
 }
 
-useHead({ title: 'Watch Video' })
+useHead({ title: () => videoTitle.value || 'Watch video' })
 </script>
 
 <template>

@@ -102,6 +102,8 @@ const testSummary = computed(() => {
     default: return { color: 'error' as const, title: 'Unknown outcome', description: r.error }
   }
 })
+
+useHead({ title: 'Email' })
 </script>
 
 <template>

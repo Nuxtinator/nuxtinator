@@ -764,6 +764,8 @@ async function onReorderProjects(payload: { orderedIds: string[] }) {
     toast.add({ title: 'Reorder failed', description: e?.data?.statusMessage, color: 'error' })
   }
 }
+
+useHead({ title: () => selectedProject.value?.name || 'Feedback' })
 </script>
 
 <template>

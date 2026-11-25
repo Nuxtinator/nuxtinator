@@ -14,6 +14,7 @@ const activeApp = useActiveApp(apps)
 // The app whose nav the layout's sidebar shows. In multi-tenant mode app pages
 // bring their own sidebar, personal apps included, so the layout shows none.
 const sidebarApp = computed(() => config.public.tenancy ? null : activeApp.value)
+useTitleSuffix(() => activeApp.value?.title)
 const route = useRoute()
 const { slug } = useActiveOrg()
 const homePath = computed(() => launcherPath(slug.value))

@@ -40,6 +40,8 @@ async function submit() {
     submitting.value = false
   }
 }
+
+useHead({ title: 'Finish sign-in' })
 </script>
 
 <template>

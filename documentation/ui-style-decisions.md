@@ -54,6 +54,13 @@ Theme tokens live in [layers/core/app/assets/css/main.css](../layers/core/app/as
 - **The app rail** stays `bg-neutral-200 dark:bg-neutral-950`. Collapsed it is `w-14` with names on hover; expanded it is `w-56` with names next to the icons, and it pushes the content over rather than covering it. Icons keep the same x position in both states. Its dividers (plain and labelled) use `border-accented` in light mode and `border-default` in dark, and its current and hovered items are `--ui-bg-elevated` (hover at 50%) in light mode and `--ui-bg-accented` in dark: the light fill is the same gray as the default border and `--ui-bg-accented`, which left both invisible. White was tried for the light highlight and was too glaring. `OrgSettingsRailLink` uses the same highlight.
 - **The theme toggle sits in the top bar** between the notification bell and the profile icon, in both the desktop and mobile headers (`<ThemeToggle size="sm" />`).
 
+## Page titles
+
+- **The document title is `<page title> · <suffix> · <site name>`**, most specific first. Pages set their part with `useHead({ title })`; the suffix comes from the innermost shell through `useTitleSuffix()` ([useTitleSuffix.ts](../layers/core/app/composables/useTitleSuffix.ts)): the active app's title in the default layout, `Admin` in the admin layout, `Settings` in the org settings shell, none otherwise. Empty and repeated parts are skipped, so a page titled like its app shows the name once.
+  - Leaving the site name as every page's title was rejected: the browser's back-button history showed the same name on every entry.
+  - Leaving the site name off titles inside apps (`Liam O'Connor · CRM`) was tried first and reversed: titles end with the site name.
+  - Deriving the page part from the app's nav labels was rejected: in multi-tenant mode each app renders its own sidebar, so the layout doesn't know the labels, and detail pages need the entity's name anyway.
+
 ## Help text
 
 - **Explanations go behind an (i) icon, not on the page.** Put `<InfoTip text="…" />` (core) next to the label or heading; it opens the text in a click popover, so it works on touch. For longer help, put `<p>` paragraphs in its default slot. On a `UFormField`, use the `#label` slot: `<template #label>Label <InfoTip text="…" /></template>`.

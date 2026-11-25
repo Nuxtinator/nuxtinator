@@ -181,6 +181,8 @@ function generateApiKey() {
   crypto.getRandomValues(bytes)
   form.value.contactFormApiKey = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 }
+
+useHead({ title: 'Settings' })
 </script>
 
 <template>

@@ -15,6 +15,8 @@ const searchUsers = async (q: string): Promise<GroupsManagerUser[]> => {
   )
   return res.users
 }
+
+useHead({ title: 'Groups' })
 </script>
 
 <template>

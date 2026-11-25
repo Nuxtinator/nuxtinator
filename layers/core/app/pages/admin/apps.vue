@@ -300,6 +300,8 @@ const onRemove = async () => {
     removing.value = false
   }
 }
+
+useHead({ title: 'Apps' })
 </script>
 
 <template>

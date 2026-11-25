@@ -201,7 +201,7 @@ const cancelEdit = () => {
   editingTitle.value = ''
 }
 
-useHead({ title: 'Video Library' })
+useHead({ title: () => tabs.find(t => t.value === scope.value)?.label ?? 'Library' })
 </script>
 
 <template>

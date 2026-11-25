@@ -87,6 +87,8 @@ const formatWhen = (ts: string) => {
     return ts
   }
 }
+
+useHead({ title: 'Activity log' })
 </script>
 
 <template>

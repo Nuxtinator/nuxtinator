@@ -77,6 +77,24 @@ async function toggleReaction(itemId: string, emoji: string, mine: boolean) {
 }
 
 const sidebarOpen = ref(false)
+
+const { data: conversations } = useMessagesConversations()
+const { user } = useAuth()
+
+useHead({
+  title: () => {
+    const id = conversationId.value
+    const channel = conversations.value.channels.find(c => c.id === id)
+    if (channel) return `#${channel.name ?? 'Untitled'}`
+    const dm = conversations.value.dms.find(d => d.id === id)
+    if (!dm) return ''
+    const others = dm.members.filter(m => m.id !== user.value?.id)
+    if (others.length === 0) return 'You'
+    return others.length <= 3
+      ? others.map(m => m.display_name).join(', ')
+      : `${others.slice(0, 2).map(m => m.display_name).join(', ')} +${others.length - 2}`
+  }
+})
 </script>
 
 <template>

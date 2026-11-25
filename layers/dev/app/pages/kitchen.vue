@@ -44,6 +44,8 @@ const tableRows = [
   { name: 'Bob Johnson', email: 'bob@example.com', role: 'User', status: 'Pending' },
   { name: 'Alice Williams', email: 'alice@example.com', role: 'Moderator', status: 'Inactive' }
 ]
+
+useHead({ title: 'Kitchen sink' })
 </script>
 
 <template>

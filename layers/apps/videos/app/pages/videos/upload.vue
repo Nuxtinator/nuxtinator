@@ -227,6 +227,8 @@ const handleDrop = (event) => {
     selectFile(file)
   }
 }
+
+useHead({ title: 'Upload' })
 </script>
 
 <style scoped>

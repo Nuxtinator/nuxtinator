@@ -260,6 +260,8 @@ async function prunePage(p: HelpinatorPageSummary) {
   pages.value = pages.value.filter(x => x.id !== p.id)
   await load()
 }
+
+useHead({ title: () => isNew.value ? 'New library' : saved.value?.name || 'Library' })
 </script>
 
 <template>

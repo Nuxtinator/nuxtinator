@@ -92,6 +92,8 @@ const onDelete = async () => {
     })
   }
 }
+
+useHead({ title: () => role.value?.name || 'Role' })
 </script>
 
 <template>

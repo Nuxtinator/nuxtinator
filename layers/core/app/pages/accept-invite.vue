@@ -130,6 +130,8 @@ async function useDifferentAccount() {
   await $fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
   await checkAuth()
 }
+
+useHead({ title: 'Accept invitation' })
 </script>
 
 <template>

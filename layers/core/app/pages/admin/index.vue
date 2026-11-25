@@ -6,6 +6,8 @@ definePageMeta({
 
 const { sections } = await useAdminSections()
 const links = computed(() => sections.value.filter(s => s.path !== '/admin'))
+
+useHead({ title: 'Dashboard' })
 </script>
 
 <template>

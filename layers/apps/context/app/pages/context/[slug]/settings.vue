@@ -71,6 +71,8 @@ async function deletePortfolio() {
     deleting.value = false
   }
 }
+
+useHead({ title: () => data.value?.name ? `Settings · ${data.value.name}` : 'Portfolio settings' })
 </script>
 
 <template>

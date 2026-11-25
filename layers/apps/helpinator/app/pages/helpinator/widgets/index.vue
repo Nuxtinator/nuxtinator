@@ -16,6 +16,8 @@ const librariesLabel = (w: HelpinatorWidget) => {
   const extra = w.library_ids.length - 1
   return extra > 0 ? `${def} + ${extra} more` : def
 }
+
+useHead({ title: 'Widgets' })
 </script>
 
 <template>

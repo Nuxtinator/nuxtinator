@@ -75,6 +75,8 @@ const handleDelete = async () => {
     deleting.value = false
   }
 }
+
+useHead({ title: 'Organizations' })
 </script>
 
 <template>

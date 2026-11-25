@@ -53,6 +53,8 @@ async function save() {
     saving.value = false
   }
 }
+
+useHead({ title: 'General' })
 </script>
 
 <template>

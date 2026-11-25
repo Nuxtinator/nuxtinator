@@ -4,6 +4,9 @@ definePageMeta({ middleware: 'auth' })
 
 const route = useRoute()
 const typeKey = computed(() => String(route.params.type ?? ''))
+const { types } = useRecordsTypes()
+
+useHead({ title: () => types.value.find(t => t.key === typeKey.value)?.label ?? 'Records' })
 </script>
 
 <template>

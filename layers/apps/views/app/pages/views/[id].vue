@@ -4,6 +4,8 @@ definePageMeta({ middleware: 'auth' })
 
 const route = useRoute()
 const viewId = computed(() => String(route.params.id ?? ''))
+
+useHead({ title: 'View' })
 </script>
 
 <template>

@@ -22,6 +22,8 @@ const rows = computed(() => updates.value.map(u => ({ ...u, s: status(u) })))
 
 // Before any versions are published, every layer just follows the latest build.
 const allAutoUpdating = computed(() => rows.value.length > 0 && rows.value.every(r => r.current === null))
+
+useHead({ title: 'Updates' })
 </script>
 
 <template>

@@ -59,6 +59,8 @@ async function exportPortfolio() {
     exporting.value = false
   }
 }
+
+useHead({ title: () => portfolio.value?.name || 'Portfolio' })
 </script>
 
 <template>

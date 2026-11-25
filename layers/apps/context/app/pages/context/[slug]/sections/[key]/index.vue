@@ -113,6 +113,10 @@ async function save() {
     saving.value = false
   }
 }
+
+const { data: sidebarPortfolios } = useNuxtData<{ portfolios: { slug: string, name: string }[] }>('context-sidebar-portfolios')
+const portfolioName = computed(() => sidebarPortfolios.value?.portfolios.find(p => p.slug === slug.value)?.name)
+useHead({ title: () => [data.value?.title ?? 'Section', portfolioName.value].filter(Boolean).join(' · ') })
 </script>
 
 <template>

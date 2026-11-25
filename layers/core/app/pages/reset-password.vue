@@ -63,6 +63,8 @@ async function handleResetPassword() {
     state.loading = false
   }
 }
+
+useHead({ title: 'Reset password' })
 </script>
 
 <template>
