@@ -533,6 +533,43 @@ export const unshareTool = defineMcpTool({
   }
 })
 
+export const deleteTool = defineMcpTool({
+  name: 'files_delete',
+  title: 'Delete File',
+  description: 'Delete a document, site, or file. Its public link stops working and an uploaded file\'s '
+    + `bytes are removed from storage; a file already loaded through its raw_url can keep working for up to ${RAW_LINK_TTL_SECONDS / 60} minutes. `
+    + 'Pages and comments that embed its links show broken links.',
+  appId: 'files',
+  scope: 'files.delete',
+  destructive: true,
+  input: z.object({ org: orgInput, id: z.string().uuid() }).strict(),
+  handler: async (input, ctx) => {
+    try {
+      await withOrgPermission(ctx.event, { appId: 'files', org: input.org }, 'files.delete', async (tx) => {
+        const item = await loadItem(tx, input.id)
+        if (!item) throw createError({ statusCode: 404, statusMessage: 'Not found.' })
+        await tx
+          .updateTable('files_items')
+          .set({ deleted_at: sql<Date>`now()`, share_token: null })
+          .where('id', '=', input.id)
+          .execute()
+        if (item.kind === 'file' && item.storage_key) {
+          try {
+            await deleteFromS3(item.storage_key)
+          } catch (err) {
+            // The row is already soft-deleted; a failed blob delete doesn't fail the call.
+            console.warn('files: failed to delete S3 blob', item.storage_key, err)
+          }
+        }
+        await mcpLog('DELETE', 'files_items', input.id, ctx, { kind: item.kind }, asAuditExecutor(tx))
+      })
+      return textResult('Deleted', { ok: true, id: input.id })
+    } catch (err) {
+      return mcpError(err)
+    }
+  }
+})
+
 export const filesMcpTools = [
   listFilesTool,
   readDocTool,
@@ -544,5 +581,6 @@ export const filesMcpTools = [
   beginUploadTool,
   completeUploadTool,
   shareTool,
-  unshareTool
+  unshareTool,
+  deleteTool
 ]

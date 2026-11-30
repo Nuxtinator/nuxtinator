@@ -104,7 +104,7 @@ A person's write that newly mentions someone in a rich text field ("@" in a task
 | Tool | Scope |
 |---|---|
 | `records_list_types`, `records_search`, `records_get`, `records_list_timeline` | `records.read` |
-| `records_create`, `records_update` (`share: true` to assign someone who can't see the record yet, or to move a task under one other people can see), `records_close`, `records_add_comment` | `records.write` |
+| `records_create`, `records_update` (`share: true` to assign someone who can't see the record yet, or to move a task under one other people can see), `records_close`, `records_add_comment`, `records_update_comment`, `records_delete_comment` (your own comment, or anyone's with the type's delete permission) | `records.write` |
 | `records_begin_attachment_upload` (a presigned PUT URL, good for an hour) then `records_complete_attachment_upload` (puts the stored file last on the field): adds a file to an attachments field | `records.write` |
 | `records_begin_image_upload` then `records_complete_image_upload` (returns the `![name](attachment:<id>)` markdown for `records_add_comment` or a rich text value in `records_update`): an image shown inside a comment or rich text field, held as the caller's draft until one shows it (a day at most) | `records.write` |
 | `records_create_many`, `records_update_many`, `records_close_many`: up to 100 records in one call, which counts once against the MCP write limit. Each record runs in its own savepoint and is reported on its own; a share refusal on any of them saves nothing. | `records.write` |

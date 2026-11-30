@@ -1,6 +1,6 @@
-// records_begin_image_upload / records_complete_image_upload over the real
-// /mcp transport. Tests that PUT real objects skip when no S3
-// bucket is configured.
+// records_begin_image_upload / records_complete_image_upload and the comment
+// edit/delete tools over the real /mcp transport. Tests that PUT real objects
+// skip when no S3 bucket is configured.
 import { randomBytes } from 'node:crypto'
 import { describe, it, expect, afterEach } from 'vitest'
 import { S3Client } from '@bradenmacdonald/s3-lite-client'
@@ -115,5 +115,46 @@ describe('records image upload tools', () => {
     expect(fields.description).toContain(`attachment:${fileId}`)
     expect(fields.attachments ?? []).toEqual([])
     expect(await fieldKeyOf(fileId)).toBe('text:description')
+  })
+
+  it.skipIf(SKIP_S3)('edits a comment to swap a linked image for an uploaded one, then deletes it', async () => {
+    const { org, token, id } = await setup()
+    const added = ok(await callMcpTool(token, 'records_add_comment', {
+      org: org.slug, type: 'task', id, body: 'Before:\n\n![old](https://example.com/files/raw/abc)'
+    }))
+    const commentId = (added.comment as { id: string }).id
+
+    const { fileId, markdown } = await uploadImage(token, org.slug, id, 'shot.png')
+    const edited = ok(await callMcpTool(token, 'records_update_comment', {
+      org: org.slug, commentId, body: `Before:\n\n${markdown}`
+    }))
+    const comment = edited.comment as { body: string, editedAt: string | null, images: Array<{ id: string }> }
+    expect(comment.body).toBe(`Before:\n\n${markdown}`)
+    expect(comment.editedAt).not.toBeNull()
+    expect(comment.images.map(i => i.id)).toEqual([fileId])
+    expect(await fieldKeyOf(fileId)).toBe(`comment:${commentId}`)
+
+    ok(await callMcpTool(token, 'records_delete_comment', { org: org.slug, commentId }))
+    expect(await fieldKeyOf(fileId)).toBeNull()
+    expect(await sql`SELECT 1 FROM records_comments WHERE id = ${commentId}`).toHaveLength(0)
+  })
+})
+
+describe('records comment edit and delete tools', () => {
+  it('lets only the author or a moderator change a comment', async () => {
+    const { org, token, id } = await setup()
+    const added = ok(await callMcpTool(token, 'records_add_comment', { org: org.slug, type: 'task', id, body: 'Mine' }))
+    const commentId = (added.comment as { id: string }).id
+
+    const member = await addRecordsMember(sql, org.id, ['member'])
+    const { token: memberToken } = await issueMcpBearer(sql, member.user.id, ['records.read', 'records.write'])
+    expect((await callMcpTool(memberToken, 'records_update_comment', { org: org.slug, commentId, body: 'Theirs' })).isError).toBe(true)
+    expect((await callMcpTool(memberToken, 'records_delete_comment', { org: org.slug, commentId })).isError).toBe(true)
+
+    const edited = ok(await callMcpTool(token, 'records_update_comment', { org: org.slug, commentId, body: 'Still mine' }))
+    expect((edited.comment as { body: string }).body).toBe('Still mine')
+    expect(errorText(await callMcpTool(token, 'records_update_comment', {
+      org: org.slug, commentId: '00000000-0000-4000-8000-000000000000', body: 'x'
+    }))).toContain('Comment not found')
   })
 })

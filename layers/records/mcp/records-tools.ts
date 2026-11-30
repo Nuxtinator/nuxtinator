@@ -35,6 +35,8 @@ import {
   completeRecordAttachmentUpload,
   createField,
   createRecordType,
+  deleteComment,
+  getCommentRecord,
   getRecord,
   getRecordType,
   getRecordTypeFields,
@@ -49,7 +51,9 @@ import {
   requireRecordUpdate,
   requireTypePermission,
   resolveTypeCapabilities,
+  resolveTypePermission,
   runRecordsPatchGuards,
+  updateComment,
   updateField,
   updateRecordType,
   RECORDS_ATTACHMENT_MAX_MB,
@@ -532,6 +536,69 @@ export const addCommentTool = defineMcpTool({
       return text('Comment added.', {
         comment: { id: comment.id, body: comment.body, createdAt: comment.createdAt.toISOString() }
       })
+    })
+  }
+})
+
+const commentIdInput = z.string().uuid().describe('Comment id, from records_list_timeline.')
+
+// Loads a comment's record and applies the comment routes' checks: the record
+// type's app gate and record visibility. The author may change their own
+// comment; the type's delete permission lets a caller change anyone's.
+async function commentAccess(tx: Tx, tenant: TenantContext, commentId: string) {
+  const ref = await getCommentRecord(tx, commentId)
+  if (!ref) throw createError({ statusCode: 404, statusMessage: 'Comment not found.' })
+  await requireTypePermission(tx, tenant, ref.recordType, 'read')
+  await requireRecordType(tx, ref.recordType, tenant)
+  await assertRecordVisible(tx, tenant, ref.recordType, ref.recordId)
+  const canModerate = await resolveTypePermission(tx, tenant, ref.recordType, 'delete')
+  return { ref, canModerate }
+}
+
+export const updateCommentTool = defineMcpTool({
+  name: 'records_update_comment',
+  title: 'Edit Comment',
+  description: 'Replace the body of a comment on a record\'s timeline (comment ids come from records_list_timeline). You can edit your own comments; editing someone else\'s needs delete permission on the record type. The body is Markdown, as in records_add_comment. An image the comment already shows stays while its markdown stays in the body; one removed from the body is deleted. To add an image, upload it to the same record with records_begin_image_upload and put the markdown records_complete_image_upload returns in the body.',
+  appId: 'records',
+  scope: 'records.write',
+  input: z.object({
+    org: orgInput,
+    commentId: commentIdInput,
+    body: z.string().min(1).max(10000)
+  }).strict(),
+  handler: async (input, ctx) => {
+    return await run(ctx, input.org, 'records.write', async (tx, tenant) => {
+      const { canModerate } = await commentAccess(tx, tenant, input.commentId)
+      const comment = await updateComment(tx, tenant, input.commentId, input.body, { canModerate })
+      return text('Comment updated.', {
+        comment: {
+          id: comment.id,
+          body: comment.body,
+          createdAt: comment.createdAt.toISOString(),
+          editedAt: comment.editedAt?.toISOString() ?? null,
+          images: comment.images.map(i => ({ id: i.id, name: i.name }))
+        }
+      })
+    })
+  }
+})
+
+export const deleteCommentTool = defineMcpTool({
+  name: 'records_delete_comment',
+  title: 'Delete Comment',
+  description: 'Delete a comment from a record\'s timeline, with the images it shows. It cannot be undone. You can delete your own comments; deleting someone else\'s needs delete permission on the record type.',
+  appId: 'records',
+  scope: 'records.write',
+  destructive: true,
+  input: z.object({
+    org: orgInput,
+    commentId: commentIdInput
+  }).strict(),
+  handler: async (input, ctx) => {
+    return await run(ctx, input.org, 'records.write', async (tx, tenant) => {
+      const { canModerate } = await commentAccess(tx, tenant, input.commentId)
+      await deleteComment(tx, tenant, input.commentId, { canModerate })
+      return text('Comment deleted.', { ok: true, commentId: input.commentId })
     })
   }
 })
@@ -1029,6 +1096,8 @@ export const recordsMcpTools = [
   updateRecordsTool,
   closeRecordsTool,
   addCommentTool,
+  updateCommentTool,
+  deleteCommentTool,
   beginImageUploadTool,
   completeImageUploadTool,
   beginAttachmentUploadTool,

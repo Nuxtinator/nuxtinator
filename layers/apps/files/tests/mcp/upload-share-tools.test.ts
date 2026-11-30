@@ -1,4 +1,4 @@
-// files_begin_upload / files_complete_upload / files_share / files_unshare
+// files_begin_upload / files_complete_upload / files_share / files_unshare / files_delete
 // driven through the real /mcp transport, in multi-tenant mode. Tests that
 // PUT or HEAD real objects skip when no S3 bucket is configured.
 import { randomUUID } from 'node:crypto'
@@ -171,5 +171,28 @@ describe('MCP files upload + share tools', () => {
     const relisted = await callMcpTool(token, 'files_list', { org: org.slug })
     const after = (relisted.structuredContent?.items as typeof items).find(i => i.id === id)
     expect(after).toMatchObject({ raw_url: null, share_url: null })
+  })
+
+  it('files_delete needs the files.delete scope, then removes the item and its raw URL', async () => {
+    const { org, user, token } = await setupWriter()
+    const { id } = await createTestFile(sql, { org_id: org.id, created_by: user.id })
+    const shared = await callMcpTool(token, 'files_share', { org: org.slug, id })
+
+    expect((await callMcpTool(token, 'files_delete', { org: org.slug, id })).isError).toBe(true)
+
+    const deleter = await issueMcpBearer(sql, user.id, ['files.read', 'files.delete'])
+    const deleted = await callMcpTool(deleter, 'files_delete', { org: org.slug, id })
+    expect(deleted.isError, deleted.content[0]?.text).toBeFalsy()
+    expect((await fetch(path(shared.structuredContent?.raw_url), { redirect: 'manual' })).status).toBe(404)
+    const listed = await callMcpTool(token, 'files_list', { org: org.slug })
+    expect((listed.structuredContent?.items as Array<{ id: string }>).some(i => i.id === id)).toBe(false)
+    expect((await callMcpTool(deleter, 'files_delete', { org: org.slug, id })).isError).toBe(true)
+  })
+
+  it('files_delete refuses a member without files.delete', async () => {
+    const { org, user } = await createFilesOrgWith(sql, ['member'])
+    const { id } = await createTestFile(sql, { org_id: org.id, created_by: user.id })
+    const token = await issueMcpBearer(sql, user.id, ['files.read', 'files.delete'])
+    expect((await callMcpTool(token, 'files_delete', { org: org.slug, id })).isError).toBe(true)
   })
 })
