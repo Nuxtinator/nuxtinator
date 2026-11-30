@@ -47,6 +47,7 @@ function remove() {
   <UPopover
     v-model:open="open"
     :portal="false"
+    :ui="{ content: 'z-10' }"
   >
     <UTooltip text="Link">
       <UButton

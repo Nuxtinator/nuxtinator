@@ -23,11 +23,10 @@ export default defineNuxtPlugin(() => {
 
   const slot = document.createElement('div')
   slot.className = 'feedback-widget-slot'
-  // z-index 40 sits above normal page chrome (~10-30) but below Reka UI's
-  // modal/slideover layer (≥50). The third-party-host CSS in slot.css uses
-  // a much higher value (~2147483000) because it needs to sit above
-  // arbitrary host-page content; in-app we control the stacking context
-  // and want modals to cover the chat bubble.
+  // z-index 40 sits above normal page chrome (~10-30). The third-party-host
+  // CSS in slot.css uses a much higher value (~2147483000) because it needs
+  // to sit above arbitrary host-page content; in-app we control the
+  // stacking context.
   Object.assign(slot.style, {
     position: 'fixed',
     bottom: '0',
@@ -45,4 +44,18 @@ export default defineNuxtPlugin(() => {
   }))
   slot.appendChild(el)
   document.body.appendChild(slot)
+
+  // An open modal closes, or pulls focus back, on pointer, focus and Escape
+  // events from outside it, which the widget is. These document listeners
+  // are added before any modal's, so stopping the widget's events here keeps
+  // the modal open and lets the widget take focus while one is showing.
+  const inWidget = (node: EventTarget | null) => node instanceof Node && slot.contains(node)
+  for (const type of ['pointerdown', 'focusin', 'keydown']) {
+    document.addEventListener(type, (event) => {
+      if (event.composedPath().includes(slot)) event.stopImmediatePropagation()
+    })
+  }
+  document.addEventListener('focusout', (event) => {
+    if (inWidget(event.relatedTarget)) event.stopImmediatePropagation()
+  })
 })

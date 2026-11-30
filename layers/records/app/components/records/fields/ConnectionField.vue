@@ -45,15 +45,18 @@ const labelOf = (item: RecordsConnectedRecord) => item.hidden ? 'Hidden record' 
 
 const searchTerm = ref('')
 const results = ref<RecordsConnectedRecord[]>([])
+// Matches the search found beyond the ones it returned.
+const unlisted = ref(0)
 
 async function search(q: string): Promise<void> {
   const target = props.field.target
   if (!target) return
   try {
-    const res = await $fetch<{ items: RecordsConnectedRecord[] }>(`/api/records/entries/${target}/search`, {
-      query: { q: q.trim() || undefined, limit: 10 }
+    const res = await $fetch<{ items: RecordsConnectedRecord[], total: number }>(`/api/records/entries/${target}/search`, {
+      query: { q: q.trim() || undefined, limit: 50 }
     })
     results.value = res.items
+    unlisted.value = Math.max(0, res.total - res.items.length)
     for (const item of res.items) knownNames.value.set(item.id, item.name)
   } catch {
     // Keep the previous results on a failed search.
@@ -156,6 +159,14 @@ function remove(id: string) {
         v-if="current.length === 0"
         class="text-(--ui-text-dimmed)"
       >Link record</span>
+      <template
+        v-if="unlisted > 0"
+        #content-bottom
+      >
+        <p class="border-t border-(--ui-border) px-2.5 py-1.5 text-xs text-(--ui-text-muted)">
+          {{ unlisted }} more · type to find them
+        </p>
+      </template>
     </USelectMenu>
   </div>
 </template>

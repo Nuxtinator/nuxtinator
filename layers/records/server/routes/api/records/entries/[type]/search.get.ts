@@ -1,7 +1,8 @@
 // GET /api/records/entries/:type/search?q=&limit=
 // Name typeahead for connection pickers — same visibility rule as the list.
-// Returns { items: [{ id, name }] } ordered by name; an empty q returns the
-// first page alphabetically. Permission: the type evaluator's read answer.
+// Returns { items: [{ id, name }], total } ordered by name, where total counts
+// every match; an empty q returns the first page alphabetically.
+// Permission: the type evaluator's read answer.
 
 import { z } from 'zod'
 import { withOrgContext } from '#tenant/server'
@@ -24,12 +25,12 @@ export default defineEventHandler(async (event) => {
     }
 
     const q = parsed.data.q?.trim()
-    const { items } = await listRecords(tx, ctx, typeKey, {
+    const { items, total } = await listRecords(tx, ctx, typeKey, {
       filters: q ? { name: { contains: q } } : undefined,
       sort: 'name',
       dir: 'asc',
       limit: parsed.data.limit ?? 10
     })
-    return { items: items.map(r => ({ id: r.id, name: r.name })) }
+    return { items: items.map(r => ({ id: r.id, name: r.name })), total }
   })
 })
