@@ -32,7 +32,7 @@ const props = withDefaults(defineProps<{
   editable: boolean
   /** Attachments fields: where the editor uploads files. */
   uploadUrl?: string
-  /** Rich text fields: the record's files, for the images in the text. */
+  /** Rich text fields: the files the text's images show, for their current links. */
   images?: RecordsAttachmentValue[]
   /** Rich text fields: where a new image uploads. */
   imageUploadUrl?: string
@@ -55,8 +55,7 @@ const LAYOUTS = {
 const classes = computed(() => LAYOUTS[props.layout])
 
 const emit = defineEmits<{
-  /** `discardImages` (rich text): files uploaded in the editor that the text doesn't show. */
-  commit: [value: unknown, discardImages?: string[]]
+  commit: [value: unknown]
   /** Attachments fields: files were uploaded; the record should be refetched. */
   uploaded: []
 }>()
@@ -125,7 +124,7 @@ const editorProps = computed(() => {
         :field="field"
         :model-value="value"
         v-bind="editorProps"
-        @commit="(value: unknown, discardImages?: string[]) => emit('commit', value, discardImages)"
+        @commit="(value: unknown) => emit('commit', value)"
         @uploaded="emit('uploaded')"
       />
       <RecordsAttachmentsList

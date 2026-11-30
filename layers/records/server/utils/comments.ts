@@ -11,11 +11,9 @@
 //
 // A body is Markdown, written like a rich text field's value: an image is
 // `![name](attachment:<file id>)` and a person is the editor's mention node.
-// A comment's images are files on its record under the key `comment:<id>`.
-// An image uploaded before its comment is posted or saved waits under the
-// uploader's draft key; the write moves the ones its text shows onto the
-// comment and takes any other image out of the text. `sweepCommentDrafts`
-// deletes drafts no comment took within a day.
+// A comment's images are files on its record under the key `comment:<id>`
+// (see text-images.ts): a write moves the uploader's drafts its text shows
+// onto the comment and takes any other image out of the text.
 
 import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
@@ -23,14 +21,14 @@ import type { SqlBool, Transaction } from 'kysely'
 import { z } from 'zod'
 import type { Database } from '#core/server/database/schema'
 import { createNotification } from '#core/server/utils/notifications'
-import { listOrgScopes, withOrgScope } from '#tenant/server'
 import type { TenantContext } from '#tenant/server'
 import type { RecordsAttachmentValue } from '#records'
-import { addRecordAttachment, listRecordAttachments, type RecordsAttachmentFile } from './attachments'
+import { listRecordAttachments } from './attachments'
 import { resolveClientNames } from './client-names'
 import { getRecordType } from './definition-settings'
 import { recordsImageFileIds, recordsMentionedUserIds } from './rich-text'
 import { recordsUsersWhoSee } from './share-confirmation'
+import { recordsImageDraftKey } from './text-images'
 
 type Tx = Transaction<Database>
 
@@ -41,14 +39,9 @@ const MAX_LIMIT = 100
 const MAX_BODY_LENGTH = 10000
 
 const IMAGE_RE = /!\[[^\]]*\]\(attachment:([0-9a-f-]{36})\)/gi
-// Only these show as images in the browser (see attachments.ts).
-const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'])
-const DRAFT_PREFIX = 'comment-draft:'
-const DRAFT_LIFETIME = sql`interval '1 day'`
 
 /** The field key of a comment's images in records_attachments. */
 export const commentImageKey = (commentId: string) => `comment:${commentId}`
-const commentDraftKey = (userId: string) => `${DRAFT_PREFIX}${userId}`
 
 // ---------------------------------------------------------------------------
 // Keyset cursors — shared by the comment and activity streams
@@ -256,7 +249,7 @@ async function commentImages(tx: Tx, recordId: string, commentId: string): Promi
 // deleted. Returns the text to store.
 async function settleCommentImages(tx: Tx, ctx: TenantContext, recordId: string, commentId: string, body: string): Promise<string> {
   const own = commentImageKey(commentId)
-  const draft = commentDraftKey(ctx.userId)
+  const draft = recordsImageDraftKey(ctx.userId)
   const shown = new Set(recordsImageFileIds(body))
   const files = await tx
     .selectFrom('records_attachments')
@@ -304,34 +297,6 @@ async function notifyCommentMentions(tx: Tx, ctx: TenantContext, recordId: strin
     actorId: ctx.userId,
     email: 'immediate' as const
   })))
-}
-
-/**
- * Uploads an image for a comment the caller is writing on the record. It
- * waits as the caller's draft until a comment shows it. The caller has
- * already checked that the caller may comment on the record.
- */
-export async function addCommentImage(
-  tx: Tx,
-  ctx: TenantContext,
-  recordId: string,
-  file: RecordsAttachmentFile
-): Promise<RecordsAttachmentValue> {
-  if (!IMAGE_TYPES.has(file.mime)) {
-    throw createError({ statusCode: 400, statusMessage: 'A comment can show PNG, JPEG, GIF, WebP or AVIF images only.' })
-  }
-  return await addRecordAttachment(tx, ctx, recordId, commentDraftKey(ctx.userId), file)
-}
-
-/** Deletes comment images no comment took within a day of upload, one org at a time. */
-export async function sweepCommentDrafts(): Promise<void> {
-  for (const orgId of await listOrgScopes()) {
-    await withOrgScope(orgId, tx => tx
-      .deleteFrom('records_attachments')
-      .where('field_key', 'like', `${DRAFT_PREFIX}%`)
-      .where('created_at', '<', sql<Date>`now() - ${DRAFT_LIFETIME}`)
-      .execute())
-  }
 }
 
 export interface AddCommentOpts {

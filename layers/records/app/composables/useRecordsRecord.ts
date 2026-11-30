@@ -3,6 +3,7 @@
 // back to the previous snapshot if the server rejects it.
 
 import type { MaybeRefOrGetter } from 'vue'
+import type { RecordsAttachmentValue } from '#records'
 
 /**
  * The caller's server-evaluated capabilities for one record. canEdit is the
@@ -29,6 +30,8 @@ export interface RecordDetail {
   createdBy: string
   /** The linked user account; its name and email addresses are read-only here. */
   userId: string | null
+  /** The files the record's rich text fields show as images. */
+  images: RecordsAttachmentValue[]
   capabilities: RecordCapabilities
 }
 

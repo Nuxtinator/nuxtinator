@@ -10,11 +10,10 @@
 //
 // Images are files on the record: a pasted, dropped or picked image uploads
 // to `imageUploadUrl` and is stored as `![name](attachment:<file id>)`.
-// `images` (the record's files) supplies each one's current link, which is
-// what the editor shows. While one uploads, the text shows the local file,
-// dimmed, and a line under the text says so. A commit also names the images
-// uploaded here that the text no longer shows, so their files can go; once
-// an image has been saved in the text, the server keeps the two in step.
+// `images` supplies each saved one's current link, which is what the editor
+// shows. While one uploads, the text shows the local file, dimmed, and a line
+// under the text says so. The server keeps the text and its files in step
+// when the text is saved, and deletes uploads no save showed.
 //
 // `composer` makes it a comment box: shorter, nothing commits on its own,
 // Cmd/Ctrl+Enter emits `submit`, and the parent reads the text through the
@@ -30,7 +29,7 @@ const props = withDefaults(defineProps<{
   field?: RecordsFieldSetting
   modelValue: unknown
   readonly?: boolean
-  /** The record's files, for the images in the text. */
+  /** The files the text's images show, for their current links. */
   images?: RecordsAttachmentValue[]
   /** Where a new image uploads; without it images can't be added. */
   imageUploadUrl?: string
@@ -50,10 +49,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
-  /** `discardImages`: files uploaded here that the text doesn't show. */
-  commit: [value: string | null, discardImages?: string[]]
-  /** An image was uploaded onto the record; it should be refetched. */
-  uploaded: []
+  commit: [value: string | null]
   /** Cmd/Ctrl+Enter in a comment box. */
   submit: []
 }>()
@@ -141,20 +137,12 @@ watch(current, (value) => {
   refreshChipNames()
 })
 
-// Files uploaded here and not yet saved as part of the text.
-const unsaved = new Set<string>()
-
 function commit() {
   if (props.readonly || props.composer) return
   const next = serialize()
-  let discard: string[] = []
-  if (uploads.value === 0) {
-    discard = [...unsaved].filter(id => !next.includes(`(attachment:${id})`))
-    unsaved.clear()
-  }
-  if (next === baseline && discard.length === 0) return
+  if (next === baseline) return
   baseline = next
-  emit('commit', next === '' ? null : next, discard.length > 0 ? discard : undefined)
+  emit('commit', next === '' ? null : next)
 }
 
 function onFocusOut(event: FocusEvent) {
@@ -204,13 +192,9 @@ async function insertImages(files: File[], pos?: number) {
     const added = res.files.slice(-files.length)
     previews.forEach((preview, i) => {
       const file = added[i] ?? null
-      if (file) {
-        idByUrl.set(file.url, file.id)
-        unsaved.add(file.id)
-      }
+      if (file) idByUrl.set(file.url, file.id)
       settlePreview(preview, file)
     })
-    emit('uploaded')
   } catch (err) {
     for (const preview of previews) settlePreview(preview, null)
     toast.add({ title: recordsErrorMessage(err, 'Image upload failed'), color: 'error' })

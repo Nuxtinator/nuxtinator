@@ -102,7 +102,7 @@ describe('comment images', () => {
     const fresh = await seedFile(org.id, task.id, `comment-draft:${user.id}`)
     const posted = await seedFile(org.id, task.id, `comment:${randomUUID()}`, 2)
 
-    await $fetch('/api/_test/records-comment-drafts', { method: 'POST' })
+    await $fetch('/api/_test/records-image-drafts', { method: 'POST' })
     expect(await fieldKeyOf(stale)).toBeNull()
     expect(await fieldKeyOf(fresh)).not.toBeNull()
     expect(await fieldKeyOf(posted)).not.toBeNull()
@@ -116,7 +116,7 @@ describe('comment images', () => {
     const upload = (opts: Opts, type: string, name: string) => {
       const body = new FormData()
       body.append('file', new Blob(['not an image'], { type }), name)
-      return $fetch(`/api/records/entries/task/${task.id}/comment-images`, { method: 'POST', body, ...opts })
+      return $fetch(`/api/records/entries/task/${task.id}/images`, { method: 'POST', body, ...opts })
     }
 
     await expect(upload(owner, 'text/html', 'page.html')).rejects.toMatchObject({ statusCode: 400 })

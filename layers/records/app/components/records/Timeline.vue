@@ -46,7 +46,7 @@ watch(() => props.typeKey, async (key) => {
 }, { immediate: true })
 
 const currentUserId = computed(() => (user.value as { id?: string } | null)?.id ?? null)
-const commentImageUrl = computed(() => `/api/records/entries/${props.typeKey}/${props.recordId}/comment-images`)
+const commentImageUrl = computed(() => `/api/records/entries/${props.typeKey}/${props.recordId}/images`)
 
 async function submitComment(body: string) {
   await post(body)

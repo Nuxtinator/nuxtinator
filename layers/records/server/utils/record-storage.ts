@@ -1093,7 +1093,8 @@ export async function applyFieldPatch(
   const touchesImages = [...scalarOps.keys()].some(key => allRichTextKeys.includes(key))
     || [...listOps.keys()].some(key => defsByKey.get(key)!.storage === 'attachments')
   if (allRichTextKeys.length > 0 && touchesImages) {
-    await syncRecordsRichTextImages(tx, id, allRichTextKeys, oldRecord?.fields ?? null)
+    const fileKeys = defs.filter(d => d.storage === 'attachments' && !d.orphan).map(d => d.key)
+    await syncRecordsRichTextImages(tx, ctx, id, allRichTextKeys, fileKeys, oldRecord?.fields ?? null)
   }
   for (const [key, value] of scalarOps) {
     if (allRichTextKeys.includes(key)) await syncRecordsRichTextLinks(tx, id, key, value)

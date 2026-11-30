@@ -68,13 +68,16 @@ which is what `GET …/entries/:type/:id/mentions` reads for a record's "Mention
 list. A person is the same node without `char`
 (`[@ id="<user id>" label="Name"]`): a write that newly mentions someone tells them,
 in the app and by email, but only if they can already open the record
-(`notifyNewMentions`), since a mention shares nothing. An image is a file on the
-record's first attachments field, written `![name](attachment:<file id>)`; the editor
-swaps in the file's current signed link to show it and swaps the id back to save.
-After a write to a rich text field or to files, `syncRecordsRichTextImages` deletes a
-file whose image the write took out of the text and strips an image whose file is gone;
-a file the text never showed is left alone. The editor also names, with its commit, the
-images it uploaded that the text doesn't show, so they go in the same write.
+(`notifyNewMentions`), since a mention shares nothing. An image is a
+`records_attachments` row under the field key `text:<field key>`, written
+`![name](attachment:<file id>)`, so it never shows among the record's attachments
+fields. The editor uploads it as a draft (`POST …/entries/:type/:id/images`, see
+[text-images.ts](server/utils/text-images.ts)) and swaps in the file's current signed
+link to show it (the detail routes return them as `images`), swapping the id back to
+save. After a write to a rich text field or to files, `syncRecordsRichTextImages` moves
+the writer's drafts the text shows under the field's key, deletes a `text:` file no field
+shows, and strips an image with no file. An image whose file is on an attachments field
+also shows; taking it out of the text deletes that file.
 Checkbox lists are GFM (`- [ ]`, `- [x]`). `recordsPlainText` flattens a value for
 cards, tables and exports. A `@tiptap/*` package imported at runtime from layer code
 must be listed in `vite.optimizeDeps.exclude` ([nuxt.config.ts](nuxt.config.ts)): Nuxt
@@ -180,11 +183,12 @@ Comments (`records_comments`, nullable `author_id` + `author_label`) are their o
 stream, merged with activity client-side in the Timeline component. A body is Markdown,
 written like a rich text value. Its images are `records_attachments` rows under the
 field key `comment:<comment id>`. An image uploaded for a comment not yet sent
-(`POST …/entries/:type/:id/comment-images`, open to anyone who can comment, images only)
-waits under `comment-draft:<user id>`; adding or editing a comment moves the writer's
-drafts its text shows onto the comment and strips any other image from the text.
-Editing an image out of a comment, or deleting the comment, deletes the file, and the
-attachment sweep deletes drafts older than a day (`sweepCommentDrafts`). A comment that
+(`POST …/entries/:type/:id/images`, open to anyone who can comment, images only)
+waits under `comment-draft:<user id>`, the same draft a rich text field takes from;
+adding or editing a comment moves the writer's drafts its text shows onto the comment
+and strips any other image from the text. Editing an image out of a comment, or deleting
+the comment, deletes the file, and the attachment sweep deletes drafts older than a day
+(`sweepImageDrafts`). A comment that
 newly mentions someone tells them, as a rich text field does.
 
 **The schema builder lives in the org settings shell (`/@<slug>/settings/records`),

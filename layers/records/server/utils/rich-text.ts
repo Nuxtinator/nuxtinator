@@ -6,6 +6,8 @@
 import { sql } from 'kysely'
 import type { Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
+import type { TenantContext } from '#tenant/server'
+import { recordsImageDraftKey, recordsTextImageKey } from './text-images'
 
 const MENTION_RE = /\[@\s+([^\]]*)\]/g
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -71,34 +73,62 @@ export function recordsImageFileIds(value: unknown): string[] {
 }
 
 /**
- * Keeps a record's rich text and its files in step after a write: a file whose
- * image the write took out of the text is deleted, and an image whose file is
- * gone is taken out of the text. `before` holds the record's field values
- * before the write (null for a new record). A file the text never showed is
- * left alone.
+ * Keeps a record's rich text and its images in step after a write (see
+ * text-images.ts). A field's image is a file under its `text:<key>`, the
+ * caller's draft, or a file on one of `fileKeys`, the record's attachments
+ * fields. A draft or `text:` file a field shows moves under that field's key;
+ * a `text:` file no field shows is deleted, and so is an attachments-field
+ * file whose image the write took out of the text; an image with none of
+ * those files is taken out of the text. `before` holds the record's field
+ * values before the write (null for a new record).
  */
 export async function syncRecordsRichTextImages(
   tx: Transaction<Database>,
+  ctx: TenantContext,
   recordId: string,
   richTextKeys: string[],
+  fileKeys: string[],
   before: Record<string, unknown> | null
 ): Promise<void> {
   const row = await tx.selectFrom('records_entries').select('data').where('id', '=', recordId).executeTakeFirst()
   const data = (row?.data ?? {}) as Record<string, unknown>
-  const shown = new Set(richTextKeys.flatMap(key => recordsImageFileIds(data[key])))
-
-  const dropped = [...new Set(richTextKeys.flatMap(key => recordsImageFileIds(before?.[key])))].filter(id => !shown.has(id))
-  if (dropped.length > 0) {
-    await tx.deleteFrom('records_attachments').where('record_id', '=', recordId).where('id', 'in', dropped).execute()
+  const shownIn = new Map<string, string>()
+  for (const key of richTextKeys) {
+    for (const id of recordsImageFileIds(data[key])) {
+      if (!shownIn.has(id)) shownIn.set(id, key)
+    }
   }
-  if (shown.size === 0) return
+  const shownBefore = new Set(richTextKeys.flatMap(key => recordsImageFileIds(before?.[key])))
 
+  const draft = recordsImageDraftKey(ctx.userId)
+  const textKeys = new Set(richTextKeys.map(recordsTextImageKey))
   const files = await tx
     .selectFrom('records_attachments')
-    .select('id')
+    .select(['id', 'field_key'])
     .where('record_id', '=', recordId)
-    .where('id', 'in', [...shown])
+    .where('field_key', 'in', [draft, ...textKeys, ...fileKeys])
     .execute()
+  const moves = new Map<string, string[]>()
+  const deletes: string[] = []
+  for (const file of files) {
+    const id = file.id.toLowerCase()
+    const field = shownIn.get(id)
+    const isText = textKeys.has(file.field_key)
+    if (field && (isText || file.field_key === draft)) {
+      const target = recordsTextImageKey(field)
+      if (target !== file.field_key) moves.set(target, [...moves.get(target) ?? [], file.id])
+    } else if (!field && (isText || (file.field_key !== draft && shownBefore.has(id)))) {
+      deletes.push(file.id)
+    }
+  }
+  for (const [target, ids] of moves) {
+    await tx.updateTable('records_attachments').set({ field_key: target }).where('id', 'in', ids).execute()
+  }
+  if (deletes.length > 0) {
+    await tx.deleteFrom('records_attachments').where('id', 'in', deletes).execute()
+  }
+  if (shownIn.size === 0) return
+
   const present = new Set(files.map(file => file.id.toLowerCase()))
   const sets: Record<string, string> = {}
   const removes: string[] = []

@@ -7,7 +7,7 @@
 
 import { z } from 'zod'
 import { withOrgContext } from '#tenant/server'
-import { applyFieldPatch, requireRecordType, requireTypePermission, resolveTypeCapabilities } from '#records/server'
+import { applyFieldPatch, listRecordTextImages, requireRecordType, requireTypePermission, resolveTypeCapabilities } from '#records/server'
 
 const Body = z.object({
   fields: z.record(z.string(), z.unknown()),
@@ -41,6 +41,7 @@ export default defineEventHandler(async (event) => {
       updatedAt: record.updatedAt,
       createdBy: record.createdBy,
       userId: record.userId,
+      images: await listRecordTextImages(tx, record.id),
       // A fresh record has no shares, so canEdit is the plain type answer.
       capabilities: { canEdit: caps.update, canShare: caps.share, canDelete: caps.delete }
     }

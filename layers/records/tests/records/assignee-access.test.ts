@@ -166,6 +166,40 @@ describe('attachments fields', () => {
     await sql`DELETE FROM records_attachment_trash WHERE storage_key LIKE 'records/test-records-%'`
   })
 
+  it('keeps a description\'s own images with the field, out of its attachments', async () => {
+    const { org, auth, user } = await createRecordsOrgWith(sql, ['member'])
+    const owner = withOrgHeader(auth, org.slug)
+    const sam = await addRecordsMember(sql, org.id)
+    const task = await create(owner, 'task', { name: 'test-records Screenshots' })
+    const seedDraft = async (userId: string) => {
+      const id = randomUUID()
+      await sql`
+        INSERT INTO records_attachments (id, record_id, field_key, storage_key, filename, mime, size_bytes, sort_order, org_id)
+        VALUES (${id}, ${task.id}, ${`comment-draft:${userId}`}, ${`records/test-records-${id}.png`}, 'shot.png', 'image/png', 1234, 0, ${org.id})
+      `
+      return id
+    }
+    const image = (id: string) => `![x](attachment:${id})`
+    const fieldKeyOf = async (id: string) =>
+      (await sql<Array<{ field_key: string }>>`SELECT field_key FROM records_attachments WHERE id = ${id}`)[0]?.field_key ?? null
+
+    // Saving the text takes the writer's draft; someone else's draft is stripped.
+    const mine = await seedDraft(user.id)
+    const theirs = await seedDraft(sam.user.id)
+    const saved = await patch(owner, 'task', task.id, { description: `A ${image(mine)} B ${image(theirs)}` })
+    expect(saved.fields.description).toBe(`A ${image(mine)} B `)
+    expect(saved.fields.attachments ?? []).toEqual([])
+    expect((saved as RecordDetail & { images: Array<{ id: string }> }).images.map(f => f.id)).toEqual([mine])
+    expect(await fieldKeyOf(mine)).toBe('text:description')
+    expect(await fieldKeyOf(theirs)).toBe(`comment-draft:${sam.user.id}`)
+
+    // Taking the image out of the text deletes its file.
+    const cleared = await patch(owner, 'task', task.id, { description: 'A B' })
+    expect((cleared as RecordDetail & { images: unknown[] }).images).toEqual([])
+    expect(await fieldKeyOf(mine)).toBeNull()
+    await sql`DELETE FROM records_attachment_trash WHERE storage_key LIKE 'records/test-records-%'`
+  })
+
   it('hydrates files in order, removes them through a patch, and filters by presence', async () => {
     const { org, auth } = await createRecordsOrgWith(sql, ['member'])
     const owner = withOrgHeader(auth, org.slug)

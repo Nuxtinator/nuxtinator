@@ -27,9 +27,11 @@ import {
   applyFieldPatch,
   assertRecordVisible,
   availableAdminFieldKinds,
+  beginDraftImageUpload,
   beginRecordAttachmentUpload,
   canUpdateRecord,
   closingRulesOf,
+  completeDraftImageUpload,
   completeRecordAttachmentUpload,
   createField,
   createRecordType,
@@ -166,7 +168,7 @@ async function lastActivity(tx: Tx, ids: string[]): Promise<Map<string, string>>
 export const listRecordTypesTool = defineMcpTool({
   name: 'records_list_types',
   title: 'List Record Types',
-  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
+  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown; records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
   appId: 'records',
   scope: 'records.read',
   readOnly: true,
@@ -512,7 +514,7 @@ export const closeRecordTool = defineMcpTool({
 export const addCommentTool = defineMcpTool({
   name: 'records_add_comment',
   title: 'Add Comment',
-  description: 'Add a note to a record\'s timeline, e.g. "Met on Sunday, wants to help with the youth group." The body is Markdown, like a rich_text field.',
+  description: 'Add a note to a record\'s timeline, e.g. "Met on Sunday, wants to help with the youth group." The body is Markdown, like a rich_text field. To show an image in the comment, upload it first with records_begin_image_upload and put the markdown records_complete_image_upload returns in the body.',
   appId: 'records',
   scope: 'records.write',
   input: z.object({
@@ -529,6 +531,80 @@ export const addCommentTool = defineMcpTool({
       const comment = await addComment(tx, tenant, input.id, { body: input.body })
       return text('Comment added.', {
         comment: { id: comment.id, body: comment.body, createdAt: comment.createdAt.toISOString() }
+      })
+    })
+  }
+})
+
+// ─── Image uploads ──────────────────────────────────────────────────────────
+// Images shown in a comment or a rich_text field, in the same two steps as
+// attachment uploads. The image waits as the caller's draft on the record
+// until a comment or field write shows it; a draft nothing takes within a day
+// is deleted.
+
+async function assertCanComment(tx: Tx, tenant: TenantContext, typeKey: string, id: string) {
+  await requireTypePermission(tx, tenant, typeKey, 'read')
+  await requireRecordType(tx, typeKey, tenant)
+  await assertRecordVisible(tx, tenant, typeKey, id)
+}
+
+export const beginImageUploadTool = defineMcpTool({
+  name: 'records_begin_image_upload',
+  title: 'Start Image Upload',
+  description: `Start uploading an image (PNG, JPEG, GIF, WebP or AVIF, max ${RECORDS_ATTACHMENT_MAX_MB} MB) to show inside a comment or a rich_text field (e.g. a description) of a record. Returns a presigned uploadUrl. Next: PUT the raw bytes to uploadUrl with the file's Content-Type within the hour (e.g. \`curl -X PUT -H 'Content-Type: <mime>' -T <path> "<uploadUrl>"\`), call records_complete_image_upload with the returned key, then put the markdown it returns in a records_add_comment body or a rich_text field value in records_update.`,
+  appId: 'records',
+  scope: 'records.write',
+  input: z.object({
+    org: orgInput,
+    type: typeInput,
+    id: idInput,
+    filename: z.string().trim().min(1).max(255),
+    mime: z.string().min(1).max(255).describe('The image\'s type, e.g. "image/png".'),
+    size: z.number().int().min(0).describe('File size in bytes.')
+  }).strict(),
+  handler: async (input, ctx) => {
+    return await run(ctx, input.org, 'records.write', async (tx, tenant) => {
+      await assertCanComment(tx, tenant, input.type, input.id)
+      const upload = await beginDraftImageUpload(tx, tenant, input.id, {
+        filename: input.filename,
+        mime: input.mime,
+        size: input.size
+      })
+      return text(`PUT the image to uploadUrl, then call records_complete_image_upload with key ${upload.key}.`, {
+        uploadUrl: upload.uploadUrl,
+        key: upload.key,
+        expiresAt: upload.expiresAt.toISOString(),
+        method: 'PUT',
+        headers: { 'Content-Type': input.mime }
+      })
+    })
+  }
+})
+
+export const completeImageUploadTool = defineMcpTool({
+  name: 'records_complete_image_upload',
+  title: 'Finish Image Upload',
+  description: 'Finish an image started with records_begin_image_upload, after its bytes were PUT to uploadUrl. Returns `markdown` to put, within a day, in the body of records_add_comment or in a rich_text field value with records_update, on the same record; the comment or field then shows the image. It never appears among the record\'s attachments. Pass the same type and id as the begin call. A key works once.',
+  appId: 'records',
+  scope: 'records.write',
+  input: z.object({
+    org: orgInput,
+    type: typeInput,
+    id: idInput,
+    key: z.string().min(1).max(512).describe('The key records_begin_image_upload returned.'),
+    filename: z.string().trim().min(1).max(255).describe('The image\'s name, used as its alt text.')
+  }).strict(),
+  handler: async (input, ctx) => {
+    return await run(ctx, input.org, 'records.write', async (tx, tenant) => {
+      await assertCanComment(tx, tenant, input.type, input.id)
+      const file = await completeDraftImageUpload(tx, tenant, input.id, {
+        key: input.key,
+        filename: input.filename
+      })
+      const markdown = `![${file.name.replace(/[[\]\\]/g, '')}](attachment:${file.id})`
+      return text(`Uploaded ${file.name}. Put ${markdown} in a comment body or rich_text field value to show it.`, {
+        file: { id: file.id, name: file.name, mime: file.mime, size: file.size },
+        markdown
       })
     })
   }
@@ -953,6 +1029,8 @@ export const recordsMcpTools = [
   updateRecordsTool,
   closeRecordsTool,
   addCommentTool,
+  beginImageUploadTool,
+  completeImageUploadTool,
   beginAttachmentUploadTool,
   completeAttachmentUploadTool,
   createRecordTypeTool,

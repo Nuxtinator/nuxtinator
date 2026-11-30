@@ -15,6 +15,7 @@ import { recordRecordsActivity } from './records-activity'
 import { runRecordsRepeatHooks, type RecordsFieldPatch } from './records-registry'
 import { copyRecordAttachments } from './attachments'
 import { syncRecordsRichTextLinks } from './rich-text'
+import { recordsTextImageKey } from './text-images'
 import { recordsDueField, recordsShiftDate, recordsToday, type RecordsDateShift } from './due-date'
 
 type Tx = Transaction<Database>
@@ -103,7 +104,10 @@ async function copyRecord(
   }
 
   const fileKeys = defs.filter(d => d.storage === 'attachments' && !d.orphan).map(d => d.key)
-  const fileIds = await copyRecordAttachments(tx, ctx, record.id, copy.id, { fieldKeys: fileKeys })
+  const fileIds = new Map([
+    ...await copyRecordAttachments(tx, ctx, record.id, copy.id, { fieldKeys: fileKeys }),
+    ...await copyRecordAttachments(tx, ctx, record.id, copy.id, { fieldKeyPrefix: recordsTextImageKey('') })
+  ])
   const texts: Record<string, string> = {}
   for (const def of defs) {
     const text = record.fields[def.key]

@@ -1,14 +1,14 @@
-// POST /api/records/entries/:type/:id/comment-images
+// POST /api/records/entries/:type/:id/images
 // multipart/form-data with one or more "file" parts, each a PNG, JPEG, GIF,
-// WebP or AVIF image. Stores them on the record for a comment the caller is
-// writing and returns { files }, the files added. Posting or saving a comment
-// that shows one keeps it (see utils/comments.ts). Permission: the same as
-// adding a comment.
+// WebP or AVIF image. Stores them on the record as the caller's drafts for a
+// comment or rich text field the caller is writing and returns { files }, the
+// files added. Saving text that shows one keeps it (see utils/text-images.ts).
+// Permission: the same as adding a comment.
 
 import { withOrgContext } from '#tenant/server'
 import { requireTypePermission } from '../../../../../../utils/type-permissions'
 import { assertRecordVisible, requireRecordType } from '../../../../../../utils/list-records'
-import { addCommentImage } from '../../../../../../utils/comments'
+import { addDraftImage } from '../../../../../../utils/text-images'
 
 export default defineEventHandler(async (event) => {
   const typeKey = getRouterParam(event, 'type')!
@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
     }
     const files = []
     for (const part of parts) {
-      files.push(await addCommentImage(tx, ctx, id, {
+      files.push(await addDraftImage(tx, ctx, id, {
         data: Buffer.from(part.data),
         filename: part.filename ?? 'image',
         mime: part.type ?? 'application/octet-stream'

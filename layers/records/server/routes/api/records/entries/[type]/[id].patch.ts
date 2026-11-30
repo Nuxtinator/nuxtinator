@@ -13,6 +13,7 @@ import {
   applyFieldPatch,
   runRecordsPatchGuards,
   assertRecordVisible,
+  listRecordTextImages,
   requireRecordType,
   requireRecordUpdate,
   resolveTypeCapabilities
@@ -53,6 +54,7 @@ export default defineEventHandler(async (event) => {
       updatedAt: record.updatedAt,
       createdBy: record.createdBy,
       userId: record.userId,
+      images: await listRecordTextImages(tx, record.id),
       // The update gate passed, so canEdit is true by construction (type
       // answer or edit share — either way this caller can edit this record).
       capabilities: { canEdit: true, canShare: caps.share, canDelete: caps.delete }

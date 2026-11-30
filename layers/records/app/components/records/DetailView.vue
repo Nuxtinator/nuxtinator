@@ -143,11 +143,16 @@ const childrenField = computed(() =>
   visibleFields.value.find(f => f.hierarchy === 'children' && !!f.target && !!f.reverseKey) ?? null)
 const parentKey = computed(() => childrenField.value?.reverseKey ?? null)
 
-// Images in rich text are files on the record's first attachments field.
-const imageField = computed(() => visibleFields.value.find(f => f.kind === 'attachments') ?? null)
-const imageFiles = computed(() => imageField.value ? recordsAttachmentList(record.value?.fields[imageField.value.key]) : [])
-const imageUploadUrl = computed(() => imageField.value && canEdit.value
-  ? `/api/records/entries/${typeKey.value}/${recordId.value}/attachments?field=${imageField.value.key}`
+// Images in rich text are the record's text images, or files on one of its
+// attachments fields.
+const imageFiles = computed(() => [
+  ...record.value?.images ?? [],
+  ...(fieldSettings.value?.fields ?? [])
+    .filter(f => f.kind === 'attachments')
+    .flatMap(f => recordsAttachmentList(record.value?.fields[f.key]))
+])
+const imageUploadUrl = computed(() => canEdit.value
+  ? `/api/records/entries/${typeKey.value}/${recordId.value}/images`
   : undefined)
 
 // Sidebar sections in their declared order, each with its visible fields
@@ -198,20 +203,14 @@ const closing = ref<{ status: string } | null>(null)
 const closingOpen = ref(false)
 const closingSaving = ref(false)
 
-// `discardImages`: files a rich text editor uploaded that its text doesn't
-// show, removed in the same write.
-async function commitField(field: RecordsFieldSetting, value: unknown, discardImages?: string[]) {
+async function commitField(field: RecordsFieldSetting, value: unknown) {
   if (field.column === 'status' && reasonField.value && isClosedStatus(value) && !recordClosed.value) {
     closing.value = { status: value as string }
     closingOpen.value = true
     return
   }
   try {
-    const patch: Record<string, unknown> = { [field.key]: value }
-    if (discardImages?.length && imageField.value) {
-      patch[imageField.value.key] = { values: discardImages.map(id => ({ value: id, delete: true })) }
-    }
-    const saved = await shareConfirm(confirmShare => patchFields(patch, { confirmShare }))
+    const saved = await shareConfirm(confirmShare => patchFields({ [field.key]: value }, { confirmShare }))
     if (saved) {
       refreshTimeline()
       emit('changed')
@@ -341,7 +340,7 @@ async function removeRecord() {
               :editable="canEdit"
               :images="imageFiles"
               :image-upload-url="imageUploadUrl"
-              @commit="(value: unknown, discardImages?: string[]) => commitField(field, value, discardImages)"
+              @commit="(value: unknown) => commitField(field, value)"
               @uploaded="onWidgetChanged"
             />
             <RecordsChildrenList

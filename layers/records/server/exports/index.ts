@@ -132,6 +132,13 @@ export type {
   RecordsTimelineListOpts
 } from '../utils/comments'
 
+export {
+  beginDraftImageUpload,
+  completeDraftImageUpload,
+  listRecordTextImages,
+  RECORDS_IMAGE_TYPES
+} from '../utils/text-images'
+
 export { listActivity } from '../utils/activity'
 export type { RecordsActivityItem, RecordsActivityPage } from '../utils/activity'
 
