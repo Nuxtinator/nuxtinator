@@ -1,5 +1,5 @@
 import type { AppEntry } from '../composables/useApps'
-import { arrangeApps, type AppCategoryInfo, type AppLayout } from './app-layout'
+import type { ArrangedCategory } from './app-layout'
 import { stripOrgPrefix } from './app-match'
 
 export interface RailLink {
@@ -63,18 +63,16 @@ export function buildRailLinks(apps: PlacedApp[]): RailLink[] {
   return sortLinks(apps.flatMap(appLinks))
 }
 
-// The org's rail under category headings, in the org's arrangement. A rail
-// item that names a known category sits under that heading instead of its
-// app's, after the apps the org placed there. One untitled section when
-// everything lands under one heading.
-export function buildRailSections(apps: AppEntry[], categories: AppCategoryInfo[], layout: AppLayout): RailSection[] {
-  const arranged = arrangeApps(apps, categories, layout, { includeEmpty: true })
+// The org's rail under its arranged categories (`includeEmpty`). An item naming
+// a code category sits there, after the apps placed there; one heading collapses.
+export function buildRailSections(arranged: ArrangedCategory<AppEntry>[]): RailSection[] {
   const byCategory = new Map(arranged.map(c => [c.id, [] as SortableLink[]]))
+  const codeCategories = new Set(arranged.filter(c => !c.custom).map(c => c.id))
   for (const category of arranged) {
     for (const app of category.apps) {
       for (const link of appLinks(app)) {
-        const elsewhere = link.category && link.category !== category.id ? byCategory.get(link.category) : undefined
-        if (elsewhere) elsewhere.push({ ...link, rank: UNPLACED })
+        const elsewhere = link.category && link.category !== category.id && codeCategories.has(link.category)
+        if (elsewhere) byCategory.get(link.category!)!.push({ ...link, rank: UNPLACED })
         else byCategory.get(category.id)!.push(link)
       }
     }

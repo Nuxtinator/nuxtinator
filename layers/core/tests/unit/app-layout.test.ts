@@ -12,6 +12,7 @@ import {
   type AppLayout
 } from '../../app/utils/app-layout'
 import { buildRailLinks, buildRailSections } from '../../app/utils/rail-links'
+import type { AppEntry } from '../../app/composables/useApps'
 import { registerApp, configureApp, getRegisteredApp, __resetAppRegistryForTests } from '../../server/utils/app-registry'
 import { registerAppCategory, configureAppCategory, getAppCategories, __resetAppCategoriesForTests } from '../../server/utils/app-categories'
 
@@ -187,6 +188,7 @@ describe('buildRailLinks with an arrangement', () => {
 })
 
 describe('buildRailSections', () => {
+  const sectionsFor = (apps: AppEntry[], layout: AppLayout) => buildRailSections(arrangeApps(apps, CATEGORIES, layout, { includeEmpty: true }))
   const shapeOf = (sections: ReturnType<typeof buildRailSections>) => sections.map(s => [s.title, s.links.map(l => l.key)])
 
   it('shows a rail item under the category it names, after the apps the org placed there', () => {
@@ -197,7 +199,7 @@ describe('buildRailSections', () => {
       ] },
       { id: 'crm', title: 'CRM', path: '/crm', category: 'people', order: 30 }
     ]
-    const sections = buildRailSections(apps, CATEGORIES, { ...emptyAppLayout(), apps: { people: ['crm'] } })
+    const sections = sectionsFor(apps, { ...emptyAppLayout(), apps: { people: ['crm'] } })
     expect(shapeOf(sections)).toEqual([
       ['People', ['crm', 'site:contacts']],
       ['Work', ['site:dashboard']]
@@ -211,7 +213,7 @@ describe('buildRailSections', () => {
       { id: 'campaigns', title: 'Campaigns', path: '/site/campaigns', category: 'tools' }
     ] }]
     const layout = { ...emptyAppLayout(), categories: ['tools'], titles: { tools: 'Prayer' } }
-    expect(shapeOf(buildRailSections(apps, CATEGORIES, layout))).toEqual([
+    expect(shapeOf(sectionsFor(apps, layout))).toEqual([
       ['Prayer', ['site:campaigns']],
       ['More', ['site:dashboard']]
     ])
@@ -222,7 +224,40 @@ describe('buildRailSections', () => {
       { id: 'dashboard', title: 'Dashboard', path: '/site' },
       { id: 'odd', title: 'Odd', path: '/site/odd', category: 'nope' }
     ] }]
-    expect(buildRailSections(apps, CATEGORIES, emptyAppLayout()).map(s => [s.id, s.title, s.links.map(l => l.key)]))
+    expect(sectionsFor(apps, emptyAppLayout()).map(s => [s.id, s.title, s.links.map(l => l.key)]))
       .toEqual([['all', '', ['site:dashboard', 'site:odd']]])
+  })
+
+  it('keeps an item under the category it names when the org moves its app', () => {
+    const apps = [{ id: 'site', title: 'Site', path: '/site', category: 'work', rail: [
+      { id: 'dashboard', title: 'Dashboard', path: '/site' },
+      { id: 'contacts', title: 'Contacts', path: '/site/contacts', category: 'people' }
+    ] }]
+    expect(shapeOf(sectionsFor(apps, { ...emptyAppLayout(), apps: { tools: ['site'] } }))).toEqual([
+      ['People', ['site:contacts']],
+      ['Tools', ['site:dashboard']]
+    ])
+  })
+
+  it('keeps an item naming a category the org made with its app', () => {
+    const apps = [{ id: 'site', title: 'Site', path: '/site', category: 'work', rail: [
+      { id: 'dashboard', title: 'Dashboard', path: '/site' },
+      { id: 'odd', title: 'Odd', path: '/site/odd', category: 'c-mine' }
+    ] }]
+    const layout = { ...emptyAppLayout(), custom: ['c-mine'], titles: { 'c-mine': 'Mine' } }
+    expect(shapeOf(sectionsFor(apps, layout))).toEqual([['', ['site:dashboard', 'site:odd']]])
+  })
+})
+
+describe('buildRailLinks with categories off', () => {
+  it('keeps an item that names a category with its app', () => {
+    const links = buildRailLinks([
+      { id: 'site', title: 'Site', path: '/site', order: 10, rail: [
+        { id: 'dashboard', title: 'Dashboard', path: '/site', order: 10 },
+        { id: 'contacts', title: 'Contacts', path: '/site/contacts', order: 30, category: 'people' }
+      ] },
+      { id: 'crm', title: 'CRM', path: '/crm', order: 20, category: 'people' }
+    ])
+    expect(links.map(l => l.key)).toEqual(['site:dashboard', 'crm', 'site:contacts'])
   })
 })

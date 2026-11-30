@@ -106,20 +106,26 @@ export async function useApps() {
   const personalApps = computed<AppEntry[]>(() => (personalData.value?.apps ?? []).map(a => ({ ...a, scope: 'user' as const })))
   const apps = computed<AppEntry[]>(() => [...orgApps.value, ...personalApps.value])
 
+  // Org apps in the org's arrangement, empty categories included; null when
+  // the host turned categories off.
+  const arranged = computed(() => byCategory
+    ? arrangeApps(orgApps.value, data.value?.categories ?? [], parseAppLayout(data.value?.layout), { includeEmpty: true })
+    : null)
+
   // Org apps by category in the org's arrangement. One untitled group when
   // the host turned categories off or every app is in one category.
   const orgGroups = computed<AppGroup[]>(() => {
-    if (!byCategory) return [{ id: 'all', title: '', apps: orgApps.value.map(a => ({ ...a, position: null })) }]
-    const arranged = arrangeApps(orgApps.value, data.value?.categories ?? [], parseAppLayout(data.value?.layout))
-    if (arranged.length > 1) return arranged.map(c => ({ id: c.id, title: c.title, apps: c.apps }))
-    return [{ id: 'all', title: '', apps: arranged[0]?.apps ?? [] }]
+    if (!arranged.value) return [{ id: 'all', title: '', apps: orgApps.value.map(a => ({ ...a, position: null })) }]
+    const filled = arranged.value.filter(c => c.apps.length > 0)
+    if (filled.length > 1) return filled.map(c => ({ id: c.id, title: c.title, apps: c.apps }))
+    return [{ id: 'all', title: '', apps: filled[0]?.apps ?? [] }]
   })
 
   // The rail's org sections: orgGroups, except that a rail item naming a
   // category sits under that heading.
   const orgRail = computed<RailSection[]>(() => {
-    if (!byCategory) return [{ id: 'all', title: '', links: buildRailLinks(orgApps.value) }]
-    return buildRailSections(orgApps.value, data.value?.categories ?? [], parseAppLayout(data.value?.layout))
+    if (!arranged.value) return [{ id: 'all', title: '', links: buildRailLinks(orgApps.value) }]
+    return buildRailSections(arranged.value)
   })
 
   const refresh = async () => {
