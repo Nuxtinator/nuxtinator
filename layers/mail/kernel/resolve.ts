@@ -2,8 +2,9 @@
 // candidate wins: the org's route for the stream, the org's `*` route (only
 // for orgAssignable streams), the host's route for the stream, the host's `*`
 // route, then the env domain. A candidate that doesn't qualify is skipped.
+import type { Kysely } from 'kysely'
 import type { Kernel } from './context'
-import type { MailAccountRow, MailDomainRow } from './schema'
+import type { MailAccountRow, MailDatabase, MailDomainRow } from './schema'
 import type { MailStream } from './types'
 
 export interface ResolvedSender {
@@ -19,9 +20,11 @@ export function domainQualifies(domain: MailDomainRow, stream: MailStream, purpo
   return true
 }
 
-export async function resolveSenderRow(k: Kernel, stream: MailStream, orgId: string | null): Promise<ResolvedSender | null> {
+// `db` is the caller's transaction when it holds one, so the lookup never
+// waits for a second connection from the pool that transaction came from.
+export async function resolveSenderRow(k: Kernel, stream: MailStream, orgId: string | null, db: Kysely<MailDatabase> = k.db): Promise<ResolvedSender | null> {
   const useOrg = !!orgId && stream.orgAssignable
-  const routes = await k.db
+  const routes = await db
     .selectFrom('mail_stream_routes')
     .innerJoin('mail_domains', 'mail_domains.id', 'mail_stream_routes.domain_id')
     .selectAll('mail_domains')
@@ -38,7 +41,7 @@ export async function resolveSenderRow(k: Kernel, stream: MailStream, orgId: str
     .sort((a, b) => rank(a) - rank(b))
     .map(({ route_org_id: _o, route_stream: _s, ...domain }) => domain as MailDomainRow)
 
-  const envDomain = await k.db
+  const envDomain = await db
     .selectFrom('mail_domains')
     .selectAll()
     .where('source', '=', 'env')
@@ -48,7 +51,7 @@ export async function resolveSenderRow(k: Kernel, stream: MailStream, orgId: str
 
   for (const domain of candidates) {
     if (!domainQualifies(domain, stream)) continue
-    const account = await k.db
+    const account = await db
       .selectFrom('mail_accounts')
       .selectAll()
       .where('id', '=', domain.send_account_id!)

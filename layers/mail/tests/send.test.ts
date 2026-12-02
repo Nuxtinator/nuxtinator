@@ -332,6 +332,18 @@ describe('resolution', () => {
     expect((await mail.resolveSender('system', org))!.domain).toBe('d.host.test')
   })
 
+  it('reads through the caller\'s transaction when given one', async () => {
+    const { mail } = harness()
+    await mail.syncEnvAccount()
+    const acct = await insertAccount({ credentials: encryptJson(SECRET, { apiKey: 'k' }) })
+    const host = await insertDomain({ domain: 'tx.host.test', send_account_id: acct.id })
+    await db().transaction().execute(async (tx) => {
+      await tx.insertInto('mail_stream_routes').values({ org_id: null, stream: 'newsletter', domain_id: host.id }).execute()
+      expect((await mail.resolveSender('newsletter', null, { tx }))!.domain).toBe('tx.host.test')
+      expect((await mail.resolveSender('newsletter', null))!.domain).toBe('mg.example.org')
+    })
+  })
+
   it('skips candidates whose ownership, sending or (for needsReceive) receiving is unverified', async () => {
     const { mail } = harness()
     await mail.syncEnvAccount()

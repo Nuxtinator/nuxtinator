@@ -183,10 +183,10 @@ export function createMail(opts: CreateMailOptions) {
     async isSuppressed(address: string, { orgId }: { orgId?: string | null } = {}): Promise<false | SuppressionHit> {
       return await isSuppressed(k.db, address, orgId ?? null)
     },
-    async resolveSender(stream: string, orgId?: string | null) {
+    async resolveSender(stream: string, orgId?: string | null, { tx }: { tx?: Transaction<any> } = {}) {
       const s = streams.get(stream)
       if (!s) throw new Error(`Unknown mail stream "${stream}"`)
-      const resolved = await resolveSenderRow(k, s, orgId ?? null)
+      const resolved = await resolveSenderRow(k, s, orgId ?? null, tx ? tx as Transaction<MailDatabase> : k.db)
       return resolved ? { domain: resolved.domain.domain, fromDomain: fromDomainOf(resolved.domain), accountId: resolved.account.id, domainOrgId: resolved.domain.org_id } : null
     },
     addressHash,
