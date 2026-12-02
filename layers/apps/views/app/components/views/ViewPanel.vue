@@ -29,7 +29,8 @@ import type {
   ViewsTab,
   ViewsTabView
 } from '../../utils/views-types'
-import { VIEWS_LAYOUT_META, viewsDragMode, viewsIsViewId, viewsSubtasksViewId } from '../../utils/views-types'
+import { VIEWS_LAYOUT_META, viewsDragMode, viewsIsViewId, viewsSubtasksViewId, viewsViewPath } from '../../utils/views-types'
+import { viewsBoardLinkToken } from '../../utils/views-board-link'
 import { viewsPlaceColumn } from '../../utils/views-column-order'
 import type { ViewsMovePayload } from '../../composables/useViewsDetail'
 import { VIEWS_CARD_MENU_KEY, type ViewsCardMenuItem } from '../../composables/useViewsCardMenu'
@@ -241,6 +242,27 @@ watch(viewId, () => {
 const { ensure: ensureFavorites, isFavorite, toggle: toggleFavorite } = useViewsFavorites()
 onMounted(ensureFavorites)
 const boardFavorite = computed(() => !!view.value?.recordId && isFavorite('board', view.value.recordId))
+
+// The board's address as one token: the record, the trail's starting view and
+// how many records it runs through, and the open tab.
+async function copyBoardLink() {
+  const v = view.value
+  if (!v?.recordId) return
+  const tabIndex = v.tabs.findIndex(t => t.id === route.query.tab)
+  const token = viewsBoardLinkToken({
+    recordId: v.recordId,
+    from: fromViewId.value,
+    depth: pathIds.value.length,
+    tab: tabIndex > 0 ? tabIndex : null
+  })
+  const href = router.resolve(viewsPath(`/subtasks/${token}`)).href
+  try {
+    await navigator.clipboard.writeText(new URL(href, window.location.origin).href)
+    toast.add({ title: 'Link copied', color: 'success' })
+  } catch {
+    toast.add({ title: 'Copy failed — copy the address bar instead', color: 'warning' })
+  }
+}
 
 // A card added on screen carries a local id until the server creates it.
 const PENDING_ID_PREFIX = 'pending-'
@@ -732,7 +754,7 @@ async function copyCardLink(id: string) {
   const v = view.value
   if (!v) return
   const to = props.embedded
-    ? { path: viewsPath(`/${v.id}`), query: { tab: tab.value?.id, card: id } }
+    ? { path: viewsPath(viewsViewPath(v.id)), query: { tab: tab.value?.id, card: id } }
     : { path: route.path, query: { ...route.query, card: id } }
   try {
     await navigator.clipboard.writeText(new URL(router.resolve(to).href, window.location.origin).href)
@@ -1358,6 +1380,20 @@ const menuItems = computed(() => {
             @click="toggleFavorite('board', view.recordId)"
           />
         </UTooltip>
+        <UTooltip
+          v-if="view?.recordId"
+          text="Copy link"
+        >
+          <UButton
+            icon="i-lucide-link"
+            variant="ghost"
+            color="neutral"
+            size="sm"
+            class="shrink-0"
+            aria-label="Copy link"
+            @click="copyBoardLink"
+          />
+        </UTooltip>
         <UBadge
           v-if="view?.builtIn && !view.recordId"
           variant="subtle"
@@ -1421,7 +1457,7 @@ const menuItems = computed(() => {
         variant="ghost"
         color="neutral"
         size="sm"
-        :to="viewsPath(`/${view.id}`)"
+        :to="viewsPath(viewsViewPath(view.id))"
       >
         Open in Views
       </UButton>

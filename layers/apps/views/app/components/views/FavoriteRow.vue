@@ -15,7 +15,7 @@ const { toggle } = useViewsFavorites()
 
 const to = computed(() => {
   const f = props.favorite
-  if (f.kind === 'board') return viewsPath(`/${viewsSubtasksViewId(f.recordId)}`)
+  if (f.kind === 'board') return viewsPath(viewsViewPath(viewsSubtasksViewId(f.recordId)))
   if (f.viewId) return { path: viewsPath(`/${f.viewId}`), query: { card: f.recordId } }
   return typePath(f.recordType, f.recordId)
 })

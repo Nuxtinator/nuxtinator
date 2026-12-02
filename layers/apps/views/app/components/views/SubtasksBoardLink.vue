@@ -11,7 +11,7 @@ const route = useRoute()
 const { boardRoute } = useViewsSubtasksBoard()
 
 const to = computed(() =>
-  route.params.id === viewsSubtasksViewId(props.recordId) ? null : boardRoute(props.recordId))
+  route.params.record === props.recordId ? null : boardRoute(props.recordId))
 </script>
 
 <template>

@@ -161,6 +161,12 @@ export function viewsSubtasksViewId(recordId: string): string {
   return `builtin.${VIEWS_SUBTASKS_KEY}.${recordId}`
 }
 
+/** A view's address under /views: a record's board at /subtasks/<record id>, any other view at /<view id>. */
+export function viewsViewPath(viewId: string): string {
+  const board = viewsSubtasksViewId('')
+  return viewId.startsWith(board) ? `/subtasks/${viewId.slice(board.length)}` : `/${viewId}`
+}
+
 /**
  * One tab as the renderers see it: the view's identity with the tab's layout
  * and definition.

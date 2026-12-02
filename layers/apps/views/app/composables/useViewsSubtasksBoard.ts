@@ -4,7 +4,7 @@
 // leads its trail with exactly the steps taken. ViewPanel provides both.
 import type { InjectionKey, Ref } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import { viewsSubtasksViewId } from '../utils/views-types'
+import { viewsSubtasksViewId, viewsViewPath } from '../utils/views-types'
 
 /** The id of the view a drill-down started from, for boards opened below it. */
 export const VIEWS_ORIGIN_KEY: InjectionKey<Ref<string | null>> = Symbol('views-origin')
@@ -29,8 +29,8 @@ export function useViewsSubtasksBoard(ownOrigin?: Ref<string | null>, ownPath?: 
   /** The route of view `viewId`, keeping the trail's starting view and the records `through` on the way. */
   function viewRoute(viewId: string, through: string[] = []): RouteLocationRaw {
     const from = origin?.value
-    if (!from || from === viewId) return { path: viewsPath(`/${viewId}`), query: {} }
-    return { path: viewsPath(`/${viewId}`), query: through.length > 0 ? { from, path: through.join(',') } : { from } }
+    if (!from || from === viewId) return { path: viewsPath(viewsViewPath(viewId)), query: {} }
+    return { path: viewsPath(viewsViewPath(viewId)), query: through.length > 0 ? { from, path: through.join(',') } : { from } }
   }
 
   const boardRoute = (recordId: string) => viewRoute(viewsSubtasksViewId(recordId), path?.value ?? [])
