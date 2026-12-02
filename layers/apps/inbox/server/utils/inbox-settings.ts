@@ -161,7 +161,7 @@ export async function inboxResolveMailIdentity(
   contactLocal: string
 ): Promise<Pick<InboxSettings, 'mailDomain' | 'slugAddress' | 'contactAddress'>> {
   const orgId = await inboxCurrentOrgId(tx)
-  const sender = await resolveMailSender('inbox', orgId)
+  const sender = await resolveMailSender('inbox', orgId, { tx })
   if (!sender) return { mailDomain: '', slugAddress: false, contactAddress: '' }
   const domain = sender.domain.toLowerCase()
   if (orgId && sender.domainOrgId === null && inboxSlugAddressesEnabled()) {
