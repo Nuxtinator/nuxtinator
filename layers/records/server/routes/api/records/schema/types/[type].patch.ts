@@ -26,7 +26,8 @@ const Body = z.object({
   card: z.object({
     fields: z.array(z.string().trim().min(1).max(41)).max(20),
     connections: z.record(z.string(), z.enum(['names', 'count', 'progress'])).optional(),
-    cover: z.string().trim().min(1).max(41).optional()
+    cover: z.string().trim().min(1).max(41).optional(),
+    showEmpty: z.array(z.string().trim().min(1).max(41)).max(20).optional()
   }).nullish()
 })
 

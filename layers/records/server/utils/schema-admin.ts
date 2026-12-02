@@ -184,8 +184,8 @@ export interface UpdateRecordTypePatch {
 const CARD_CONNECTION_DISPLAYS = new Set<RecordsCardConnectionDisplay>(['names', 'count', 'progress'])
 
 // The card layout's keys must name live fields of the type (or the record's
-// own timestamps), connection displays only connection fields, and the cover
-// an attachments field.
+// own timestamps), connection displays only connection fields, the cover
+// an attachments field, and the fields shown while empty must be card fields.
 async function validateCardLayout(tx: Tx, typeKey: string, card: RecordsCardLayout): Promise<RecordsCardLayout> {
   const fields = (await getRecordTypeFields(tx, typeKey)).filter(f => !f.orphan)
   const byKey = new Map(fields.map(f => [f.key, f]))
@@ -203,10 +203,15 @@ async function validateCardLayout(tx: Tx, typeKey: string, card: RecordsCardLayo
   if (card.cover !== undefined && byKey.get(card.cover)?.kind !== 'attachments') {
     bad(`${card.cover} is not an attachments field`)
   }
+  for (const key of card.showEmpty ?? []) {
+    if (!card.fields.includes(key)) bad(`"${key}" is not one of the card fields`)
+  }
+  const showEmpty = [...new Set(card.showEmpty ?? [])]
   return {
     fields: [...card.fields],
     ...(Object.keys(connections).length > 0 ? { connections } : {}),
-    ...(card.cover ? { cover: card.cover } : {})
+    ...(card.cover ? { cover: card.cover } : {}),
+    ...(showEmpty.length > 0 ? { showEmpty } : {})
   }
 }
 

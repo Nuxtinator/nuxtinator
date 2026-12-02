@@ -6,7 +6,9 @@
 // type's default layout; saving here gives it its own, and resetting returns
 // it to the type's. Connection fields choose how they show: names, a count,
 // or done-progress. On a board, a field the card can set may stay on cards
-// while empty, as a button that sets it.
+// while empty, as a button that sets it. With `typeDefault` it edits the
+// record type's default layout instead, which every view of the type that
+// hasn't picked its own fields shows.
 import type { RecordsFieldSetting } from '#records/client'
 import type { ViewsTabView, ViewsCardLayout, ViewsConnectionDisplay } from '../../utils/views-types'
 
@@ -15,12 +17,14 @@ const props = defineProps<{
   fields: RecordsFieldSetting[]
   /** The layout the view renders now (its own, or its type's default). */
   layout: ViewsCardLayout
+  /** Edits the record type's default layout: its singular and plural labels, and whether it has a code default to go back to. */
+  typeDefault?: { label: string, labelPlural: string, resettable: boolean }
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
 
 const emit = defineEmits<{
-  /** null resets the view to its type's default layout. */
+  /** null resets the view to its type's default layout, or the type's default to its code default. */
   save: [layout: { cardFields: string[], cardConnections: Record<string, ViewsConnectionDisplay>, cardShowEmpty: string[] } | null]
 }>()
 
@@ -115,7 +119,12 @@ function resetToDefault() {
       >
         <div>
           <h2 class="text-lg font-semibold">
-            {{ isTable ? 'Table columns' : view.viewType === 'list' ? 'Row fields' : 'Card fields' }}
+            <template v-if="typeDefault">
+              Default {{ typeDefault.label.toLowerCase() }} card
+            </template>
+            <template v-else>
+              {{ isTable ? 'Table columns' : view.viewType === 'list' ? 'Row fields' : 'Card fields' }}
+            </template>
             <InfoTip
               v-if="isBoard"
               text="A field set to show when empty stays on cards with no value for it, as an Add button. Clicking it, or its value once set, sets the field from the card."
@@ -130,8 +139,25 @@ function resetToDefault() {
           </p>
         </div>
 
+        <div
+          v-if="typeDefault"
+          class="flex items-center gap-2"
+        >
+          <p class="flex-1 text-xs text-(--ui-text-muted)">
+            Shown on every {{ typeDefault.labelPlural.toLowerCase() }} board that doesn't pick its own card fields.
+          </p>
+          <UButton
+            v-if="typeDefault.resettable"
+            size="xs"
+            variant="outline"
+            color="neutral"
+            @click="resetToDefault"
+          >
+            Reset to the original
+          </UButton>
+        </div>
         <UAlert
-          v-if="layout.custom"
+          v-else-if="layout.custom"
           color="neutral"
           variant="subtle"
           icon="i-lucide-pencil-ruler"

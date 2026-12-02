@@ -74,7 +74,8 @@ export const RECORDS_DEFAULT_PERMISSION_PREFIX = 'records.entries'
 const CONNECTION_DISPLAYS = new Set<RecordsCardConnectionDisplay>(['names', 'count', 'progress'])
 
 // config.card, shape-checked: a list of field keys plus optional per-field
-// connection displays and a cover field. Anything else reads as "not set".
+// connection displays, a cover field and the fields shown while empty.
+// Anything else reads as "not set".
 function cardOf(config: Record<string, unknown> | undefined, fallback: RecordsCardLayout | undefined): RecordsCardLayout | null {
   const raw = config?.card
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
@@ -90,9 +91,16 @@ function cardOf(config: Record<string, unknown> | undefined, fallback: RecordsCa
         }
       }
       const cover = (raw as { cover?: unknown }).cover
-      return typeof cover === 'string' && cover !== ''
-        ? { fields: fields as string[], connections, cover }
-        : { fields: fields as string[], connections }
+      const rawShowEmpty = (raw as { showEmpty?: unknown }).showEmpty
+      const showEmpty = Array.isArray(rawShowEmpty)
+        ? rawShowEmpty.filter((k): k is string => typeof k === 'string' && fields.includes(k))
+        : []
+      return {
+        fields: fields as string[],
+        connections,
+        ...(typeof cover === 'string' && cover !== '' ? { cover } : {}),
+        ...(showEmpty.length > 0 ? { showEmpty } : {})
+      }
     }
   }
   return fallback ?? null

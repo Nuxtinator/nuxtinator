@@ -127,6 +127,8 @@ export interface RecordsCardLayout {
   connections?: Record<string, RecordsCardConnectionDisplay>
   /** An attachments field whose first image tops the card as its cover. */
   cover?: string
+  /** Card fields that stay on board cards while empty, so they can be set from the card. */
+  showEmpty?: string[]
 }
 
 export interface RecordTypeManifest {

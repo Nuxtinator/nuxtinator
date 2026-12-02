@@ -22,6 +22,7 @@ import { recordsFilterRuleCount } from '#records'
 import type { RecordsFieldSetting, RecordsFilterGroup } from '#records/client'
 import type {
   ViewsBoardItem,
+  ViewsCardLayout,
   ViewsColumnDef,
   ViewsConnectionDisplay,
   ViewsDefinition,
@@ -935,6 +936,38 @@ function onCardFieldsChange(layout: { cardFields: string[], cardConnections: Rec
   }, 'Failed to update the fields')
 }
 
+// On a built-in board that uses its type's default card, people who manage
+// record types change that default from here.
+const schemaAdmin = useRecordsSchemaAdmin()
+watch(() => view.value?.builtIn, (builtIn) => {
+  if (builtIn) void schemaAdmin.ensureAccess()
+}, { immediate: true })
+const typeCardOpen = ref(false)
+const canEditTypeCard = computed(() =>
+  !!view.value?.builtIn && layout.value === 'kanban' && !!tabRecords.value && !tabRecords.value.card.custom
+  && schemaAdmin.canManage.value === true && !!typeInfo.value && !typeInfo.value.orphan)
+const typeCardLayout = computed<ViewsCardLayout>(() => {
+  const card = typeInfo.value?.card
+  if (!card) return { fields: tabRecords.value?.card.fields ?? [], connections: {}, custom: false }
+  return { fields: card.fields, connections: card.connections ?? {}, custom: false, ...(card.showEmpty ? { showEmpty: card.showEmpty } : {}) }
+})
+
+async function onTypeCardChange(next: { cardFields: string[], cardConnections: Record<string, ViewsConnectionDisplay>, cardShowEmpty: string[] } | null) {
+  const type = typeInfo.value
+  if (!type) return
+  const cover = type.card?.cover
+  try {
+    await schemaAdmin.updateType(type.key, {
+      card: next
+        ? { fields: next.cardFields, connections: next.cardConnections, showEmpty: next.cardShowEmpty, ...(cover ? { cover } : {}) }
+        : null
+    })
+    await refreshRecords()
+  } catch (err) {
+    toast.add({ color: 'error', title: recordsErrorMessage(err, 'Failed to save the default card') })
+  }
+}
+
 function onTabSort(next: { field: string, dir: 'asc' | 'desc' } | null) {
   patchTabDefinition((d) => {
     if (next) d.sort = next
@@ -1211,6 +1244,15 @@ const menuItems = computed(() => {
       fieldsOpen.value = true
     }
   })
+  if (canEditTypeCard.value) {
+    main.push({
+      label: `Default ${typeInfo.value!.labelSingular.toLowerCase()} card`,
+      icon: 'i-lucide-list-checks',
+      onSelect: () => {
+        typeCardOpen.value = true
+      }
+    })
+  }
   if (canEditDefinition.value && isFieldGrouped.value) {
     main.push({
       label: 'Change grouping',
@@ -1648,6 +1690,16 @@ const menuItems = computed(() => {
       :fields="allFields"
       :layout="tabRecords.card"
       @save="onCardFieldsChange"
+    />
+
+    <ViewsCardFieldsModal
+      v-if="tabView && tabRecords && canEditTypeCard"
+      v-model:open="typeCardOpen"
+      :view="tabView"
+      :fields="allFields"
+      :layout="typeCardLayout"
+      :type-default="{ label: typeInfo!.labelSingular, labelPlural: typeInfo!.label, resettable: !typeInfo!.custom }"
+      @save="onTypeCardChange"
     />
 
     <ViewsGroupFieldModal

@@ -98,13 +98,16 @@ export async function effectiveCardLayout(tx: Tx, view: ViewRow, tab: ViewTabRow
     const showEmpty = def.cardShowEmpty?.length ? { showEmpty: def.cardShowEmpty } : {}
     return { fields: def.cardFields, connections: def.cardConnections ?? {}, custom: true, ...cover, ...showEmpty }
   }
-  const fields = type?.card?.fields ?? DEFAULT_CARD_FIELDS[tab.layout]
+  const all = type?.card?.fields ?? DEFAULT_CARD_FIELDS[tab.layout]
+  // A tab split by status already shows it as the column or section.
+  const fields = def.groupField === 'status' ? all.filter(f => f !== 'status') : all
+  const typeShowEmpty = (type?.card?.showEmpty ?? []).filter(f => fields.includes(f))
   return {
-    // A tab split by status already shows it as the column or section.
-    fields: def.groupField === 'status' ? fields.filter(f => f !== 'status') : fields,
+    fields,
     connections: type?.card?.connections ?? {},
     custom: false,
-    ...cover
+    ...cover,
+    ...(typeShowEmpty.length > 0 ? { showEmpty: typeShowEmpty } : {})
   }
 }
 

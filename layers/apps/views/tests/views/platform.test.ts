@@ -303,4 +303,24 @@ describe('card layouts', () => {
     await patch({ groupField: 'status', cardFields: ['due_date'], cardShowEmpty: [] })
     expect((await feed(opts, view.id)).card).not.toHaveProperty('showEmpty')
   })
+
+  it('keeps the fields the type default shows when empty on views that use it', async () => {
+    const { org, auth } = await createViewsOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const view = await createView(opts, { recordTypeKey: 'task', definition: { groupField: 'status' } })
+    const patchType = (card: unknown) => $fetch('/api/records/schema/types/task', { method: 'PATCH', body: { card }, ...opts })
+
+    await expect(patchType({ fields: ['due_date'], showEmpty: ['assignee'] })).rejects.toMatchObject({ statusCode: 400 })
+
+    await patchType({ fields: ['status', 'assignee', 'due_date'], showEmpty: ['status', 'assignee'] })
+    expect((await feed(opts, view.id)).card).toEqual({
+      fields: ['assignee', 'due_date'],
+      connections: {},
+      custom: false,
+      showEmpty: ['assignee']
+    })
+
+    await patchType(null)
+    expect((await feed(opts, view.id)).card).not.toHaveProperty('showEmpty')
+  })
 })
