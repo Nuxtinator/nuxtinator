@@ -336,6 +336,14 @@ function dropKeepsOrder(payload: ViewsMovePayload): boolean {
   return canEditDefinition.value
 }
 
+// A closed status option, or a custom board column labelled "Done".
+function isDoneColumn(key: string) {
+  const custom = tab.value?.definition.columns
+  if (custom) return custom.find(c => c.key === key)?.label.trim().toLowerCase() === 'done'
+  const field = groupFieldDef.value
+  return field?.column === 'status' && !!field.options?.[key]?.closed
+}
+
 async function onMove(payload: ViewsMovePayload) {
   if (isPendingId(payload.recordId)) return
   // Reordering within a column and moving between columns of one of the
@@ -345,10 +353,12 @@ async function onMove(payload: ViewsMovePayload) {
   // Cards not created yet hold their place on screen but aren't the server's to order.
   const columnOrder = payload.columnOrder.filter(id => !isPendingId(id))
   try {
+    let saved = false
     await optimistic(
       () => applyOptimisticMove(payload),
-      async () => (await shareConfirm(confirmShare => move({ ...payload, columnOrder, confirmShare }))) !== undefined
+      async () => (saved = (await shareConfirm(confirmShare => move({ ...payload, columnOrder, confirmShare }))) !== undefined)
     )
+    if (saved && payload.fromColumn !== payload.toColumn && isDoneColumn(payload.toColumn)) fireConfetti()
   } catch (err) {
     toast.add({ color: 'error', title: recordsErrorMessage(err, 'Move failed') })
   }

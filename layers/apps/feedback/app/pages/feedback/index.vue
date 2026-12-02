@@ -485,6 +485,10 @@ function openCardFromQuery() {
 watch(() => route.query.card, () => {
   if (!loading.value) openCardFromQuery()
 })
+function isDoneColumn(columnId: string | null | undefined) {
+  return columns.value.find(c => c.id === columnId)?.name === 'DONE'
+}
+
 async function onCardDrop(payload: {
   card: Card
   toColumnId: string
@@ -519,6 +523,7 @@ async function onCardDrop(payload: {
       const i = cards.value.findIndex(c => c.id === updated.id)
       if (i >= 0) cards.value.splice(i, 1, updated)
     }
+    if (prev.column_id !== payload.toColumnId && isDoneColumn(payload.toColumnId)) fireConfetti()
     refreshNotifications().catch(() => {})
   } catch (e: any) {
     cards.value.splice(idx, 1, prev)
@@ -548,7 +553,9 @@ async function persistCard(card: Card, patch: Partial<Card>): Promise<Card> {
 async function onSaveCard(patch: Partial<Card>) {
   if (!activeCard.value) return
   try {
+    const fromColumn = activeCard.value.column_id
     const updated = await persistCard(activeCard.value, patch)
+    if (fromColumn !== updated.column_id && isDoneColumn(updated.column_id)) fireConfetti()
     const i = cards.value.findIndex(c => c.id === updated.id)
     if (i >= 0) cards.value.splice(i, 1, updated)
     cardPanelOpen.value = false
