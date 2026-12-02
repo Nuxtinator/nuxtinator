@@ -40,7 +40,8 @@ const fieldMap = computed(() => new Map(props.fields.map(f => [f.key, f])))
 const INTRINSIC_LABELS: Record<string, string> = {
   status: 'Status',
   created_at: 'Created',
-  updated_at: 'Updated'
+  updated_at: 'Updated',
+  closed_at: 'Done'
 }
 
 interface TableColumnDef {
@@ -55,7 +56,7 @@ const columns = computed<TableColumnDef[]>(() => {
   const out: TableColumnDef[] = []
   for (const key of chosen) {
     if (key === 'name') continue
-    if (key === 'created_at' || key === 'updated_at') {
+    if (key === 'created_at' || key === 'updated_at' || key === 'closed_at') {
       out.push({ key, label: INTRINSIC_LABELS[key]!, sortable: true, field: null })
       continue
     }
@@ -80,6 +81,7 @@ const columns = computed<TableColumnDef[]>(() => {
 function cellText(item: ViewsBoardItem, column: TableColumnDef): string {
   if (column.key === 'created_at') return formatDate(item.createdAt)
   if (column.key === 'updated_at') return formatDate(item.updatedAt)
+  if (column.key === 'closed_at') return item.closedAt ? formatDate(item.closedAt) : '—'
   const field = column.field
   if (!field) return item.status ?? '—'
   if (field.column === 'status') return field ? formatRecordsValue(item.status, field) : (item.status ?? '—')

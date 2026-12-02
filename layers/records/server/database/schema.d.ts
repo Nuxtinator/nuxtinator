@@ -26,6 +26,8 @@ export interface RecordsEntriesTable {
   ancestor_ids: Generated<string[]>
   // Its place among the records under the same parent; null until placed (see records_007).
   position: ColumnType<string | null, string | null | undefined, string | null>
+  // When it last moved into a closed status; null while open (see records_008).
+  closed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
 }
 
 export interface RecordFieldEntriesTable {

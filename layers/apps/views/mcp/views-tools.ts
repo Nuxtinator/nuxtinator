@@ -64,7 +64,7 @@ const FILTER_OPS = [
 ] as const
 
 const filterRule = z.object({
-  field: z.string().min(1).max(80).describe('Field key (see records_list_types, and views_list_fields for the view\'s own), or name, status, created_at, updated_at.'),
+  field: z.string().min(1).max(80).describe('Field key (see records_list_types, and views_list_fields for the view\'s own), or name, status, created_at, updated_at, closed_at.'),
   op: z.enum(FILTER_OPS),
   value: z.unknown().optional().describe('One value; a list for any_of / none_of / all_of; [from, to] for between; a number of days for next_days; none for empty / not_empty / past / today / this_week. "@me" in a people field means whoever is looking.')
 }).strict()
@@ -89,7 +89,7 @@ const cardConnectionsInput = z.record(z.string().max(80), z.enum(['names', 'coun
   .describe('How connection fields among the card fields show: names (the default), count, or progress (how many of the linked records are done; on the field listing what sits under a record, it opens their board). Needs card fields: the tab\'s own, or cardFields passed here.')
 const cardShowEmptyInput = z.array(z.string().max(80)).max(20)
   .describe('Boards: card fields that stay on the card when a record has no value, as a button that sets it from the card. Other card fields are left off a card while empty. Each must be one of the card fields: the tab\'s own, or cardFields passed here.')
-const dateFieldInput = z.string().max(80).describe('Calendars only: the date field that places each record on a day (a date field, or created_at / updated_at).')
+const dateFieldInput = z.string().max(80).describe('Calendars only: the date field that places each record on a day (a date field, or created_at / updated_at / closed_at, when it was marked done).')
 const endFieldInput = z.string().max(80).describe('Calendars only: a second date field; each record spans from dateField to it.')
 
 function run<T>(
@@ -459,6 +459,7 @@ export const getBoardTool = defineMcpTool({
           if (!key) return undefined
           if (key === 'created_at') return i.createdAt
           if (key === 'updated_at') return i.updatedAt
+          if (key === 'closed_at') return i.closedAt
           return (i.viewValues?.[key] ?? (i.data as Record<string, unknown>)[key]) ?? null
         }
         return text(`${records.items.length} of ${records.total} dated record(s)`, {

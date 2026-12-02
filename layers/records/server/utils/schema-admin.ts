@@ -189,7 +189,7 @@ const CARD_CONNECTION_DISPLAYS = new Set<RecordsCardConnectionDisplay>(['names',
 async function validateCardLayout(tx: Tx, typeKey: string, card: RecordsCardLayout): Promise<RecordsCardLayout> {
   const fields = (await getRecordTypeFields(tx, typeKey)).filter(f => !f.orphan)
   const byKey = new Map(fields.map(f => [f.key, f]))
-  const intrinsic = new Set(['name', 'status', 'created_at', 'updated_at'])
+  const intrinsic = new Set(['name', 'status', 'created_at', 'updated_at', 'closed_at'])
   if (card.fields.length > 20) bad('A card shows at most 20 fields')
   for (const key of card.fields) {
     if (!byKey.has(key) && !intrinsic.has(key)) bad(`Unknown card field: ${key}`)

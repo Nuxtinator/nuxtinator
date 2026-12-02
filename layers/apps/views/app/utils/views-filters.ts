@@ -31,7 +31,8 @@ const INTRINSIC_LABELS: Record<string, string> = {
   name: 'Name',
   status: 'Status',
   created_at: 'Created',
-  updated_at: 'Updated'
+  updated_at: 'Updated',
+  closed_at: 'Done'
 }
 
 /** Every field a filter can name: the record's own columns, then the type's fields. */
@@ -83,7 +84,7 @@ export function viewsFilterComplete(group: RecordsFilterGroup): boolean {
 }
 
 const LIST_KINDS = new Set(['multi_select', 'tags', 'connection'])
-const PREFILL_SKIP = new Set(['name', 'created_at', 'updated_at'])
+const PREFILL_SKIP = new Set(['name', 'created_at', 'updated_at', 'closed_at'])
 
 /**
  * Field values a new record needs to match the given filters: one value for

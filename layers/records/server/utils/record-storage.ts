@@ -37,7 +37,7 @@ import { getRecordType, getRecordTypeFields, recordsAccessGrantingKeys, recordsC
 import { applyHierarchyOp, lockRecordsHierarchy, type RecordsHierarchyMove } from './hierarchy'
 import { normalizeChannelValue } from './normalize'
 import { recordRecordsActivity } from './records-activity'
-import { closingRulesOf, enforceClosingRules } from './closing'
+import { closingRulesOf, enforceClosingRules, isClosedStatus } from './closing'
 import { visibleRecordIds } from './list-records'
 import { recordsUsersWhoSee, requireMoveConfirmation, requireShareConfirmation, type RecordsSharingMode } from './share-confirmation'
 import { recordsMentionedUserIds, syncRecordsRichTextImages, syncRecordsRichTextLinks } from './rich-text'
@@ -997,7 +997,8 @@ export async function applyFieldPatch(
         name: name.trim(),
         status: status ?? null,
         data: sql<Record<string, unknown>>`${JSON.stringify(data)}::text::jsonb`,
-        created_by: ctx.userId
+        created_by: ctx.userId,
+        ...(isClosedStatus(closingRules, status) ? { closed_at: sql`now()` } : {})
       })
       .returning('id')
       .executeTakeFirstOrThrow()
@@ -1030,11 +1031,17 @@ export async function applyFieldPatch(
       }
     }
     const hasData = jsonbRemoves.length > 0 || Object.keys(jsonbSets).length > 0
+    // Moving between two closed statuses keeps the date it was first closed.
+    const wasClosed = isClosedStatus(closingRules, oldRecord.status)
+    const closedAt = status === undefined || isClosedStatus(closingRules, status.value) === wasClosed
+      ? {}
+      : { closed_at: wasClosed ? null : sql<Date>`now()` }
     await tx
       .updateTable('records_entries')
       .set({
         ...(name !== undefined ? { name } : {}),
         ...(status !== undefined ? { status: status.value } : {}),
+        ...closedAt,
         ...(hasData ? { data: dataMergeExpr(jsonbSets, jsonbRemoves) } : {}),
         updated_at: sql`now()`
       })

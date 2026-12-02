@@ -491,6 +491,7 @@ function addPendingCard(id: string, columnKey: string, recordFields: Record<stri
     status: typeof status?.default === 'string' ? status.default : null,
     createdAt: now,
     updatedAt: now,
+    closedAt: null,
     assignedTo: [],
     data: {},
     fields: {},
@@ -797,7 +798,7 @@ function addPendingCopy(id: string, item: ViewsBoardItem) {
   const recs = tabRecords.value
   if (!recs) return
   const now = new Date().toISOString()
-  const copy: ViewsBoardItem = { ...JSON.parse(JSON.stringify(item)) as ViewsBoardItem, id, createdAt: now, updatedAt: now, pending: true }
+  const copy: ViewsBoardItem = { ...JSON.parse(JSON.stringify(item)) as ViewsBoardItem, id, createdAt: now, updatedAt: now, closedAt: null, pending: true }
   if (picked.value) copy.ownCard = true
   if (!canEditDefinition.value) delete copy.viewValues
   const status = fields.value.find(f => f.column === 'status')

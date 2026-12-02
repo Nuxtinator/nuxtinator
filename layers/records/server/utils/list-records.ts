@@ -8,8 +8,8 @@
 // and the relational storages (entries, user refs, connections, attachments)
 // compile to EXISTS subqueries; driver-backed storages (channels) compile through their
 // registered driver. The intrinsic record columns — name, status,
-// updated_at, created_at — are always addressable, even on admin-created
-// types that have no code manifest.
+// updated_at, created_at, closed_at — are always addressable, even on
+// admin-created types that have no code manifest.
 //
 // Visibility: a caller without <type>.view_all sees only records they created
 // (records_entries.created_by), records shared with them (records_shares), or
@@ -71,7 +71,7 @@ export interface RecordsListOpts {
   q?: string
   /** Leaves out records whose status is one of these (records with no status stay). */
   excludeStatuses?: string[]
-  /** Field key — or created_at / updated_at, or position (the order under each parent) — to sort by. */
+  /** Field key — or created_at / updated_at / closed_at, or position (the order under each parent) — to sort by. */
   sort?: string
   dir?: 'asc' | 'desc'
   limit?: number
@@ -395,7 +395,7 @@ function badTree(message: string): never {
   throw createError({ statusCode: 400, statusMessage: `Invalid filter: ${message}` })
 }
 
-const TIMESTAMP_KEYS = new Set(['created_at', 'updated_at'])
+const TIMESTAMP_KEYS = new Set(['created_at', 'updated_at', 'closed_at'])
 
 function timestampDef(key: string): RecordsFieldSetting {
   return { ...intrinsicColumnDef('name'), key, kind: 'datetime', column: undefined, label: key }
@@ -838,6 +838,8 @@ export async function listRecords(
   const sortVirtual = virtual.get(sortKey)
   if (sortKey === 'updated_at' || sortKey === 'created_at') {
     query = query.orderBy(`records_entries.${sortKey}`, dir)
+  } else if (sortKey === 'closed_at') {
+    query = query.orderBy(dir === 'asc' ? sql`records_entries.closed_at asc nulls last` : sql`records_entries.closed_at desc nulls last`)
   } else if (sortKey === RECORDS_POSITION_KEY) {
     // The order set under each parent runs one way; unplaced records follow, oldest first.
     query = query.orderBy(sql`records_entries.position asc nulls last`).orderBy('records_entries.created_at', 'asc')

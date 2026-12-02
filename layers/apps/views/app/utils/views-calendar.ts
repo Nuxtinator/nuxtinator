@@ -69,6 +69,7 @@ export function viewsMonthGrid(month: string, weekStart: number): string[] {
 export function viewsItemValue(item: ViewsBoardItem, key: string): unknown {
   if (key === 'created_at') return item.createdAt
   if (key === 'updated_at') return item.updatedAt
+  if (key === 'closed_at') return item.closedAt
   if (key.startsWith(VIEWS_FIELD_KEY_PREFIX)) return item.viewValues?.[key] ?? null
   return item.data[key] ?? null
 }

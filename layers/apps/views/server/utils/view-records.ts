@@ -54,6 +54,8 @@ export interface ViewsPlacement {
 export interface ViewsBoardItem extends RecordListItem {
   createdAt: Date
   updatedAt: Date
+  /** When it last moved into a closed status; null while open. */
+  closedAt: Date | null
   /** Current values of the grouping field (field-grouped boards only). */
   groupValues?: string[]
   /**
@@ -245,7 +247,7 @@ async function attachViewValues(tx: Tx, view: ViewRow, items: ViewsBoardItem[]):
 // List rows carry the record's snake_case columns; the feed serves the same
 // camelCase timestamps as the records list route.
 function withTimestamps(items: RecordListItem[]): ViewsBoardItem[] {
-  return items.map(item => ({ ...item, createdAt: item.created_at, updatedAt: item.updated_at }))
+  return items.map(item => ({ ...item, createdAt: item.created_at, updatedAt: item.updated_at, closedAt: item.closed_at }))
 }
 
 /** The records added to a hand-picked view. */

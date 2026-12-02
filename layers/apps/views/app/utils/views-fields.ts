@@ -101,15 +101,16 @@ export interface ViewsCardFieldChoice {
 
 // Record columns addressable without a field definition — the server
 // accepts these keys in a definition whether or not the type declares them.
-const INTRINSIC_KEYS = new Set(['name', 'status', 'created_at', 'updated_at'])
+const INTRINSIC_KEYS = new Set(['name', 'status', 'created_at', 'updated_at', 'closed_at'])
 
-/** Date fields a calendar can place records by: the type's and view's dates, then Created and Updated. */
+/** Date fields a calendar can place records by: the type's and view's dates, then Created, Updated and Done. */
 export function viewsDateFields(fields: RecordsFieldSetting[]): Array<{ key: string, label: string, kind: string }> {
   return [
     ...fields.filter(f => (f.kind === 'date' || f.kind === 'datetime') && !f.hidden && !f.orphan)
       .map(f => ({ key: f.key, label: f.label, kind: f.kind })),
     { key: 'created_at', label: 'Created', kind: 'datetime' },
-    { key: 'updated_at', label: 'Updated', kind: 'datetime' }
+    { key: 'updated_at', label: 'Updated', kind: 'datetime' },
+    { key: 'closed_at', label: 'Done', kind: 'datetime' }
   ]
 }
 
@@ -163,7 +164,8 @@ export function viewsPruneFilter(group: RecordsFilterGroup, known: (key: string)
 const INTRINSIC_CHOICES: ViewsCardFieldChoice[] = [
   { key: 'status', label: 'Status' },
   { key: 'created_at', label: 'Created' },
-  { key: 'updated_at', label: 'Updated' }
+  { key: 'updated_at', label: 'Updated' },
+  { key: 'closed_at', label: 'Done' }
 ]
 
 /**
@@ -225,7 +227,8 @@ export function viewsSortChoices(fields: RecordsFieldSetting[]): ViewsCardFieldC
     { key: 'name', label: 'Name' },
     { key: 'status', label: statusField?.label ?? 'Status' },
     { key: 'created_at', label: 'Created' },
-    { key: 'updated_at', label: 'Updated' }
+    { key: 'updated_at', label: 'Updated' },
+    { key: 'closed_at', label: 'Done' }
   ]
   for (const field of fields) {
     if (field.hidden || field.orphan || field.column) continue

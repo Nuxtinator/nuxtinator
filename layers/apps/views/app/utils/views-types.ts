@@ -193,6 +193,8 @@ export interface ViewsBoardItem {
   status: string | null
   createdAt: string
   updatedAt: string
+  /** When it last moved into a closed status; null while open. */
+  closedAt: string | null
   assignedTo: string[]
   /** Raw jsonb map — values for jsonb-stored fields only. */
   data: Record<string, unknown>

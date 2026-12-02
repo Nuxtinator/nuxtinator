@@ -34,9 +34,10 @@ const today = viewsDayKey(new Date())
 
 const dateKey = computed(() => props.view.definition.dateField ?? '')
 const endKey = computed(() => props.view.definition.endField ?? null)
+const TIMESTAMP_KEYS = new Set(['created_at', 'updated_at', 'closed_at'])
 const kindOf = (key: string) =>
-  key === 'created_at' || key === 'updated_at' ? 'datetime' : props.fields.find(f => f.key === key)?.kind ?? 'date'
-const movable = computed(() => dateKey.value !== 'created_at' && dateKey.value !== 'updated_at')
+  TIMESTAMP_KEYS.has(key) ? 'datetime' : props.fields.find(f => f.key === key)?.kind ?? 'date'
+const movable = computed(() => !TIMESTAMP_KEYS.has(dateKey.value))
 const statusField = computed(() => props.fields.find(f => f.column === 'status') ?? null)
 
 const monthLabel = computed(() =>

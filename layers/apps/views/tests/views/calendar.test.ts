@@ -1,7 +1,8 @@
 // Calendar tabs: they need a date field and take no grouping; switching away
 // drops their date fields; the feed holds the records on the requested days
-// (spanning to an end date when there is one) plus the undated ones; and
-// cards on a calendar move by changing their date, never by placement.
+// (spanning to an end date when there is one) plus the undated ones; a
+// calendar can place records by the day they were marked done; and cards on
+// a calendar move by changing their date, never by placement.
 import { describe, it, expect, afterEach } from 'vitest'
 import { $fetch } from '@nuxt/test-utils/e2e'
 import {
@@ -96,6 +97,41 @@ describe('calendar tabs', () => {
     expect(september.unscheduled?.items.map(i => i.id).sort()).toEqual([inMonth, before, undated].sort())
 
     await expect(feed(opts, due.id, { from: 'November', to: '2026-11-30' })).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('place records on the day they were marked done', async () => {
+    const { org, auth } = await createViewsOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const patch = (id: string, fields: Record<string, unknown>) =>
+      $fetch(`/api/records/entries/task/${id}`, { method: 'PATCH', body: { fields }, ...opts })
+    const closedAt = async (id: string) =>
+      (await sql<Array<{ closed_at: Date | null }>>`SELECT closed_at FROM records_entries WHERE id = ${id}`)[0]!.closed_at
+
+    const finished = await createTask(opts, { name: 'Finished' })
+    const open = await createTask(opts, { name: 'Still open' })
+    const bornDone = await createTask(opts, { name: 'Done from the start', status: 'done' })
+    expect(await closedAt(finished)).toBeNull()
+    await patch(finished, { status: 'in_progress' })
+    expect(await closedAt(finished)).toBeNull()
+    await patch(finished, { status: 'done' })
+    expect(await closedAt(finished)).not.toBeNull()
+    expect(await closedAt(bornDone)).not.toBeNull()
+
+    await sql`UPDATE records_entries SET closed_at = '2026-10-15T12:00:00Z' WHERE id = ${finished}`
+    await patch(finished, { name: 'Finished, renamed', status: 'done' })
+    expect((await closedAt(finished))?.toISOString()).toBe('2026-10-15T12:00:00.000Z')
+
+    const view = await createView(opts, { layout: 'calendar', definition: { dateField: 'closed_at' } })
+    const october = await feed(opts, view.id, { from: '2026-10-01', to: '2026-10-31' })
+    expect(october.items.map(i => i.id)).toEqual([finished])
+    expect(october.unscheduled).toBeUndefined()
+    const all = await feed(opts, view.id, {})
+    expect(all.items.map(i => i.id).sort()).toEqual([finished, bornDone].sort())
+    expect(all.items.map(i => i.id)).not.toContain(open)
+
+    await patch(finished, { status: 'open' })
+    expect(await closedAt(finished)).toBeNull()
+    expect((await feed(opts, view.id, { from: '2026-10-01', to: '2026-10-31' })).items).toEqual([])
   })
 
   it('refuse placement moves', async () => {

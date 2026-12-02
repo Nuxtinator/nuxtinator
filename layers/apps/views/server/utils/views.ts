@@ -114,9 +114,9 @@ export const VIEWS_DATE_KINDS = new Set(['date', 'datetime'])
 export const VIEWS_GROUPABLE_KINDS = new Set(['key_select', 'multi_select', 'user_select', 'tags', 'connection'])
 
 // Intrinsic record columns — always addressable even without a field def.
-const INTRINSIC_KEYS = new Set(['name', 'status', 'created_at', 'updated_at'])
+const INTRINSIC_KEYS = new Set(['name', 'status', 'created_at', 'updated_at', 'closed_at'])
 // The record row's own timestamps; a calendar can place records by them but not move them.
-export const TIMESTAMP_KEYS = new Set(['created_at', 'updated_at'])
+export const TIMESTAMP_KEYS = new Set(['created_at', 'updated_at', 'closed_at'])
 
 const columnSchema = z.object({
   key: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),

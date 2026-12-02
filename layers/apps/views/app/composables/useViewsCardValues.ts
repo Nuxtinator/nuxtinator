@@ -68,7 +68,8 @@ function dueTone(raw: unknown): 'warning' | 'error' | undefined {
 
 const INTRINSIC_DEFS: Record<string, Pick<RecordsFieldSetting, 'key' | 'kind' | 'label'> & { icon: string }> = {
   created_at: { key: 'created_at', kind: 'datetime', label: 'Created', icon: 'i-lucide-calendar-plus' },
-  updated_at: { key: 'updated_at', kind: 'datetime', label: 'Updated', icon: 'i-lucide-history' }
+  updated_at: { key: 'updated_at', kind: 'datetime', label: 'Updated', icon: 'i-lucide-history' },
+  closed_at: { key: 'closed_at', kind: 'datetime', label: 'Done', icon: 'i-lucide-circle-check' }
 }
 
 function userIdsOf(raw: unknown): string[] {
@@ -122,7 +123,7 @@ export function useViewsCardValues(source: () => ViewsCardValueSource) {
       if (key === 'name' || key === coverKey) continue
       const intrinsic = INTRINSIC_DEFS[key]
       if (intrinsic) {
-        const raw = key === 'created_at' ? item.createdAt : item.updatedAt
+        const raw = key === 'created_at' ? item.createdAt : key === 'closed_at' ? item.closedAt : item.updatedAt
         const text = formatRecordsValue(raw, intrinsic as RecordsFieldSetting)
         if (text && text !== '—') out.push({ key, label: intrinsic.label, icon: intrinsic.icon, text })
         continue

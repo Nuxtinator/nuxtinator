@@ -108,7 +108,8 @@ export const RECORDS_FILTER_INTRINSIC_KINDS: Record<string, 'text' | 'key_select
   name: 'text',
   status: 'key_select',
   created_at: 'datetime',
-  updated_at: 'datetime'
+  updated_at: 'datetime',
+  closed_at: 'datetime'
 }
 
 /** The operators a field of `kind` offers, in the order the builder lists them. */
