@@ -293,7 +293,7 @@ describe('assistant conversations', () => {
     const roleName = `test-context-chatter-${randomUUID().slice(0, 8)}`
     await sql`
       INSERT INTO custom_roles (name, permissions, org_id)
-      VALUES (${roleName}, ${sql.array(['context.access', 'context.read', 'context.write', 'context.assistant.chat'])}, ${org.id})
+      VALUES (${roleName}, ${['context.access', 'context.read', 'context.write', 'context.assistant.chat']}, ${org.id})
     `
     const chatter = await createContextUser(sql)
     await addTestMembership(sql, { user_id: chatter.id, org_id: org.id, roles: [roleName] })

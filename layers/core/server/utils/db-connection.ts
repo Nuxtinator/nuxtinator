@@ -6,6 +6,8 @@
 //   - ssl posture (see `dbUrlWithSslDefault`)
 //   - `prepare: false`, required for PgBouncer transaction mode (server-side
 //     prepared statements collide across reused connections)
+//   - `infer: true`: a Date, boolean, Buffer, bigint or array parameter is sent
+//     typed from its JS value, so it needs no cast where the query leaves it untyped
 //   - `onnotice` silenced
 // Pure — no Nitro/runtimeConfig deps — so the CLI scripts and vitest helpers
 // call it the same way the server runtime does.
@@ -32,7 +34,7 @@ export function dbUrlWithSslDefault(url: string): string {
 }
 
 export function createPgPool(url: string, opts: postgres.Options<{}> = {}) {
-  return postgres(dbUrlWithSslDefault(url), { prepare: false, onnotice: () => {}, ...opts })
+  return postgres(dbUrlWithSslDefault(url), { prepare: false, infer: true, onnotice: () => {}, ...opts })
 }
 
 export function createKyselyDb<T>(url: string, opts?: postgres.Options<{}>): Kysely<T> {

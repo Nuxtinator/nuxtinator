@@ -30,10 +30,10 @@
         "@nuxtinator/tenancy": "workspace:*",
         "@nuxtinator/videos": "workspace:*",
         "@nuxtinator/views": "workspace:*",
-        "kysely": "^0.28.17",
-        "kysely-postgres-js": "^2.0.0",
+        "kysely": "^0.29.9",
+        "kysely-postgres-js": "^5.1.0",
         "nuxt": "^4.6.1",
-        "postgres": "^3.4.9",
+        "postgres": "^4.2.0",
         "tailwindcss": "^4.3.3",
       },
       "devDependencies": {
@@ -52,7 +52,7 @@
     },
     "layers/ai": {
       "name": "@nuxtinator/ai",
-      "version": "0.10.2",
+      "version": "0.10.3",
       "dependencies": {
         "tinfoil": "^1.2.1",
       },
@@ -62,7 +62,7 @@
       "peerDependencies": {
         "@nuxt/kit": "^4.0.0",
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
         "zod": "^4.1.8",
@@ -70,7 +70,7 @@
     },
     "layers/apps/context": {
       "name": "@nuxtinator/context",
-      "version": "1.14.0",
+      "version": "1.14.3",
       "dependencies": {
         "archiver": "^7.0.1",
         "diff": "^9.0.0",
@@ -90,16 +90,16 @@
       "peerDependencies": {
         "@nuxt/kit": "^4.0.0",
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
-        "postgres": "^3.4.0",
+        "postgres": "^3.4.0 || ^4.2.0",
         "vue": "^3.0.0",
         "zod": "^4.1.8",
       },
     },
     "layers/apps/crm": {
       "name": "@nuxtinator/crm",
-      "version": "0.6.0",
+      "version": "0.6.2",
       "optionalDependencies": {
         "@nuxtinator/core": "*",
         "@nuxtinator/records": "*",
@@ -107,7 +107,7 @@
       "peerDependencies": {
         "@nuxt/kit": "^4.0.0",
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
         "zod": "^4.1.8",
@@ -115,7 +115,7 @@
     },
     "layers/apps/feedback": {
       "name": "@nuxtinator/feedback",
-      "version": "1.11.0",
+      "version": "1.13.0",
       "dependencies": {
         "zod": "^4.1.8",
       },
@@ -124,14 +124,14 @@
       },
       "peerDependencies": {
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
       },
     },
     "layers/apps/files": {
       "name": "@nuxtinator/files",
-      "version": "1.6.4",
+      "version": "1.7.0",
       "dependencies": {
         "dompurify": "^3.4.13",
         "marked": "^18.1.1",
@@ -141,7 +141,7 @@
       },
       "peerDependencies": {
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
         "zod": "^4.1.8",
@@ -149,7 +149,7 @@
     },
     "layers/apps/helpinator": {
       "name": "@nuxtinator/helpinator",
-      "version": "0.7.0",
+      "version": "0.7.3",
       "dependencies": {
         "@mozilla/readability": "^0.6.0",
         "croner": "^10.0.1",
@@ -172,7 +172,7 @@
       },
       "peerDependencies": {
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
         "zod": "^4.1.8",
@@ -180,7 +180,7 @@
     },
     "layers/apps/inbox": {
       "name": "@nuxtinator/inbox",
-      "version": "1.0.0",
+      "version": "1.0.5",
       "dependencies": {
         "croner": "^10.0.1",
         "dompurify": "^3.4.13",
@@ -199,7 +199,7 @@
       "peerDependencies": {
         "@nuxt/kit": "^4.0.0",
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
         "zod": "^4.1.8",
@@ -217,7 +217,7 @@
       },
       "peerDependencies": {
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
         "zod": "^4.1.8",
@@ -225,7 +225,7 @@
     },
     "layers/apps/messages": {
       "name": "@nuxtinator/messages",
-      "version": "1.2.5",
+      "version": "1.2.8",
       "dependencies": {
         "@emoji-mart/data": "^1.2.1",
         "croner": "^10.0.1",
@@ -238,7 +238,7 @@
       },
       "peerDependencies": {
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
         "zod": "^4.1.8",
@@ -246,7 +246,7 @@
     },
     "layers/apps/videos": {
       "name": "@nuxtinator/videos",
-      "version": "1.3.0",
+      "version": "1.3.2",
       "dependencies": {
         "fix-webm-duration": "^1.0.6",
         "mediabunny": "^1.25.1",
@@ -257,14 +257,14 @@
       },
       "peerDependencies": {
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
       },
     },
     "layers/apps/views": {
       "name": "@nuxtinator/views",
-      "version": "0.4.0",
+      "version": "0.9.0",
       "dependencies": {
         "fractional-indexing": "^3.2.0",
       },
@@ -274,7 +274,7 @@
       },
       "peerDependencies": {
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
         "zod": "^4.1.8",
@@ -282,7 +282,7 @@
     },
     "layers/core": {
       "name": "@nuxtinator/core",
-      "version": "4.0.1",
+      "version": "4.5.0",
       "dependencies": {
         "@bradenmacdonald/s3-lite-client": "^1.0.0",
         "@nuxtjs/i18n": "^10.6.0",
@@ -306,16 +306,16 @@
         "@nuxt/kit": "^4.0.0",
         "@nuxt/ui": "^4.0.0",
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
-        "kysely-postgres-js": "^2.0.0",
+        "kysely": "^0.29.0",
+        "kysely-postgres-js": "^5.1.0",
         "nuxt": "^4.0.0",
-        "postgres": "^3.4.7",
+        "postgres": "^4.2.0",
         "vue": "^3.0.0",
       },
     },
     "layers/dev": {
       "name": "@nuxtinator/dev",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "peerDependencies": {
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
@@ -330,13 +330,13 @@
     },
     "layers/mail": {
       "name": "@nuxtinator/mail",
-      "version": "1.0.2",
+      "version": "1.1.0",
       "dependencies": {
         "nodemailer": "^10.1.0",
         "postal-mime": "^4.2.1",
       },
       "peerDependencies": {
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
       },
     },
     "layers/mcp": {
@@ -360,29 +360,29 @@
       "peerDependencies": {
         "@nuxt/kit": "^4.0.0",
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
-        "kysely-postgres-js": "^2.0.0",
+        "kysely": "^0.29.0",
+        "kysely-postgres-js": "^5.1.0",
         "nuxt": "^4.0.0",
-        "postgres": "^3.4.7",
+        "postgres": "^4.2.0",
       },
     },
     "layers/oauth": {
       "name": "@nuxtinator/oauth",
-      "version": "1.4.1",
+      "version": "1.4.2",
       "optionalDependencies": {
         "@nuxtinator/core": "*",
       },
       "peerDependencies": {
         "@nuxt/ui": "^4.0.0",
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
       },
     },
     "layers/records": {
       "name": "@nuxtinator/records",
-      "version": "0.5.0",
+      "version": "0.10.0",
       "dependencies": {
         "fractional-indexing": "^3.2.0",
       },
@@ -392,7 +392,7 @@
       "peerDependencies": {
         "@nuxt/kit": "^4.0.0",
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
         "zod": "^4.1.8",
@@ -400,7 +400,7 @@
     },
     "layers/social-auth": {
       "name": "@nuxtinator/social-auth",
-      "version": "0.5.2",
+      "version": "0.5.3",
       "dependencies": {
         "jsonwebtoken": "^9.0.2",
       },
@@ -413,24 +413,24 @@
       "peerDependencies": {
         "@nuxt/ui": "^4.0.0",
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
+        "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
         "vue": "^3.0.0",
       },
     },
     "layers/tenancy": {
       "name": "@nuxtinator/tenancy",
-      "version": "3.9.0",
+      "version": "3.10.2",
       "optionalDependencies": {
         "@nuxtinator/core": "*",
       },
       "peerDependencies": {
         "@nuxt/kit": "^4.0.0",
         "h3": "^1.0.0",
-        "kysely": "^0.28.0",
-        "kysely-postgres-js": "^2.0.0",
+        "kysely": "^0.29.0",
+        "kysely-postgres-js": "^5.1.0",
         "nuxt": "^4.0.0",
-        "postgres": "^3.4.7",
+        "postgres": "^4.2.0",
         "vue": "^3.0.0",
         "zod": "^4.1.8",
       },
@@ -2029,9 +2029,9 @@
 
     "knitwork": ["knitwork@1.3.0", "", {}, "sha512-4LqMNoONzR43B1W0ek0fhXMsDNW/zxa1NdFAVMY+k28pgZLovR4G3PB5MrpTxCy1QaZCqNoiaKPr5w5qZHfSNw=="],
 
-    "kysely": ["kysely@0.28.17", "", {}, "sha512-nbD8lB9EB3wNdMhOCdx5Li8DxnLbvKByylRLcJ1h+4SkrowVeECAyZlyiKMThF7xFdRz0jSQ2MoJr+wXux2y0Q=="],
+    "kysely": ["kysely@0.29.9", "", {}, "sha512-K48ErswC3MlIcBqR0pYIIEl+n9rIgwxgzaM1FxKHMXn7egxr1NHj7bCeF98mXl9A3/QoL5I7mo5S/mLXgeDgGA=="],
 
-    "kysely-postgres-js": ["kysely-postgres-js@2.0.0", "", { "peerDependencies": { "kysely": ">= 0.24.0 < 1", "postgres": ">= 3.4.0 < 4" } }, "sha512-R1tWx6/x3tSatWvsmbHJxpBZYhNNxcnMw52QzZaHKg7ZOWtHib4iZyEaw4gb2hNKVctWQ3jfMxZT/ZaEMK6kBQ=="],
+    "kysely-postgres-js": ["kysely-postgres-js@5.1.0", "", { "peerDependencies": { "kysely": ">= 0.29.0 < 1", "postgres": ">= 3.4.0 < 5" }, "optionalPeers": ["postgres"] }, "sha512-n5OLGrxyb89l+gpmC97tGN7vCt+KRcck1JG0hEunnWuk2oKCeBrmK+0ADu6lJwLfCCZAdSC1kEhqbUUyXWqbgw=="],
 
     "launch-editor": ["launch-editor@2.14.2", "", { "dependencies": { "picocolors": "^1.1.1", "shell-quote": "^1.10.0" } }, "sha512-NHJEb30MGBCkmZXLZwz25t37QR4aY03ZzPYUJXOJaOa92uWwExI9SBQUuIznBYc1xkD7cJNGX7oc3Nl3sq2kQQ=="],
 
@@ -2355,7 +2355,7 @@
 
     "postcss-value-parser": ["postcss-value-parser@4.2.0", "", {}, "sha512-1NNCs6uurfkVbeXG4S8JFT9t19m45ICnif8zWLd5oPSZ50QnwMfK+H3jv408d4jw/7Bttv5axS5IiHoLaVNHeQ=="],
 
-    "postgres": ["postgres@3.4.9", "", {}, "sha512-GD3qdB0x1z9xgFI6cdRD6xu2Sp2WCOEoe3mtnyB5Ee0XrrL5Pe+e4CCnJrRMnL1zYtRDZmQQVbvOttLnKDLnaw=="],
+    "postgres": ["postgres@4.2.0", "", {}, "sha512-9/HKJPaDuY7bhg97y8aYcTaF9hNAXGu85Fo/TNGnPkVoTGZWLsJNcLmhjv291K4mxC4glRdsfsbV42986JbntQ=="],
 
     "powershell-utils": ["powershell-utils@0.2.1", "", {}, "sha512-C+y9x90UElAddDZmV4qOx9W53B61PO7cIqWz2dQsWlwswuq4mr8NEwytdGKboYbQlGZ3awrkTeNvcZiZNHnQ8A=="],
 

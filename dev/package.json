@@ -42,10 +42,10 @@
     "@nuxtinator/tenancy": "workspace:*",
     "@nuxtinator/videos": "workspace:*",
     "@nuxtinator/views": "workspace:*",
-    "kysely": "^0.28.17",
-    "kysely-postgres-js": "^2.0.0",
+    "kysely": "^0.29.9",
+    "kysely-postgres-js": "^5.1.0",
     "nuxt": "^4.6.1",
-    "postgres": "^3.4.9",
+    "postgres": "^4.2.0",
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
