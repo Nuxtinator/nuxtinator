@@ -7,7 +7,7 @@
 //
 // Mail settings are read from the runtime environment, never runtimeConfig:
 // values read from process.env inside nuxt.config are fixed at build time.
-import type { Transaction } from 'kysely'
+import type { Kysely, Transaction } from 'kysely'
 import {
   createMail, type InboundHandler, type Mail, type MailEventHandler, type MailProvider, type MailStream,
   type OutgoingMail, type SendGuard, type SendResult
@@ -152,8 +152,9 @@ export async function suppressedAmong(addresses: string[], opts: { orgId?: strin
   return await (await useMail()).suppressedAmong(addresses, opts)
 }
 
-export async function resolveMailSender(stream: string, orgId?: string | null) {
-  return await (await useMail()).resolveSender(stream, orgId)
+// Pass `tx` when the caller holds a transaction, so the lookup doesn't wait on a second pooled connection.
+export async function resolveMailSender(stream: string, orgId?: string | null, opts: { tx?: Kysely<any> } = {}) {
+  return await (await useMail()).resolveSender(stream, orgId, opts)
 }
 
 // The wording for an address the kernel won't mail, naming who can fix it.
