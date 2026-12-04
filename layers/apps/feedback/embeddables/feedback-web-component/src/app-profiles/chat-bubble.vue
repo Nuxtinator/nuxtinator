@@ -72,7 +72,20 @@ function readIntroDismissed() {
   try { return localStorage.getItem(INTRO_KEY) === '1' } catch { return false }
 }
 const introDismissed = ref(readIntroDismissed())
-const showIntro = computed(() => testing.value && !introDismissed.value && !open.value)
+// A visitor can shrink the testing-mode pill to the small corner button; the
+// choice sticks in that browser.
+const SHRUNK_KEY = 'fw-testing-shrunk'
+function readShrunk() {
+  try { return localStorage.getItem(SHRUNK_KEY) === '1' } catch { return false }
+}
+const shrunk = ref(readShrunk())
+const prominent = computed(() => testing.value && !shrunk.value)
+function shrink() {
+  shrunk.value = true
+  try { localStorage.setItem(SHRUNK_KEY, '1') } catch { /* ignore */ }
+}
+
+const showIntro = computed(() => prominent.value && !introDismissed.value && !open.value)
 function dismissIntro() {
   introDismissed.value = true
   try { localStorage.setItem(INTRO_KEY, '1') } catch { /* ignore */ }
@@ -389,7 +402,7 @@ watch(open, (v) => {
 <template>
   <div
     class="fw-root"
-    :class="{ 'fw-testing': testing }"
+    :class="{ 'fw-testing': prominent }"
     :data-project="projectIdRef"
   >
     <transition name="fw-panel">
@@ -743,24 +756,41 @@ watch(open, (v) => {
       </button>
     </div>
 
-    <button
-      class="fw-bubble"
+    <div
+      class="fw-launcher"
       :class="{ open }"
-      :aria-expanded="open"
-      :aria-label="testing ? undefined : 'Open feedback'"
-      @click="open = !open"
     >
-      <svg v-if="!open" xmlns="http://www.w3.org/2000/svg" height="16" viewBox="0 -960 960 960" width="16" fill="#1f1f1f" style="display:block;margin:auto;">
-        <path d="M480-200q66 0 113-47t47-113v-160q0-66-47-113t-113-47q-66 0-113 47t-47 113v160q0 66 47 113t113 47Zm-80-120h160v-80H400v80Zm0-160h160v-80H400v80Zm80 40Zm0 320q-65 0-120.5-32T272-240H160v-80h84q-3-20-3.5-40t-.5-40h-80v-80h80q0-20 .5-40t3.5-40h-84v-80h112q14-23 31.5-43t40.5-35l-64-66 56-56 86 86q28-9 57-9t57 9l88-86 56 56-66 66q23 15 41.5 34.5T688-640h112v80h-84q3 20 3.5 40t.5 40h80v80h-80q0 20-.5 40t-3.5 40h84v80H688q-32 56-87.5 88T480-120Z"/>
-      </svg>
-      <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none">
-        <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-      </svg>
-      <span
-        v-if="testing"
-        class="fw-bubble-label"
-      >{{ open ? 'Close' : 'Give feedback' }}</span>
-    </button>
+      <button
+        class="fw-bubble"
+        :class="{ open, 'fw-bubble-split': prominent && !open }"
+        :aria-expanded="open"
+        :aria-label="prominent ? undefined : 'Open feedback'"
+        @click="open = !open"
+      >
+        <svg v-if="!open" xmlns="http://www.w3.org/2000/svg" height="16" viewBox="0 -960 960 960" width="16" fill="#1f1f1f" style="display:block;margin:auto;">
+          <path d="M480-200q66 0 113-47t47-113v-160q0-66-47-113t-113-47q-66 0-113 47t-47 113v160q0 66 47 113t113 47Zm-80-120h160v-80H400v80Zm0-160h160v-80H400v80Zm80 40Zm0 320q-65 0-120.5-32T272-240H160v-80h84q-3-20-3.5-40t-.5-40h-80v-80h80q0-20 .5-40t3.5-40h-84v-80h112q14-23 31.5-43t40.5-35l-64-66 56-56 86 86q28-9 57-9t57 9l88-86 56 56-66 66q23 15 41.5 34.5T688-640h112v80h-84q3 20 3.5 40t.5 40h80v80h-80q0 20-.5 40t-3.5 40h84v80H688q-32 56-87.5 88T480-120Z"/>
+        </svg>
+        <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none">
+          <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <span
+          v-if="prominent"
+          class="fw-bubble-label"
+        >{{ open ? 'Close' : 'Give feedback' }}</span>
+      </button>
+      <button
+        v-if="prominent && !open"
+        type="button"
+        class="fw-shrink"
+        aria-label="Make the feedback button smaller"
+        title="Make this button smaller"
+        @click="shrink"
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+          <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+        </svg>
+      </button>
+    </div>
   </div>
 </template>
 
@@ -1256,13 +1286,39 @@ watch(open, (v) => {
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+  box-shadow: none;
   filter: none;
 }
 .fw-testing .fw-bubble:not(.open) svg { fill: currentColor; width: 18px; height: 18px; }
-.fw-testing .fw-bubble:hover { background: #1d4ed8; filter: none; transform: translateY(-1px); }
-.fw-testing .fw-bubble.open { background: #111827; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25); filter: none; }
+.fw-testing .fw-bubble:hover { background: #1d4ed8; filter: none; transform: none; }
+.fw-testing .fw-bubble.open { background: #111827; box-shadow: none; filter: none; }
 .fw-testing .fw-bubble:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+
+/* The pill and its shrink button lift and cast one shadow together. */
+.fw-launcher { display: flex; align-items: stretch; }
+.fw-testing .fw-launcher {
+  border-radius: 999px;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+  transition: transform 0.15s ease;
+}
+.fw-testing .fw-launcher:hover { transform: translateY(-1px); }
+.fw-testing .fw-launcher.open { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25); }
+.fw-testing .fw-bubble-split { border-radius: 999px 0 0 999px; padding-right: 12px; }
+.fw-shrink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  padding: 0 4px 0 0;
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 0 999px 999px 0;
+  background: #2563eb;
+  color: #fff;
+  cursor: pointer;
+}
+.fw-shrink:hover { background: #1d4ed8; }
+.fw-shrink:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
 
 .fw-intro {
   position: relative;

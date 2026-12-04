@@ -86,6 +86,8 @@ Two switches turn it on:
 
 The widget remembers the last mode it saw for a project (`localStorage["fw-mode:<projectId>"]`), so the button keeps its shape while the project loads.
 
+A visitor who finds the labelled button in the way clicks the × at its end. The widget then shows as the small corner button in that browser, whatever the mode (`localStorage["fw-testing-shrunk"]`).
+
 ## See also
 
 - **[docs/EMBEDDING.md](docs/EMBEDDING.md)** — how external sites consume the widget via URL
