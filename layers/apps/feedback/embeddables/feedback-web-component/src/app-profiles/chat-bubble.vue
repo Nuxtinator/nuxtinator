@@ -135,8 +135,22 @@ function saveName(name) {
   } catch { /* ignore */ }
 }
 
+// An anonymous submitter's optional reply address, remembered the same way.
+const EMAIL_KEY = 'fw-email'
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+function loadSavedEmail() {
+  try { return localStorage.getItem(EMAIL_KEY) || '' } catch { return '' }
+}
+function saveEmail(email) {
+  try {
+    if (email) localStorage.setItem(EMAIL_KEY, email)
+    else localStorage.removeItem(EMAIL_KEY)
+  } catch { /* ignore */ }
+}
+
 const form = reactive({
   submitter_name: loadSavedName(),
+  submitter_email: loadSavedEmail(),
   feedback_sub_type: 'bug',
   problem_description: '',
   suggested_fix: ''
@@ -282,6 +296,7 @@ const apiBaseReady = computed(() => Boolean(apiBase?.value))
 
 function resetForm() {
   form.submitter_name = loadSavedName()
+  form.submitter_email = loadSavedEmail()
   form.feedback_sub_type = 'bug'
   form.problem_description = ''
   form.suggested_fix = ''
@@ -292,6 +307,9 @@ function resetForm() {
 
 function validate() {
   if (!auth.isAuthed && !form.submitter_name.trim()) return 'Your name is required.'
+  if (!auth.isAuthed && form.submitter_email.trim() && !EMAIL_RE.test(form.submitter_email.trim())) {
+    return 'Please check your email address.'
+  }
   // Each type has one required field; the complementary field is optional.
   if (form.feedback_sub_type === 'idea') {
     if (!form.suggested_fix.trim()) return 'Please describe your idea.'
@@ -307,18 +325,21 @@ async function doSubmit() {
   const err = validate()
   if (err) { submitError.value = err; return }
   submitting.value = true
+  const anonymous = !auth.isAuthed
   try {
     await submit({
       feedback_sub_type: form.feedback_sub_type,
       problem_description: form.problem_description.trim(),
       suggested_fix: form.suggested_fix.trim(),
-      submitter_name: form.submitter_name.trim()
+      submitter_name: form.submitter_name.trim(),
+      submitter_email: anonymous ? form.submitter_email.trim() : ''
     }, {
       screenshot: screenshot.value,
       attachments: attachments.value
     })
     submitOk.value = true
     saveName(form.submitter_name.trim())
+    if (anonymous) saveEmail(form.submitter_email.trim())
     resetForm()
     autoScreenshot()
     setTimeout(() => { submitOk.value = false }, 2500)
@@ -495,6 +516,17 @@ watch(open, (v) => {
                 placeholder="e.g. 'Jane Doe'"
                 maxlength="100"
                 required
+              />
+            </label>
+
+            <label v-if="!auth.isAuthed" class="fw-field">
+              <span>Your email <em>(recommended)</em></span>
+              <input
+                v-model="form.submitter_email"
+                type="email"
+                autocomplete="email"
+                placeholder="So we can reply to you"
+                maxlength="254"
               />
             </label>
 

@@ -93,7 +93,27 @@ describe('public widget endpoints', () => {
     expect(meta.submitter_anonymous).toBe(true)
     expect(meta.submitter_user_id).toBeNull()
     expect(meta.submitter_name).toBe('Anonymous Tester')
+    expect(meta.submitter_email).toBeNull()
     expect(meta.feedback_sub_type).toBe('bug')
+  })
+
+  it('POST /api/v1/feedback: stores an anonymous submitter\'s email when given, and rejects a malformed one', async () => {
+    const { org } = await createFeedbackOrgWith(sql, ['admin'])
+    const project = await createTestProject(sql, { org_id: org.id })
+
+    const res = await $fetch<{ id: string }>('/api/v1/feedback', {
+      method: 'POST',
+      body: { project_id: project.id, problem_description: 'pd', submitter_name: 'Anon', submitter_email: '  anon@example.com ' }
+    })
+    const rows = await sql<{ post_meta: any }[]>`SELECT post_meta FROM cards WHERE id = ${res.id}`
+    expect(rows[0]!.post_meta.submitter_email).toBe('anon@example.com')
+    expect(rows[0]!.post_meta.submitter_anonymous).toBe(true)
+
+    const bad = await $fetch('/api/v1/feedback', {
+      method: 'POST',
+      body: { project_id: project.id, problem_description: 'pd', submitter_name: 'Anon', submitter_email: 'not-an-email' }
+    }).catch(e => e)
+    expect(bad.statusCode).toBe(400)
   })
 
   it('POST /api/v1/feedback: stores page_url only when it is an http(s) URL', async () => {
@@ -137,6 +157,20 @@ describe('public widget endpoints', () => {
     const meta = rows[0]!.post_meta as Record<string, any>
     expect(meta.submitter_user_id).toBe(submitter.id)
     expect(meta.submitter_anonymous).toBe(false)
+  })
+
+  it('POST /api/v1/feedback: a signed-in submitter\'s card keeps their account email, whatever the body says', async () => {
+    const { org } = await createFeedbackOrgWith(sql, ['admin'])
+    const project = await createTestProject(sql, { org_id: org.id })
+    const submitter = await createFeedbackUser(sql, { display_name: 'External Submitter' })
+
+    const res = await $fetch<{ id: string }>('/api/v1/feedback', {
+      method: 'POST',
+      body: { project_id: project.id, problem_description: 'pd', submitter_email: 'someone-else@example.com' },
+      ...getAuthHeaders(submitter)
+    })
+    const rows = await sql<{ post_meta: any }[]>`SELECT post_meta FROM cards WHERE id = ${res.id}`
+    expect(rows[0]!.post_meta.submitter_email).toBe(submitter.email)
   })
 
   it('POST /api/v1/feedback: 400 missing project_id / type primary field / submitter_name (anon)', async () => {

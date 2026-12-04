@@ -43,6 +43,9 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024
 const MAX_TOTAL_BYTES = 25 * 1024 * 1024
 const MAX_ATTACHMENTS = 4
 
+const EMAIL_CAP = 254
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 function clampString(v: unknown, max = CHAR_CAP): string {
   if (typeof v !== 'string') return ''
   const s = v.trim()
@@ -148,6 +151,11 @@ export default defineEventHandler(async (event) => {
   const problem_description = clampString(body.problem_description)
   const suggested_fix = clampString(body.suggested_fix)
   const submitter_name = clampString(body.submitter_name, 100)
+  // Optional reply address from a visitor who isn't signed in; unverified.
+  const submitter_email = typeof body.submitter_email === 'string' ? body.submitter_email.trim() : ''
+  if (!authUser && submitter_email && (submitter_email.length > EMAIL_CAP || !EMAIL_RE.test(submitter_email))) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid email address' })
+  }
 
   const sub: SubType = (ALLOWED_SUB_TYPES as readonly string[]).includes(body.feedback_sub_type)
     ? body.feedback_sub_type as SubType
@@ -204,7 +212,7 @@ export default defineEventHandler(async (event) => {
       ? body.client_context
       : {},
     submitter_user_id: authUser?.userId ?? null,
-    submitter_email: authUser?.email ?? null,
+    submitter_email: authUser ? (authUser.email ?? null) : (submitter_email || null),
     submitter_name,
     submitter_anonymous: !authUser,
     submitted_at: nowIso,
