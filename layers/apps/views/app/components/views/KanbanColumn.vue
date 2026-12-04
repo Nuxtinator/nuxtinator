@@ -302,19 +302,19 @@ const menuItems = computed(() => [[
 
 <template>
   <section
-    class="relative flex flex-col w-64 shrink-0 max-h-full rounded-xl border bg-(--ui-bg-muted)/50 transition-colors"
-    :class="dragOver ? 'border-(--ui-primary)' : 'border-(--ui-border)'"
+    class="relative flex flex-col w-64 shrink-0 max-h-full border border-(--ui-border) bg-(--ui-bg) transition-colors"
+    :class="dragOver ? 'ring-2 ring-inset ring-(--ui-primary)' : ''"
     @dragover="onDragOver"
     @dragover.capture="onDragAutoScroll"
     @dragleave="onDragLeave"
     @drop="onDropOnColumn"
   >
-    <!-- Insertion line in the gap beside the column a dragged column would
+    <!-- Insertion line over the edge of the column a dragged column would
          land next to. -->
     <div
       v-if="columnDropSide"
-      class="absolute inset-y-0 w-1 rounded-full bg-(--ui-primary)"
-      :class="columnDropSide === 'left' ? '-left-2' : '-right-2'"
+      class="absolute inset-y-0 z-10 w-1 rounded-full bg-(--ui-primary)"
+      :class="columnDropSide === 'left' ? '-left-0.5' : '-right-0.5'"
     />
 
     <header

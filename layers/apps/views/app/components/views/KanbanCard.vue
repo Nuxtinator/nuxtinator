@@ -13,6 +13,7 @@
 // Right-clicking the card opens its actions (useViewsCardMenu).
 import type { RecordsFieldSetting } from '#records/client'
 import type { ViewsBoardItem, ViewsConnectionDisplay } from '../../utils/views-types'
+import type { ViewsCardValue } from '../../composables/useViewsCardValues'
 import CardFieldPopover from './CardFieldPopover.vue'
 
 // The root is the menu, which renders no element; attributes go to the card.
@@ -56,6 +57,7 @@ const displayName = (id: string) => byId.value.get(id)?.name ?? 'Unknown user'
 const USER_CAP = 3
 
 const values = useViewsCardValues(() => props)
+const isEmptyUser = (value: ViewsCardValue) => !!value.empty && value.edit?.field.kind === 'user_select'
 
 const cover = computed(() => {
   if (!props.coverKey) return null
@@ -95,7 +97,7 @@ function editorProps(edit: { field: RecordsFieldSetting, value: unknown }) {
       v-bind="$attrs"
       type="button"
       draggable="true"
-      class="w-full text-left rounded-lg border border-(--ui-border) bg-(--ui-bg) px-3 py-2 space-y-1 shadow-xs hover:border-(--ui-border-accented) cursor-grab active:cursor-grabbing transition-colors"
+      class="w-full text-left rounded-lg border border-(--ui-border) bg-(--ui-bg-elevated) px-3 py-2 space-y-1 shadow-xs hover:border-(--ui-border-accented) cursor-grab active:cursor-grabbing transition-colors"
       :class="item.pending ? 'opacity-60' : ''"
       :style="item.pending ? { pointerEvents: 'none' } : undefined"
       @click="emit('open', item.id)"
@@ -114,21 +116,16 @@ function editorProps(edit: { field: RecordsFieldSetting, value: unknown }) {
       </p>
       <dl
         v-if="values.length > 0"
-        class="space-y-0.5"
+        class="space-y-1"
       >
-        <component
-          :is="value.edit ? CardFieldPopover : 'div'"
+        <div
           v-for="value in values"
           :key="value.key"
-          v-bind="value.edit ? editorProps(value.edit) : {}"
           class="flex items-center gap-1.5 text-xs"
-          :class="value.drill || value.edit ? '-mx-1 px-1 rounded cursor-pointer hover:bg-(--ui-bg-elevated)' : ''"
-          :title="value.drill ? `Open the ${value.label.toLowerCase()} board` : undefined"
-          @click="value.drill && onDrill($event)"
-          @commit="(next: unknown, previous: unknown) => value.edit && emit('setField', { field: value.edit.field, value: next, previous })"
         >
           <dt
-            class="flex shrink-0 text-(--ui-text-dimmed)"
+            class="flex shrink-0"
+            :class="value.empty ? 'text-(--ui-text-dimmed)' : 'text-(--ui-text-toned)'"
             :title="value.label"
           >
             <UIcon
@@ -138,56 +135,75 @@ function editorProps(edit: { field: RecordsFieldSetting, value: unknown }) {
             <span class="sr-only">{{ value.label }}</span>
           </dt>
           <dd
-            v-if="value.empty"
-            class="text-(--ui-text-dimmed) truncate"
+            class="flex min-w-0"
+            :class="value.progress ? 'flex-1' : ''"
           >
-            Add {{ value.label }}
-          </dd>
-          <dd
-            v-else-if="value.userIds"
-            class="flex items-center gap-1 min-w-0"
-          >
-            <UAvatar
-              v-for="id in value.userIds.slice(0, USER_CAP)"
-              :key="id"
-              v-bind="userAvatarProps({ id, name: byId.get(id)?.name, image: byId.get(id)?.avatarUrl })"
-              :alt="displayName(id)"
-              :title="displayName(id)"
-              size="2xs"
-            />
-            <span
-              v-if="value.userIds.length > USER_CAP"
-              class="text-(--ui-text-dimmed)"
-              :title="value.userIds.slice(USER_CAP).map(displayName).join(', ')"
+            <component
+              :is="value.edit ? CardFieldPopover : 'div'"
+              v-bind="value.edit ? editorProps(value.edit) : {}"
+              class="flex items-center min-w-0"
+              :class="[
+                value.progress ? 'flex-1 gap-1.5' : 'gap-1',
+                value.drill || value.edit ? '-mx-1 px-1 rounded cursor-pointer hover:bg-(--ui-bg-accented)' : ''
+              ]"
+              :title="value.drill ? `Open the ${value.label.toLowerCase()} board` : undefined"
+              @click="value.drill && onDrill($event)"
+              @commit="(next: unknown, previous: unknown) => value.edit && emit('setField', { field: value.edit.field, value: next, previous })"
             >
-              +{{ value.userIds.length - USER_CAP }}
-            </span>
+              <template v-if="isEmptyUser(value)">
+                <span
+                  class="inline-flex size-5 items-center justify-center rounded-full border border-dotted border-(--ui-text-dimmed) text-[10px] font-medium text-(--ui-text-dimmed)"
+                  aria-hidden="true"
+                >A</span>
+                <span class="sr-only">Add {{ value.label }}</span>
+              </template>
+              <span
+                v-else-if="value.empty"
+                class="px-1 rounded border border-dotted border-(--ui-border-accented) text-(--ui-text-dimmed) truncate"
+              >
+                Add {{ value.label }}
+              </span>
+              <template v-else-if="value.userIds">
+                <UAvatar
+                  v-for="id in value.userIds.slice(0, USER_CAP)"
+                  :key="id"
+                  v-bind="userAvatarProps({ id, name: byId.get(id)?.name, image: byId.get(id)?.avatarUrl })"
+                  :alt="displayName(id)"
+                  :title="displayName(id)"
+                  size="2xs"
+                />
+                <span
+                  v-if="value.userIds.length > USER_CAP"
+                  class="text-(--ui-text-muted)"
+                  :title="value.userIds.slice(USER_CAP).map(displayName).join(', ')"
+                >
+                  +{{ value.userIds.length - USER_CAP }}
+                </span>
+              </template>
+              <template v-else-if="value.progress">
+                <UProgress
+                  :model-value="value.progress.done"
+                  :max="value.progress.total"
+                  size="xs"
+                  class="flex-1 max-w-24"
+                />
+                <span class="text-(--ui-text-highlighted) tabular-nums">{{ value.text }}</span>
+                <UIcon
+                  v-if="value.drill"
+                  name="i-lucide-chevron-right"
+                  class="size-3.5 text-(--ui-text-muted) ml-auto shrink-0"
+                />
+              </template>
+              <span
+                v-else
+                class="truncate"
+                :class="value.tone === 'error' ? 'text-(--ui-error) font-medium' : value.tone === 'warning' ? 'text-(--ui-warning) font-medium' : 'text-(--ui-text-highlighted)'"
+              >
+                {{ value.text }}
+              </span>
+            </component>
           </dd>
-          <dd
-            v-else-if="value.progress"
-            class="flex items-center gap-1.5 min-w-0 flex-1"
-          >
-            <UProgress
-              :model-value="value.progress.done"
-              :max="value.progress.total"
-              size="xs"
-              class="flex-1 max-w-24"
-            />
-            <span class="text-(--ui-text-muted) tabular-nums">{{ value.text }}</span>
-            <UIcon
-              v-if="value.drill"
-              name="i-lucide-chevron-right"
-              class="size-3.5 text-(--ui-text-dimmed) ml-auto shrink-0"
-            />
-          </dd>
-          <dd
-            v-else
-            class="truncate"
-            :class="value.tone === 'error' ? 'text-(--ui-error) font-medium' : value.tone === 'warning' ? 'text-(--ui-warning) font-medium' : 'text-(--ui-text-muted)'"
-          >
-            {{ value.text }}
-          </dd>
-        </component>
+        </div>
       </dl>
     </button>
   </UContextMenu>

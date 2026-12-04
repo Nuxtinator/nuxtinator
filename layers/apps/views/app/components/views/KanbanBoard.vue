@@ -221,7 +221,7 @@ const columnModalOpen = computed({
 <template>
   <!-- The side padding, offset by the negative margin, keeps the insertion
        line beside the first and last column inside the scroll area. -->
-  <div class="flex gap-3 items-start h-full overflow-x-auto pb-2 -mx-2 px-2">
+  <div class="flex items-stretch h-full overflow-x-auto pb-2 -mx-2 px-2">
     <ViewsKanbanColumn
       v-for="column in columns"
       :key="column.key"
@@ -262,7 +262,7 @@ const columnModalOpen = computed({
       icon="i-lucide-plus"
       variant="outline"
       color="neutral"
-      class="shrink-0"
+      class="shrink-0 self-start ml-3"
       @click="openAddColumn"
     >
       Add column
@@ -273,7 +273,7 @@ const columnModalOpen = computed({
       icon="i-lucide-plus"
       variant="outline"
       color="neutral"
-      class="shrink-0"
+      class="shrink-0 self-start ml-3"
       @click="openAddGroupColumn"
     >
       {{ groupField?.kind === 'tags' ? 'Add tag' : `Add ${groupField?.label.toLowerCase() ?? 'column'}` }}
