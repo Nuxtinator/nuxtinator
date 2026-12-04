@@ -1198,6 +1198,7 @@ useHead({ title: 'Users' })
                   :search-input="{ placeholder: 'Search orgs...' }"
                   by="id"
                   label-key="name"
+                  :filter-fields="['name', 'slug']"
                   placeholder="Select an org..."
                   class="flex-1"
                   :disabled="addingMembership"
