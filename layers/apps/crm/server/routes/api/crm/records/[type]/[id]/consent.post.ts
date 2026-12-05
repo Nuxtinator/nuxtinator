@@ -4,14 +4,16 @@
 // consent per (channel, purpose) — idempotent, so re-asserting the current
 // state writes no event and no activity. The request ip + user agent land on
 // the compliance event; the note travels in the event meta and the
-// consent_changed activity row. Returns the channel's updated consent state.
+// consent_changed activity row. An opt-in is refused (409) while an opt-out
+// the person or a mail provider made stands. Returns the channel's updated
+// consent state.
 // Permission: the record-visibility rule plus the record-scoped update gate
 // (type update answer OR an edit-level share on this record).
 
 import { z } from 'zod'
 import { withOrgContext } from '#tenant/server'
 import { assertRecordVisible, recordRecordsActivity, requireRecordType, requireRecordUpdate } from '#records/server'
-import { grantConsent, revokeConsent, getConsentState } from '../../../../../../utils/consent'
+import { CRM_STAFF_CONSENT_SOURCES, grantConsent, revokeConsent, getConsentState } from '../../../../../../utils/consent'
 import { isSuppressed } from '../../../../../../utils/suppression'
 import { getClientIp } from '#core/server/utils/client-ip'
 
@@ -20,7 +22,7 @@ const Body = z.object({
   purpose: z.string().min(1),
   status: z.enum(['opt_in', 'opt_out']),
   // Code-owned capture-source vocabulary ('import' joins when import ships).
-  source: z.enum(['verbal', 'form', 'other']),
+  source: z.enum(CRM_STAFF_CONSENT_SOURCES),
   note: z.string().max(2000).optional()
 })
 

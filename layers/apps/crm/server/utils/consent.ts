@@ -26,6 +26,15 @@ export interface CrmConsentActor {
   clientId?: string | null
 }
 
+// The sources staff record consent under, the only ones the consent route
+// and the MCP tool accept. A change under any other source is the person's
+// own (a host's signup or unsubscribe flow) or a mail provider's.
+export const CRM_STAFF_CONSENT_SOURCES = ['verbal', 'form', 'other'] as const
+
+function isStaffConsentSource(source: string | null | undefined): boolean {
+  return !!source && (CRM_STAFF_CONSENT_SOURCES as readonly string[]).includes(source)
+}
+
 type ConsentRow = Selectable<Database['crm_channel_consents']>
 
 /** Current consent state for one (channel, purpose). */
@@ -107,6 +116,17 @@ async function setConsent(
 
   if (existing && existing.status === status) {
     return { state: toEntry(existing), changed: false }
+  }
+
+  // An opt-out the person or a mail provider made stands until the person
+  // opts back in: an opt-in from staff, or one that names no source, is refused.
+  const ownOptIn = !!input.source && !isStaffConsentSource(input.source)
+  if (status === 'opt_in' && existing?.status === 'opt_out' && !ownOptIn && !isStaffConsentSource(existing.source)) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'This person opted out themselves. Only they can opt back in.',
+      data: { code: 'consent_withdrawn' }
+    })
   }
 
   const now = new Date()

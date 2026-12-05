@@ -18,6 +18,7 @@ import type { Permission } from '#core/app/utils/permissions'
 import type { CrmChannelEntry } from '#crm'
 import { assertRecordVisible, canUpdateRecord, getRecord, getRecordTypeFields, normalizeChannelValue, recordRecordsActivity, requireRecordType, requireRecordUpdate, requireTypePermission, type RecordsFieldSetting, type RecordsHydratedRecord } from '#records/server'
 import {
+  CRM_STAFF_CONSENT_SOURCES,
   claimChannel,
   getChannelType,
   getConsentState,
@@ -242,7 +243,7 @@ export const unlinkChannelTool = defineMcpTool({
 export const setConsentTool = defineMcpTool({
   name: 'crm_set_consent',
   title: 'Set Consent',
-  description: 'Record that the person opted in to or out of a consent purpose (see consentPurposes in crm_get_addresses) for one of their addresses. Requires how they told you (source) and what they said or did (evidence), which are kept as proof. Consent belongs to the address, so it applies to every record that shares it.',
+  description: 'Record that the person opted in to or out of a consent purpose (see consentPurposes in crm_get_addresses) for one of their addresses. Requires how they told you (source) and what they said or did (evidence), which are kept as proof. Consent belongs to the address, so it applies to every record that shares it. An opt-in is refused when the person opted out themselves (an unsubscribe link, their own settings): only they can opt back in.',
   appId: 'crm',
   scope: 'records.write',
   input: z.object({
@@ -252,7 +253,7 @@ export const setConsentTool = defineMcpTool({
     address: z.string().min(1).max(320).describe('The email address or phone number on this record, or its channelId.'),
     purpose: z.string().min(1).max(41),
     status: z.enum(['opt_in', 'opt_out']),
-    source: z.enum(['verbal', 'form', 'other']).describe('How the person told you: verbal (in person or on the phone), form, or other.'),
+    source: z.enum(CRM_STAFF_CONSENT_SOURCES).describe('How the person told you: verbal (in person or on the phone), form, or other.'),
     evidence: z.string().trim().min(3).max(2000).describe('What the person said or did, e.g. "Said yes to the newsletter at Sunday\'s meeting."')
   }).strict(),
   handler: async (input, ctx) => {

@@ -23,7 +23,7 @@ export {
 } from '../utils/channels'
 export type { CrmChannelRow, CrmChannelLinkRow, LinkChannelOpts } from '../utils/channels'
 
-export { grantConsent, revokeConsent, getConsentState, getConsentEvents, canSend } from '../utils/consent'
+export { grantConsent, revokeConsent, getConsentState, getConsentEvents, canSend, CRM_STAFF_CONSENT_SOURCES } from '../utils/consent'
 export type { ConsentStateEntry, ConsentChangeInput, ConsentChangeResult, ConsentEventEntry, CrmConsentActor } from '../utils/consent'
 
 export { revokeConsentOnClose } from '../utils/consent-on-close'

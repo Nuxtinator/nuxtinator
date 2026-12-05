@@ -43,6 +43,24 @@ inbound senders get history before they become contacts). Per-contact stuff (lab
   exist, no routes/UI, `verified` is never client-writable. Activate with the first
   sender/inbox layer.
 
+**A person's own opt-out stands against staff.** The layer can't tell staff from the
+person by actor (both are `users` rows, and public flows have none), so it goes by
+source: `verbal`/`form`/`other` (`CRM_STAFF_CONSENT_SOURCES`) is the staff vocabulary
+and the only one the route and MCP tool accept; every other source is a person-facing
+flow or a provider. Hosts that write consent rows themselves use their own sources (a
+site's hostname), which is why the rule is "not a staff source" and not a list of
+person sources. `setConsent` reads the current state row, which every writer updates
+with the event, so it carries the latest event's status and source without ordering
+events that share a transaction timestamp.
+
+**One address per field is a code-declared option (`single`), enforced in `linkChannel`.**
+Every write path ends there, so the channels route, the storage driver and the MCP
+tools need no check of their own. Admin-created channel fields can't set it.
+
+**Stored values are plain.** `value` is what `normalizeChannelValue` returns as `plain`
+(an email without its display name, a phone number's canonical digits), so nothing
+typed around an address is stored or shown. `normalized_value` is unchanged.
+
 **How crm plugs into the kernel.** [server/plugins/register-crm.ts](server/plugins/register-crm.ts)
 registers the contacts manifest (`permissionPrefix: 'crm.contacts'`, `app: 'crm'`,
 `boardsGrantVisibility: false`), the `channels` storage driver
