@@ -102,7 +102,7 @@ const onAdd = async () => {
     const res = await $fetch<{ id: string, url?: string, emailSkipped?: ShareSkip }>(props.endpoint, { method: 'POST', body })
     skippedNote.value = ''
     if (mode.value === 'link' && res.url) linkUrl.value = res.url
-    if (mode.value === 'email' && !noteSkipped(res.emailSkipped, res.url)) toast.add({ title: 'Invite sent', color: 'success' })
+    if (mode.value === 'email' && !noteSkipped(res.emailSkipped)) toast.add({ title: 'Invite sent', color: 'success' })
     personId.value = undefined
     email.value = ''
     await load()
@@ -137,11 +137,11 @@ const onRemove = async (share: ShareEntry) => {
 
 const onResend = async (share: ShareEntry) => {
   try {
-    const res = await $fetch<{ url: string, emailSkipped?: ShareSkip }>(`${props.endpoint}/${share.id}/resend`, { method: 'POST' })
+    const res = await $fetch<{ url?: string, emailSkipped?: ShareSkip }>(`${props.endpoint}/${share.id}/resend`, { method: 'POST' })
     skippedNote.value = ''
-    if (share.pending?.email && noteSkipped(res.emailSkipped, res.url)) return
+    if (share.pending?.email && noteSkipped(res.emailSkipped)) return
     if (share.pending?.email) toast.add({ title: 'Invite sent again', color: 'success' })
-    else linkUrl.value = res.url
+    else if (res.url) linkUrl.value = res.url
     await load()
   } catch (err: unknown) {
     toast.add({ title: 'Resend failed', description: errorMessage(err), color: 'error' })
@@ -151,13 +151,14 @@ const onResend = async (share: ShareEntry) => {
 type ShareSkip = 'hard_bounce' | 'complaint'
 const skippedNote = ref('')
 
-// The share stands even when the address can't be mailed; the sharer passes the link on.
-function noteSkipped(reason: ShareSkip | undefined, url: string | undefined) {
-  if (!reason || !url) return false
-  linkUrl.value = url
+// An email invite's link only ever goes to that address, so when it can't be
+// mailed the sharer is pointed to a link share.
+function noteSkipped(reason: ShareSkip | undefined) {
+  if (!reason) return false
+  linkUrl.value = ''
   skippedNote.value = reason === 'complaint'
-    ? 'We couldn\'t email this person, because they marked our mail as spam. Send them the link yourself.'
-    : 'We couldn\'t email this person, because mail to them has bounced before. Send them the link yourself.'
+    ? 'We couldn\'t email this person, because they marked our mail as spam. Create a link on the Link tab and send it to them yourself.'
+    : 'We couldn\'t email this person, because mail to them has bounced before. Create a link on the Link tab and send it to them yourself.'
   return true
 }
 

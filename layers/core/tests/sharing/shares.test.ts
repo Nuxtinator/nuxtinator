@@ -7,7 +7,9 @@ import { randomUUID } from 'node:crypto'
 import {
   getHostAdminDb,
   cleanupCoreTestData,
-  createAndLoginUser
+  createAndLoginUser,
+  waitForMailTo,
+  extractTokenFromBody
 } from '../helpers'
 
 type Auth = Awaited<ReturnType<typeof createAndLoginUser>>['auth']
@@ -119,7 +121,7 @@ describe('sharing a personal item', () => {
     const email = `test-core-share-${randomUUID().slice(0, 8)}@example.com`
 
     await $fetch(`/api/test-core-notes/${noteId}/shares`, { method: 'POST', body: { email, role: 'viewer' }, ...ownerAuth })
-    const [invite] = await sql<{ id: string, kind: string }[]>`SELECT id, kind FROM invites WHERE email = ${email}`
+    const [invite] = await sql<{ id: string, kind: string, token_hash: string }[]>`SELECT id, kind, token_hash FROM invites WHERE email = ${email}`
     expect(invite?.kind).toBe('share')
 
     const adminList = await $fetch<{ invites: { id: string }[] }>('/api/admin/invites', ownerAuth)
@@ -128,8 +130,9 @@ describe('sharing a personal item', () => {
     const { shares } = await $fetch<ShareState>(`/api/test-core-notes/${noteId}/shares`, ownerAuth)
     expect(shares).toEqual([expect.objectContaining({ user: null, pending: { email, expired: false } })])
 
-    const resent = await $fetch<{ url: string }>(`/api/test-core-notes/${noteId}/shares/${shares[0]!.id}/resend`, { method: 'POST', ...ownerAuth })
-    expect(tokenOf(resent.url)).toBeTruthy()
+    await $fetch(`/api/test-core-notes/${noteId}/shares/${shares[0]!.id}/resend`, { method: 'POST', ...ownerAuth })
+    const [renewed] = await sql<{ token_hash: string }[]>`SELECT token_hash FROM invites WHERE id = ${invite!.id}`
+    expect(renewed!.token_hash).not.toBe(invite!.token_hash)
 
     await $fetch(`/api/test-core-notes/${noteId}/shares/${shares[0]!.id}`, { method: 'DELETE', ...ownerAuth })
     expect(await sql`SELECT 1 FROM invites WHERE id = ${invite!.id}`).toHaveLength(0)
@@ -139,8 +142,8 @@ describe('sharing a personal item', () => {
     const { user: owner, auth: ownerAuth } = await createAndLoginUser(sql)
     const noteId = await createNote(owner.id)
     const email = `test-core-share-${randomUUID().slice(0, 8)}@example.com`
-    const res = await $fetch<{ url: string }>(`/api/test-core-notes/${noteId}/shares`, { method: 'POST', body: { email, role: 'viewer' }, ...ownerAuth })
-    const token = tokenOf(res.url)
+    await $fetch(`/api/test-core-notes/${noteId}/shares`, { method: 'POST', body: { email, role: 'viewer' }, ...ownerAuth })
+    const token = extractTokenFromBody((await waitForMailTo(email)).body)
 
     await sql`INSERT INTO core_host_settings (namespace, key, value) VALUES ('core', 'self_registration', 'false'::jsonb)
       ON CONFLICT (namespace, key) DO UPDATE SET value = EXCLUDED.value`
