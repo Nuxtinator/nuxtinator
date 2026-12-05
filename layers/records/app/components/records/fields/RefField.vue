@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // A ref: one target owned by another layer (a meeting), picked through the
 // field's ref source. The chosen target shows as a chip linking to it;
-// a target the caller can't see, or one that's gone, shows as such.
+// a target the caller can't see, or one that's gone, shows as such. The
+// pencil beside the chip opens the search to change it.
 import type { RecordsRefValue } from '#records'
 import type { RecordsFieldSetting } from '../../../utils/field-kinds'
 
@@ -93,7 +94,35 @@ function onChange(value: unknown) {
 </script>
 
 <template>
-  <div class="flex items-center gap-2 flex-wrap">
+  <div class="flex flex-wrap items-center gap-1.5 min-h-8">
+    <span
+      v-if="current"
+      class="inline-flex items-center min-w-0 rounded-md bg-(--ui-bg-elevated) ring ring-inset ring-(--ui-border-accented)"
+    >
+      <UButton
+        :to="current.url"
+        color="neutral"
+        variant="link"
+        size="xs"
+        :icon="current.hidden ? 'i-lucide-lock' : current.missing ? 'i-lucide-circle-off' : (field.icon || 'i-lucide-link')"
+        class="min-w-0"
+        :class="{ 'pe-1': !readonly && !field.required }"
+      >
+        <span class="truncate">{{ chipLabel }}</span>
+      </UButton>
+      <button
+        v-if="!readonly && !field.required"
+        type="button"
+        :aria-label="`Clear ${field.label}`"
+        class="me-1.5 rounded-sm text-(--ui-text-dimmed) hover:text-(--ui-text)"
+        @click="emit('commit', null)"
+      >
+        <UIcon
+          name="i-lucide-x"
+          class="size-3.5 block"
+        />
+      </button>
+    </span>
     <USelectMenu
       v-if="!readonly"
       v-model:search-term="searchTerm"
@@ -103,30 +132,25 @@ function onChange(value: unknown) {
       :loading="loading"
       value-key="value"
       label-key="label"
-      placeholder="Choose..."
-      class="w-full sm:max-w-xs"
+      variant="ghost"
+      size="sm"
+      trailing-icon=""
+      :content="{ align: 'start' }"
+      :aria-label="current ? `Change ${field.label}` : field.label"
+      :class="{ '-ms-2.5': !current }"
+      :ui="{ base: current ? 'p-1.5' : undefined, content: 'w-64' }"
       @update:model-value="onChange"
       @update:open="onOpen"
-    />
-    <UButton
-      v-if="current"
-      :to="current.url"
-      color="neutral"
-      variant="subtle"
-      size="xs"
-      :icon="current.hidden ? 'i-lucide-lock' : current.missing ? 'i-lucide-circle-off' : (field.icon || 'i-lucide-link')"
     >
-      {{ chipLabel }}
-    </UButton>
-    <UButton
-      v-if="current && !readonly && !field.required"
-      icon="i-lucide-x"
-      color="neutral"
-      variant="ghost"
-      size="xs"
-      :aria-label="`Clear ${field.label}`"
-      @click="emit('commit', null)"
-    />
+      <UIcon
+        :name="current ? 'i-lucide-pencil' : 'i-lucide-plus'"
+        class="size-4 text-(--ui-text-dimmed)"
+      />
+      <span
+        v-if="!current"
+        class="text-(--ui-text-dimmed)"
+      >Add {{ field.label.toLowerCase() }}</span>
+    </USelectMenu>
     <span
       v-if="!current && readonly"
       class="text-sm"
