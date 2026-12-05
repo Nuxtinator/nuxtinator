@@ -130,6 +130,20 @@ describe('public widget endpoints', () => {
     expect(bad.statusCode).toBe(400)
   })
 
+  it('POST /api/v1/feedback: answers 400 to a reply address mail can\'t be sent to, and files nothing', async () => {
+    const { org } = await createFeedbackOrgWith(sql, ['admin'])
+    const project = await createTestProject(sql, { org_id: org.id })
+
+    for (const submitter_email of ['anon@example.com,evil.example', '<anon@example.com>', 'anon(x)@example.com']) {
+      const err = await $fetch('/api/v1/feedback', {
+        method: 'POST',
+        body: { project_id: project.id, problem_description: 'pd', submitter_name: 'Anon', submitter_email }
+      }).catch(e => e)
+      expect(err.statusCode, submitter_email).toBe(400)
+    }
+    expect(await sql`SELECT 1 FROM records_entries WHERE org_id = ${org.id} AND record_type = 'feedback'`).toHaveLength(0)
+  })
+
   it('POST /api/v1/feedback: stores page_url only when it is an http(s) URL', async () => {
     const { org } = await createFeedbackOrgWith(sql, ['admin'])
     const project = await createTestProject(sql, { org_id: org.id })

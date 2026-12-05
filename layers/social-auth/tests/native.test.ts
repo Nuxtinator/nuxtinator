@@ -175,6 +175,56 @@ describe('POST /api/social-auth/native', () => {
     expect(ids.map(r => r.user_id)).toEqual([user.id])
   })
 
+  it('right passwords at the web flow\'s password step do not use up the failure budget', async () => {
+    const user = await createTestUser(sql, { email: socialEmail() })
+    const pending = {
+      step: 'password',
+      provider: 'google',
+      profile: { subject: randomUUID(), email: user.email, emailVerified: true, name: 'Same Person', picture: null },
+      invite: null,
+      redirect: null,
+      clientId: TEST_GOOGLE_WEB_CLIENT,
+      refreshTokenEnc: null
+    }
+    const headers = {
+      'cookie': `social_auth_pending=${generateScopedTestToken(user, 'social-auth-pending', { data: pending })}`,
+      'x-forwarded-for': `test-${randomUUID()}`
+    }
+    const complete = (password: string): Promise<number> =>
+      api('/api/social-auth/complete', { method: 'POST', headers, body: { password } }).then(() => 200, e => e.statusCode)
+
+    for (let i = 0; i < 12; i++) {
+      expect(await complete(user.password)).toBe(200)
+    }
+
+    // Still the full ten wrong guesses left for this address.
+    for (let i = 0; i < 10; i++) {
+      expect(await complete(`wrong-${i}`)).toBe(401)
+    }
+    expect(await complete(user.password)).toBe(429)
+  })
+
+  it('on the native path a wrong password counts against the address and a right one does not', async () => {
+    const user = await createTestUser(sql, { email: socialEmail() })
+    const ip = `test-${randomUUID()}`
+    const sub = randomUUID()
+    const signIn = (password: string) => nativeSignIn(
+      { provider: 'google', idToken: googleIdToken({ sub, email: user.email, name: 'Same Person' }), password },
+      { 'x-forwarded-for': ip }
+    )
+    const counted = async () => (await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM activity_logs WHERE event_type = 'LOGIN_ATTEMPT' AND metadata->>'ip' = ${ip}
+    `)[0]!.n
+
+    const wrong = await signIn('not-the-password').catch(e => e)
+    expect(wrong.statusCode).toBe(401)
+    expect(await counted()).toBe(1)
+
+    const res = await signIn(user.password)
+    expect(res.accessToken).toBeTruthy()
+    expect(await counted()).toBe(1)
+  })
+
   it('links to an existing verified account without a password straight away', async () => {
     const user = await createTestUser(sql, { email: socialEmail() })
     await sql`UPDATE users SET password = NULL WHERE id = ${user.id}`
@@ -207,6 +257,41 @@ describe('POST /api/social-auth/native', () => {
     expect(res.created).toBe(true)
     const users = await sql<{ display_name: string }[]>`SELECT display_name FROM users WHERE email = ${email}`
     expect(users[0]!.display_name).toBe('Apple Person')
+  })
+
+  it('refuses a name with control characters or over 100 characters, on the native path and the web step', async () => {
+    const email = socialEmail()
+    const sub = randomUUID()
+    for (const displayName of ['Eve\r\nBcc: someone@example.com', 'Eve\u0000Null', 'x'.repeat(101)]) {
+      const err = await nativeSignIn({ provider: 'apple', idToken: appleIdToken({ sub, email }), displayName }).catch(e => e)
+      expect(err.statusCode, JSON.stringify(displayName)).toBe(400)
+    }
+
+    const user = await createTestUser(sql, { email: socialEmail() })
+    const pending = {
+      step: 'name',
+      provider: 'apple',
+      profile: { subject: sub, email, emailVerified: true, name: null, picture: null },
+      invite: null,
+      redirect: null,
+      clientId: null,
+      refreshTokenEnc: null
+    }
+    const cookie = { cookie: `social_auth_pending=${generateScopedTestToken(user, 'social-auth-pending', { data: pending })}` }
+    for (const display_name of ['Eve\r\nBcc: someone@example.com', 'Eve\u0000Null', 'x'.repeat(101)]) {
+      const err = await api('/api/social-auth/complete', { method: 'POST', headers: cookie, body: { display_name } }).catch(e => e)
+      expect(err.statusCode, JSON.stringify(display_name)).toBe(400)
+    }
+    expect(await sql`SELECT 1 FROM users WHERE email = ${email}`).toHaveLength(0)
+  })
+
+  it('asks for a name when the provider\'s own has control characters', async () => {
+    const email = socialEmail()
+    const sub = randomUUID()
+    const err = await nativeSignIn({ provider: 'google', idToken: googleIdToken({ sub, email, name: 'Eve\u0007Bell' }) }).catch(e => e)
+    expect(err.statusCode).toBe(422)
+    expect(err.data?.data?.needsDisplayName).toBe(true)
+    expect(await sql`SELECT 1 FROM users WHERE email = ${email}`).toHaveLength(0)
   })
 
   it('rejects a token for another audience, a bad issuer, or a wrong nonce', async () => {

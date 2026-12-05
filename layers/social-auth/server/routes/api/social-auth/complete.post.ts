@@ -1,6 +1,6 @@
 import { getHeader } from 'h3'
 import { startSession } from '#core/server/utils/sessions'
-import { postSignInRedirect } from '#core/server/utils/accounts'
+import { hasControlCharacters, postSignInRedirect } from '#core/server/utils/accounts'
 import { logEvent } from '#core/server/utils/activity-logger'
 import { checkAccountPassword, enforceLoginRateLimit } from '#core/server/utils/password-sign-in'
 import { db, sql } from '#core/server/utils/database'
@@ -43,9 +43,9 @@ export default defineEventHandler(async (event) => {
       clearPendingSignup(event)
       throw createError({ statusCode: 409, statusMessage: 'Could not finish signing in. Please start again.' })
     }
-    await enforceLoginRateLimit(event, account.email, '/api/social-auth/complete')
+    const attempt = await enforceLoginRateLimit(event, account.email, '/api/social-auth/complete')
     // A wrong password keeps the pending step so the user can try again.
-    if (!(await checkAccountPassword(account, password, userAgent))) {
+    if (!(await checkAccountPassword(account, password, userAgent, attempt))) {
       throw createError({ statusCode: 401, statusMessage: 'Password is incorrect' })
     }
     outcome = await signIn({ passwordConfirmedFor: account.id })
@@ -53,6 +53,9 @@ export default defineEventHandler(async (event) => {
     const displayName = typeof body?.display_name === 'string' ? body.display_name.trim() : ''
     if (displayName.length < 2 || displayName.length > 100) {
       throw createError({ statusCode: 400, statusMessage: 'Name must be 2–100 characters' })
+    }
+    if (hasControlCharacters(displayName)) {
+      throw createError({ statusCode: 400, statusMessage: 'Name contains characters that are not allowed' })
     }
     outcome = await signIn({ displayName })
   }

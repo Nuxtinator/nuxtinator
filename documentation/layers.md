@@ -651,6 +651,8 @@ The tenancy layer emits Nitro hooks layers can subscribe to. In single mode thes
 | `user.deleted` | `{ userId, avatar }` | After a user's deletion has committed. (Both modes.) |
 | `user.verified` | `{ userId, email }` | User accepts invite or verifies email. (Both modes.) |
 | `user.updated` | `{ userId, fields }` | The user's `display_name` or `email` changed, from their profile or an operator's edit. (Both modes.) |
+| `user.password.reset` | `{ userId }` | The user set a new password through an emailed reset link; every session they had is already revoked. (Both modes.) |
+| `user.sessions.revoked` | `{ userId }` | The user signed out every device except the one they asked from. (Both modes.) |
 | `membership.created` | `{ membershipId, userId, orgId, roles, createdByUserId }` | Membership row inserted. |
 | `membership.updated` | `{ membershipId, userId, orgId, oldRoles, newRoles }` | Roles changed. |
 | `membership.deleted` | `{ membershipId, userId, orgId }` | Membership removed. |
@@ -728,7 +730,7 @@ All mail goes through one kernel, `@nuxtinator/mail` ([layers/mail/](../layers/m
 
 ### Streams
 
-A stream is a kind of mail, defined in code. Core registers `account` (password resets, verification: `userInitiated`, `queued`) and `system` (everything else core sends: `queued`). A layer adds its own from its Nitro plugin:
+A stream is a kind of mail, defined in code. Core registers `account` (password resets, verification, the notice to the old address when an account's email changes: `userInitiated`, `queued`) and `system` (everything else core sends: `queued`). A layer adds its own from its Nitro plugin:
 
 ```ts
 import { registerMailStream } from '#core/server/utils/mail'

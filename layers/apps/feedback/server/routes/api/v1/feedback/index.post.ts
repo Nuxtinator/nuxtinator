@@ -23,6 +23,7 @@ import { db } from '#core/server/utils/database'
 import { logCreate } from '#core/server/utils/activity-logger'
 import { afterCommit } from '#core/server/utils/after-commit'
 import { enqueueMail } from '#core/server/utils/mail'
+import { isPlainEmailAddress } from '#core/server/utils/email-address'
 import { uploadToS3, generateSignedUrl, deleteFromS3 } from '#core/server/utils/storage'
 import { notifyNewFeedbackItem } from '../../../../utils/notify-recipients'
 import { feedbackSystemContext } from '../../../../utils/feedback-access'
@@ -49,9 +50,6 @@ const ALLOWED_MIME_TYPES = new Set([
 const MAX_FILE_BYTES = 10 * 1024 * 1024
 const MAX_TOTAL_BYTES = 25 * 1024 * 1024
 const MAX_ATTACHMENTS = 4
-
-const EMAIL_CAP = 254
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function clampString(v: unknown, max = CHAR_CAP): string {
   if (typeof v !== 'string') return ''
@@ -158,9 +156,10 @@ export default defineEventHandler(async (event) => {
   const problem_description = clampString(body.problem_description)
   const suggested_fix = clampString(body.suggested_fix)
   const submitter_name = clampString(body.submitter_name, 100)
-  // Optional reply address from a visitor who isn't signed in; unverified.
+  // Optional reply address from a visitor who isn't signed in; unverified. It
+  // must be one the mail kernel sends to: the confirmation is queued with the item.
   const submitter_email = typeof body.submitter_email === 'string' ? body.submitter_email.trim() : ''
-  if (!authUser && submitter_email && (submitter_email.length > EMAIL_CAP || !EMAIL_RE.test(submitter_email))) {
+  if (!authUser && submitter_email && !isPlainEmailAddress(submitter_email)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid email address' })
   }
 

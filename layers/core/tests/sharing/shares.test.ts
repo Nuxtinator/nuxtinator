@@ -138,6 +138,40 @@ describe('sharing a personal item', () => {
     expect(await sql`SELECT 1 FROM invites WHERE id = ${invite!.id}`).toHaveLength(0)
   })
 
+  it('an email share to an address mail can\'t be sent to is refused, and nothing is shared', async () => {
+    const { user: owner, auth: ownerAuth } = await createAndLoginUser(sql)
+    const noteId = await createNote(owner.id)
+
+    for (const email of ['test-core-share@example.com,evil.example', '<test-core-share@example.com>', 'test-core-share(x)@example.com']) {
+      const err = await $fetch(`/api/test-core-notes/${noteId}/shares`, { method: 'POST', body: { email, role: 'viewer' }, ...ownerAuth }).catch(e => e)
+      expect(err.statusCode, email).toBe(400)
+    }
+    const { shares } = await $fetch<ShareState>(`/api/test-core-notes/${noteId}/shares`, ownerAuth)
+    expect(shares).toEqual([])
+    expect(await sql`SELECT 1 FROM invites WHERE invited_by = ${owner.id}`).toHaveLength(0)
+  })
+
+  it('an email share\'s link reaches only the invited address, on create and on resend', async () => {
+    const { user: owner, auth: ownerAuth } = await createAndLoginUser(sql)
+    const noteId = await createNote(owner.id)
+    const email = `test-core-share-${randomUUID().slice(0, 8)}@example.com`
+
+    const created = await $fetch<{ id: string }>(`/api/test-core-notes/${noteId}/shares`, { method: 'POST', body: { email, role: 'viewer' }, ...ownerAuth })
+    expect(created).toEqual({ id: created.id, emailed: true })
+
+    const token = extractTokenFromBody((await waitForMailTo(email)).body)
+    const info = await $fetch<{ share: boolean }>('/api/auth/invite-info', { query: { token } })
+    expect(info.share).toBe(true)
+
+    const resent = await $fetch(`/api/test-core-notes/${noteId}/shares/${created.id}/resend`, { method: 'POST', ...ownerAuth })
+    expect(resent).toEqual({ id: created.id, emailed: true })
+
+    const link = await $fetch<{ id: string, url: string }>(`/api/test-core-notes/${noteId}/shares`, { method: 'POST', body: { link: true, role: 'viewer' }, ...ownerAuth })
+    expect(tokenOf(link.url)).toBeTruthy()
+    const relinked = await $fetch<{ url: string }>(`/api/test-core-notes/${noteId}/shares/${link.id}/resend`, { method: 'POST', ...ownerAuth })
+    expect(tokenOf(relinked.url)).not.toBe(tokenOf(link.url))
+  })
+
   it('a share invite creates an account only while self-registration is on', async () => {
     const { user: owner, auth: ownerAuth } = await createAndLoginUser(sql)
     const noteId = await createNote(owner.id)

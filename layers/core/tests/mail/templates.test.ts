@@ -34,6 +34,7 @@ describe('#email through the mail kernel', () => {
     ['passwordReset', 'account'],
     ['verification', 'account'],
     ['emailChangeVerification', 'account'],
+    ['emailChanged', 'account'],
     ['invite', 'system'],
     ['notification', 'system'],
     ['shareInvite', 'system']

@@ -5,7 +5,8 @@ import bcrypt from 'bcrypt'
 import {
   getHostAdminDb,
   cleanupCoreTestData,
-  createTestUser
+  createTestUser,
+  createTestSession
 } from '../helpers'
 
 async function seedResetToken(sql: ReturnType<typeof getHostAdminDb>, userId: string, opts: { used?: boolean, expiresInMs?: number } = {}) {
@@ -99,5 +100,47 @@ describe('POST /api/auth/reset-password', () => {
     // The new password lets the user log in
     const login = await $fetch('/api/auth/login', { method: 'POST', body: { email: user.email, password: 'newpassword' } })
     expect(login.success).toBe(true)
+  })
+
+  it('verifies an unverified account: the emailed link proves the mailbox', async () => {
+    const user = await createTestUser(sql, { verified: false, password: 'oldpassword' })
+    const token = await seedResetToken(sql, user.id)
+
+    await $fetch('/api/auth/reset-password', {
+      method: 'POST',
+      body: { token, password: 'newpassword', confirmPassword: 'newpassword' }
+    })
+
+    const rows = await sql<{ verified: boolean }[]>`SELECT verified FROM users WHERE id = ${user.id}`
+    expect(rows[0]!.verified).toBe(true)
+    const login = await $fetch('/api/auth/login', { method: 'POST', body: { email: user.email, password: 'newpassword' } })
+    expect(login.success).toBe(true)
+  })
+
+  it('drops a pending email change, signs out every device and fires user.password.reset', async () => {
+    const user = await createTestUser(sql, { password: 'oldpassword' })
+    await createTestSession(sql, user)
+    await sql`
+      UPDATE users
+      SET pending_email = ${`test-core-pending-${randomUUID().slice(0, 8)}@example.com`},
+          email_change_token = ${randomUUID()},
+          email_change_expires_at = now() + interval '1 hour'
+      WHERE id = ${user.id}
+    `
+    const token = await seedResetToken(sql, user.id)
+
+    await $fetch('/api/auth/reset-password', {
+      method: 'POST',
+      body: { token, password: 'newpassword', confirmPassword: 'newpassword' }
+    })
+
+    const rows = await sql`SELECT pending_email, email_change_token, email_change_expires_at FROM users WHERE id = ${user.id}`
+    expect(rows[0]).toEqual({ pending_email: null, email_change_token: null, email_change_expires_at: null })
+    expect(await sql`SELECT 1 FROM sessions WHERE user_id = ${user.id}`).toHaveLength(0)
+
+    const hooks = await sql<{ hook: string }[]>`
+      SELECT metadata->>'hook' AS hook FROM activity_logs WHERE event_type = 'TEST_CORE_HOOK' AND user_id = ${user.id}
+    `
+    expect(hooks.map(h => h.hook)).toEqual(['user.password.reset'])
   })
 })

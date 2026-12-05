@@ -22,6 +22,12 @@ const baseStyles = {
   button: 'background: #000000; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px; display: inline-block;'
 }
 
+// Every value a template puts into its HTML goes through this, in text and in
+// attributes alike.
+function escapeHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]!))
+}
+
 function buildEmailTemplate(
   subject: string,
   htmlContent: (data: EmailTemplateData) => string,
@@ -32,8 +38,8 @@ function buildEmailTemplate(
     html: (data: EmailTemplateData) => `
       <div style="${baseStyles.container}">
         <div style="${baseStyles.header}">
-          <h1 style="margin: 0; font-size: 24px;">${data.appName || 'App'}</h1>
-          <p style="margin: 10px 0 0 0; opacity: 0.9;">${subject}</p>
+          <h1 style="margin: 0; font-size: 24px;">${escapeHtml(data.appName || 'App')}</h1>
+          <p style="margin: 10px 0 0 0; opacity: 0.9;">${escapeHtml(subject)}</p>
         </div>
         <div style="${baseStyles.content}">
           ${htmlContent(data)}
@@ -47,17 +53,17 @@ function buildEmailTemplate(
 export const testEmailTemplate: EmailTemplate = buildEmailTemplate(
   'Test Email',
   data => `
-    <h2 style="color: #333; margin-top: 0;">Hello ${data.userName || 'User'}!</h2>
+    <h2 style="color: #333; margin-top: 0;">Hello ${escapeHtml(data.userName || 'User')}!</h2>
     <p style="color: #666; line-height: 1.6;">
-      This is a test email from ${data.appName || 'the application'}. If you're receiving this,
+      This is a test email from ${escapeHtml(data.appName || 'the application')}. If you're receiving this,
       the email system is working correctly.
     </p>
     <div style="${baseStyles.infoBox}">
       <h3 style="margin: 0 0 10px 0; color: #333;">Email Details:</h3>
       <ul style="margin: 0; color: #666;">
-        <li><strong>Sent to:</strong> ${data.userEmail || 'Unknown'}</li>
-        <li><strong>Timestamp:</strong> ${data.timestamp || 'Unknown'}</li>
-        <li><strong>Environment:</strong> ${data.environment || 'Unknown'}</li>
+        <li><strong>Sent to:</strong> ${escapeHtml(data.userEmail || 'Unknown')}</li>
+        <li><strong>Timestamp:</strong> ${escapeHtml(data.timestamp || 'Unknown')}</li>
+        <li><strong>Environment:</strong> ${escapeHtml(data.environment || 'Unknown')}</li>
       </ul>
     </div>
   `,
@@ -67,9 +73,9 @@ export const testEmailTemplate: EmailTemplate = buildEmailTemplate(
 export const welcomeEmailTemplate: EmailTemplate = buildEmailTemplate(
   'Welcome!',
   data => `
-    <h2 style="color: #333; margin-top: 0;">Welcome ${data.userName || 'User'}!</h2>
+    <h2 style="color: #333; margin-top: 0;">Welcome ${escapeHtml(data.userName || 'User')}!</h2>
     <p style="color: #666; line-height: 1.6;">
-      Thank you for joining ${data.appName || 'us'}! We're excited to have you on board.
+      Thank you for joining ${escapeHtml(data.appName || 'us')}! We're excited to have you on board.
     </p>
     <p style="color: #666; line-height: 1.6;">
       If you have any questions or run into any issues, don't hesitate to reach out.
@@ -78,12 +84,14 @@ export const welcomeEmailTemplate: EmailTemplate = buildEmailTemplate(
   data => `Welcome to ${data.appName || 'App'}!\n\nHello ${data.userName || 'User'}!\n\nThank you for joining. We're excited to have you on board.`
 )
 
+// `message` is HTML the caller has built and escaped; everything else is
+// escaped here.
 export const notificationEmailTemplate: EmailTemplate = buildEmailTemplate(
   'New Notification',
   data => `
-    <h2 style="color: #333; margin-top: 0;">Hello ${data.userName || 'User'}!</h2>
+    <h2 style="color: #333; margin-top: 0;">Hello ${escapeHtml(data.userName || 'User')}!</h2>
     <p style="color: #666; line-height: 1.6;">
-      You have a new notification from ${data.appName || 'the application'}.
+      You have a new notification from ${escapeHtml(data.appName || 'the application')}.
     </p>
     <div style="${baseStyles.infoBox}">
       <p style="margin: 0; color: #666;">${data.message || 'No message provided'}</p>
@@ -91,8 +99,8 @@ export const notificationEmailTemplate: EmailTemplate = buildEmailTemplate(
     ${data.actionUrl
       ? `
     <div style="text-align: center; margin-top: 30px;">
-      <a href="${data.actionUrl}" style="${baseStyles.button}">
-        ${data.actionText || 'View Details'}
+      <a href="${escapeHtml(data.actionUrl)}" style="${baseStyles.button}">
+        ${escapeHtml(data.actionText || 'View Details')}
       </a>
     </div>
     `
@@ -104,15 +112,15 @@ export const notificationEmailTemplate: EmailTemplate = buildEmailTemplate(
 export const bulkEmailTemplate: EmailTemplate = buildEmailTemplate(
   'Admin Message',
   data => `
-    <h2 style="color: #333; margin-top: 0;">Hello ${data.userName || 'User'}!</h2>
+    <h2 style="color: #333; margin-top: 0;">Hello ${escapeHtml(data.userName || 'User')}!</h2>
     <div style="color: #666; line-height: 1.6;">
-      ${data.message || 'No message provided'}
+      ${escapeHtml(data.message || 'No message provided')}
     </div>
     ${data.actionUrl
       ? `
     <div style="text-align: center; margin-top: 30px;">
-      <a href="${data.actionUrl}" style="${baseStyles.button}">
-        ${data.actionText || 'Learn More'}
+      <a href="${escapeHtml(data.actionUrl)}" style="${baseStyles.button}">
+        ${escapeHtml(data.actionText || 'Learn More')}
       </a>
     </div>
     `
@@ -124,21 +132,21 @@ export const bulkEmailTemplate: EmailTemplate = buildEmailTemplate(
 export const verificationEmailTemplate: EmailTemplate = buildEmailTemplate(
   'Verify Your Email Address',
   data => `
-    <h2 style="color: #333; margin-top: 0;">Hello ${data.userName || 'User'}!</h2>
+    <h2 style="color: #333; margin-top: 0;">Hello ${escapeHtml(data.userName || 'User')}!</h2>
     <p style="color: #666; line-height: 1.6;">
-      Thank you for registering with ${data.appName || 'us'}! To complete your registration,
+      Thank you for registering with ${escapeHtml(data.appName || 'us')}! To complete your registration,
       please verify your email address by clicking the button below.
     </p>
     <div style="text-align: center; margin-top: 30px;">
-      <a href="${data.verificationUrl || '#'}" style="${baseStyles.button}">
+      <a href="${escapeHtml(data.verificationUrl || '#')}" style="${baseStyles.button}">
         Verify Email Address
       </a>
     </div>
     <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
       If the button doesn't work, copy and paste this link into your browser:
       <br>
-      <a href="${data.verificationUrl || '#'}" style="color: #000000; text-decoration: underline; word-break: break-all;">
-        ${data.verificationUrl || '#'}
+      <a href="${escapeHtml(data.verificationUrl || '#')}" style="color: #000000; text-decoration: underline; word-break: break-all;">
+        ${escapeHtml(data.verificationUrl || '#')}
       </a>
     </p>
     <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
@@ -152,52 +160,94 @@ export const verificationEmailTemplate: EmailTemplate = buildEmailTemplate(
 export const emailChangeVerificationTemplate: EmailTemplate = buildEmailTemplate(
   'Confirm Your New Email Address',
   data => `
-    <h2 style="color: #333; margin-top: 0;">Hello ${data.userName || 'User'}!</h2>
+    <h2 style="color: #333; margin-top: 0;">Hello ${escapeHtml(data.userName || 'User')}!</h2>
     <p style="color: #666; line-height: 1.6;">
-      You requested to change your email address from <strong>${data.oldEmail || 'your current email'}</strong>
-      to <strong>${data.newEmail || 'a new email'}</strong>.
+      You requested to change your email address from <strong>${escapeHtml(data.oldEmail || 'your current email')}</strong>
+      to <strong>${escapeHtml(data.newEmail || 'a new email')}</strong>.
     </p>
     <div style="text-align: center; margin-top: 30px;">
-      <a href="${data.verificationUrl || '#'}" style="${baseStyles.button}">
+      <a href="${escapeHtml(data.verificationUrl || '#')}" style="${baseStyles.button}">
         Confirm Email Change
       </a>
     </div>
     <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
       If the button doesn't work, copy and paste this link into your browser:
       <br>
-      <a href="${data.verificationUrl || '#'}" style="color: #000000; text-decoration: underline; word-break: break-all;">
-        ${data.verificationUrl || '#'}
+      <a href="${escapeHtml(data.verificationUrl || '#')}" style="color: #000000; text-decoration: underline; word-break: break-all;">
+        ${escapeHtml(data.verificationUrl || '#')}
       </a>
     </p>
     <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
-      This link will expire in 24 hours. If you didn't request this change,
-      you can safely ignore this email.
+      This link will expire in 1 hour, and works only while you are signed in to your account.
+      If you didn't request this change, you can safely ignore this email.
     </p>
   `,
-  data => `Confirm Your New Email Address - ${data.appName || 'App'}\n\nHello ${data.userName || 'User'}!\n\nYou requested to change your email from ${data.oldEmail} to ${data.newEmail}.\n\nConfirm: ${data.verificationUrl || '#'}\n\nThis link will expire in 24 hours.`
+  data => `Confirm Your New Email Address - ${data.appName || 'App'}\n\nHello ${data.userName || 'User'}!\n\nYou requested to change your email from ${data.oldEmail} to ${data.newEmail}.\n\nConfirm: ${data.verificationUrl || '#'}\n\nThis link will expire in 1 hour, and works only while you are signed in to your account.`
+)
+
+// Goes to the address an account had before its email changed.
+export const emailChangedEmailTemplate: EmailTemplate = buildEmailTemplate(
+  'Your Email Address Was Changed',
+  data => `
+    <h2 style="color: #333; margin-top: 0;">Hello ${escapeHtml(data.userName || 'User')}!</h2>
+    <p style="color: #666; line-height: 1.6;">
+      The email address on your ${escapeHtml(data.appName || '')} account was changed from
+      <strong>${escapeHtml(data.oldEmail || 'this address')}</strong> to <strong>${escapeHtml(data.newEmail || 'a new address')}</strong>.
+    </p>
+    <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
+      If you made this change, there is nothing more to do. If you didn't,
+      contact us right away.
+    </p>
+  `,
+  data => `Your Email Address Was Changed - ${data.appName || 'App'}\n\nHello ${data.userName || 'User'}!\n\nThe email address on your account was changed from ${data.oldEmail || 'this address'} to ${data.newEmail || 'a new address'}.\n\nIf you made this change, there is nothing more to do. If you didn't, contact us right away.`
+)
+
+// Goes to an address someone tried to register that already has an account.
+export const accountExistsEmailTemplate: EmailTemplate = buildEmailTemplate(
+  'You Already Have an Account',
+  data => `
+    <h2 style="color: #333; margin-top: 0;">Hello!</h2>
+    <p style="color: #666; line-height: 1.6;">
+      Someone tried to create a ${escapeHtml(data.appName || '')} account with this email address,
+      but it already has one. You can sign in with it instead.
+    </p>
+    <div style="text-align: center; margin-top: 30px;">
+      <a href="${escapeHtml(data.loginUrl || '#')}" style="${baseStyles.button}">
+        Sign In
+      </a>
+    </div>
+    <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
+      Forgot your password?
+      <a href="${escapeHtml(data.resetUrl || '#')}" style="color: #000000; text-decoration: underline;">Reset it</a>.
+    </p>
+    <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
+      If this wasn't you, you can safely ignore this email.
+    </p>
+  `,
+  data => `You Already Have an Account - ${data.appName || 'App'}\n\nSomeone tried to create an account with this email address, but it already has one.\n\nSign in: ${data.loginUrl || '#'}\n\nForgot your password? Reset it: ${data.resetUrl || '#'}\n\nIf this wasn't you, you can safely ignore this email.`
 )
 
 export const inviteEmailTemplate: EmailTemplate = buildEmailTemplate(
   'You\'ve been invited',
   data => `
-    <h2 style="color: #333; margin-top: 0;">Hello ${data.userName || 'there'}!</h2>
+    <h2 style="color: #333; margin-top: 0;">Hello ${escapeHtml(data.userName || 'there')}!</h2>
     <p style="color: #666; line-height: 1.6;">
-      ${data.inviterName ? `${data.inviterName} has invited you` : 'You have been invited'}
-      to join ${data.orgName || data.appName || 'the application'}.
+      ${data.inviterName ? `${escapeHtml(data.inviterName)} has invited you` : 'You have been invited'}
+      to join ${escapeHtml(data.orgName || data.appName || 'the application')}.
     </p>
     <p style="color: #666; line-height: 1.6;">
       Click the button below to accept the invitation and set up your account.
     </p>
     <div style="text-align: center; margin-top: 30px;">
-      <a href="${data.inviteUrl || '#'}" style="${baseStyles.button}">
+      <a href="${escapeHtml(data.inviteUrl || '#')}" style="${baseStyles.button}">
         Accept Invitation
       </a>
     </div>
     <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
       If the button doesn't work, copy and paste this link into your browser:
       <br>
-      <a href="${data.inviteUrl || '#'}" style="color: #000000; text-decoration: underline; word-break: break-all;">
-        ${data.inviteUrl || '#'}
+      <a href="${escapeHtml(data.inviteUrl || '#')}" style="color: #000000; text-decoration: underline; word-break: break-all;">
+        ${escapeHtml(data.inviteUrl || '#')}
       </a>
     </p>
     <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
@@ -207,10 +257,6 @@ export const inviteEmailTemplate: EmailTemplate = buildEmailTemplate(
   `,
   data => `You've been invited to ${data.orgName || data.appName || 'the application'}\n\nHello ${data.userName || 'there'}!\n\n${data.inviterName ? `${data.inviterName} has invited you` : 'You have been invited'} to join ${data.orgName || data.appName || 'the application'}.\n\nAccept your invitation: ${data.inviteUrl || '#'}\n\nThis invitation will expire in 7 days.`
 )
-
-function escapeHtml(value: unknown): string {
-  return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]!))
-}
 
 // A user shared a personal item. The inviter's name and the item's label are
 // user-entered, so they're escaped. `sharedIn` is the personal app's title.
@@ -223,15 +269,15 @@ export const shareInviteEmailTemplate: EmailTemplate = buildEmailTemplate(
       in ${escapeHtml(data.sharedIn || data.appName || 'the application')}.
     </p>
     <div style="text-align: center; margin-top: 30px;">
-      <a href="${data.inviteUrl || '#'}" style="${baseStyles.button}">
+      <a href="${escapeHtml(data.inviteUrl || '#')}" style="${baseStyles.button}">
         Open it
       </a>
     </div>
     <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
       If the button doesn't work, copy and paste this link into your browser:
       <br>
-      <a href="${data.inviteUrl || '#'}" style="color: #000000; text-decoration: underline; word-break: break-all;">
-        ${data.inviteUrl || '#'}
+      <a href="${escapeHtml(data.inviteUrl || '#')}" style="color: #000000; text-decoration: underline; word-break: break-all;">
+        ${escapeHtml(data.inviteUrl || '#')}
       </a>
     </p>
     <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
@@ -244,20 +290,20 @@ export const shareInviteEmailTemplate: EmailTemplate = buildEmailTemplate(
 export const passwordResetEmailTemplate: EmailTemplate = buildEmailTemplate(
   'Reset Your Password',
   data => `
-    <h2 style="color: #333; margin-top: 0;">Hello ${data.userName || 'User'}!</h2>
+    <h2 style="color: #333; margin-top: 0;">Hello ${escapeHtml(data.userName || 'User')}!</h2>
     <p style="color: #666; line-height: 1.6;">
-      You requested to reset your password for your ${data.appName || ''} account.
+      You requested to reset your password for your ${escapeHtml(data.appName || '')} account.
     </p>
     <div style="text-align: center; margin-top: 30px;">
-      <a href="${data.resetUrl || '#'}" style="${baseStyles.button}">
+      <a href="${escapeHtml(data.resetUrl || '#')}" style="${baseStyles.button}">
         Reset Password
       </a>
     </div>
     <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
       If the button doesn't work, copy and paste this link into your browser:
       <br>
-      <a href="${data.resetUrl || '#'}" style="color: #000000; text-decoration: underline; word-break: break-all;">
-        ${data.resetUrl || '#'}
+      <a href="${escapeHtml(data.resetUrl || '#')}" style="color: #000000; text-decoration: underline; word-break: break-all;">
+        ${escapeHtml(data.resetUrl || '#')}
       </a>
     </p>
     <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
@@ -275,6 +321,8 @@ export const emailTemplates = {
   bulk: bulkEmailTemplate,
   verification: verificationEmailTemplate,
   emailChangeVerification: emailChangeVerificationTemplate,
+  emailChanged: emailChangedEmailTemplate,
+  accountExists: accountExistsEmailTemplate,
   passwordReset: passwordResetEmailTemplate,
   invite: inviteEmailTemplate,
   shareInvite: shareInviteEmailTemplate

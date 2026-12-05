@@ -115,6 +115,21 @@ describe('POST /api/auth/accept-invite', () => {
     expect(err.statusCode).toBe(409)
   })
 
+  it.each([
+    ['a display name over 100 characters', { display_name: 'x'.repeat(101) }],
+    ['a display name with a line break', { display_name: 'Eve\r\nBcc: someone@example.com' }],
+    ['two addresses', { email: 'test-core-a@example.com,test-core-b@example.com' }],
+    ['an address with a display name', { email: 'Eve <test-core-eve@example.com>' }]
+  ])('link invite: returns 400 for %s and leaves the invite open', async (_label, override) => {
+    const invite = await createPendingInvite(sql, { email: null, display_name: 'test-core-link' })
+    const body = { token: invite.token, email: `test-core-link-${randomUUID().slice(0, 8)}@example.com`, password: 'password123', display_name: 'Linky', ...override }
+    const err = await $fetch('/api/auth/accept-invite', { method: 'POST', body }).catch(e => e)
+
+    expect(err.statusCode).toBe(400)
+    expect(await sql`SELECT 1 FROM users WHERE lower(email) = ${body.email.toLowerCase()}`).toHaveLength(0)
+    expect(await sql`SELECT 1 FROM invites WHERE id = ${invite.inviteId} AND accepted_at IS NULL`).toHaveLength(1)
+  })
+
   it('link invite: requires an email', async () => {
     const invite = await createPendingInvite(sql, { email: null, display_name: 'test-core-link' })
     const err = await $fetch('/api/auth/accept-invite', {

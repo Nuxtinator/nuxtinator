@@ -2,13 +2,12 @@ import bcrypt from 'bcrypt'
 import { readBody, getHeader } from 'h3'
 import { db, sql } from '../../utils/database'
 import { logEvent, logLogin } from '../../utils/activity-logger'
-import { createUserAccount, postSignInRedirect } from '../../utils/accounts'
+import { createUserAccount, DISPLAY_NAME_MAX_LENGTH, hasControlCharacters, postSignInRedirect } from '../../utils/accounts'
+import { isPlainEmailAddress } from '../../utils/email-address'
 import { acceptInvite, emitAcceptedMemberships, emitInviteAccepted, findInviteByToken, inviteState } from '../../utils/invites'
 import { startSession, nativeTokenFields } from '../../utils/sessions'
 import { getSiteUrl } from '../../utils/site-url'
 import { sendTemplateEmail } from '#email'
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 // Accepts an invite, in one of two ways:
 //
@@ -68,9 +67,15 @@ export default defineEventHandler(async (event) => {
   if (display_name.length < 2) {
     throw createError({ statusCode: 400, statusMessage: 'Display name must be at least 2 characters' })
   }
+  if (display_name.length > DISPLAY_NAME_MAX_LENGTH) {
+    throw createError({ statusCode: 400, statusMessage: `Display name is too long (max ${DISPLAY_NAME_MAX_LENGTH} characters)` })
+  }
+  if (hasControlCharacters(display_name)) {
+    throw createError({ statusCode: 400, statusMessage: 'Display name contains characters that are not allowed' })
+  }
 
   const email = invite.email ?? (typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '')
-  if (!EMAIL_RE.test(email)) {
+  if (!isPlainEmailAddress(email)) {
     throw createError({ statusCode: 400, statusMessage: 'A valid email is required' })
   }
   const verified = invite.email !== null

@@ -108,8 +108,9 @@ The vitest global-setup forwards these as `DATABASE_URL` / `APP_DATABASE_URL` to
 
 Per-layer prefixes + CASCADE FKs:
 
-- **Core data**: `cleanupCoreTestData(sql)` deletes users matching `email LIKE 'test-core-%@example.com'` and the rate-limit rows whose `metadata->>ip` or `metadata->>email` carries the `test-` prefix. Cascade FKs (memberships → users, activity_logs.user_id, etc.) clean dependents.
-- **Tenancy data**: `cleanupTenancyTestData(sql)` deletes orgs matching `slug LIKE 'test-tenancy-%'` (cascades wipe memberships, org_apps, role overrides) and tenancy-prefixed users.
+- **Core data**: `cleanupCoreTestData(sql)` deletes users matching `email LIKE 'test-core-%@example.com'`, with their activity logs, password-reset requests and invites, and groups named `test-core-…`. Cascade FKs (memberships → users, sessions, etc.) clean dependents.
+- **Rate-limit rows**: the same helper deletes the rate-limit rows in `activity_logs` (`REGISTER_ATTEMPT`, `REGISTER_EXISTS_NOTE`, `LOGIN_ATTEMPT`, `LOGIN_FAILED`, `PASSWORD_RESET_REQUEST`, `RATE_LIMIT_EXCEEDED`) whose `metadata->>ip`, `metadata->>email` or `metadata->>email_ip` carries the `test-` prefix. It also deletes those keyed to the loopback address (`127.0.0.1`, `::1`): a request sent without `x-forwarded-for` counts against it, and every layer's tests share that address, so its counts would otherwise carry from one test and one project into the next.
+- **Tenancy data**: `cleanupTenancyTestData(sql)` deletes orgs matching `slug LIKE 'test-tenancy-%'` (cascades wipe memberships, org_apps, role overrides), tenancy-prefixed users, and invites to `test-tenancy-…` addresses or names.
 
 Each test calls the appropriate cleanup in `afterEach`. The global-setup teardown closes the Postgres pool once at the end of the run — **per-file `afterAll(closeTestDatabases)` is wrong** (it kills the singleton mid-suite when other files still need it).
 
@@ -171,7 +172,7 @@ describe('POST /api/whatever', () => {
 
 - **Always seed via `getHostAdminDb()`** (BYPASSRLS). Direct INSERTs through `app_user` would be blocked by RLS for tenant tables.
 - **Always assert via `$fetch`** (or the lower-level `fetch` from `@nuxt/test-utils/e2e` if you need to inspect headers / handle redirects manually). Don't reach into the DB to check what the handler "should have" done — read the response and *also* re-query the DB to confirm the side-effect landed.
-- **Unique IPs for register tests**: pass `headers: { 'x-forwarded-for': testIp() }` (`testIp()` returns `test-${uuid}`) so the per-IP rate limit doesn't trip across tests. Cleanup wipes the matching activity_logs rows.
+- **Unique IPs for register and sign-in tests**: pass `headers: { 'x-forwarded-for': testIp() }` (`testIp()` returns `test-${uuid}`) so the per-IP rate limits don't trip across tests. Sign-in counts failures per address, per email and per address at one email, so a test about a limit uses one address throughout and every other call gets its own. Cleanup wipes the matching activity_logs rows.
 - **Email round-trips**: `clearMailhog()` in `beforeEach` if your test asserts a specific email. Then `waitForMailTo(email)` and `extractTokenFromBody(msg.body, 'token')`. Don't read tokens from the DB — exercising the email flow is the point.
 - **Cross-org tests**: use `withOrgHeader(auth, slug)` to attach the `X-Active-Org` header. Member-vs-non-member is the canonical isolation test.
 - **`fetch` for redirects + cookies**: `$fetch` parses the response body and follows redirects. When you need to assert on `Location` or `Set-Cookie`, use `fetch(path, { redirect: 'manual' })` from `@nuxt/test-utils/e2e` and check `res.status` / `res.headers.get(...)`.

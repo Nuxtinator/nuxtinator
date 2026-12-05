@@ -7,9 +7,8 @@ import { logEvent } from '#core/server/utils/activity-logger'
 import { createInvite, emitInviteAttached, findPendingInvite } from '#core/server/utils/invites'
 import { sendTemplateEmail } from '#email'
 import { assertMailable } from '#core/server/utils/mail'
+import { isPlainEmailAddress } from '#core/server/utils/email-address'
 import { adminDb } from '#tenant/admin-db'
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 // Per-org admin invite (single org). Subset-delegation enforced against the
 // inviter's effective perm set in *this* org.
@@ -25,7 +24,7 @@ export default defineEventHandler(async (event) => {
     const inputRoles = Array.isArray(body?.roles) ? body.roles : null
     const link = body?.link === true
 
-    if (!link && !EMAIL_RE.test(email)) {
+    if (!link && !isPlainEmailAddress(email)) {
       throw createError({ statusCode: 400, statusMessage: 'A valid email is required' })
     }
     if (!inputRoles || inputRoles.some((r: unknown) => typeof r !== 'string')) {

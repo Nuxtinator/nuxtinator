@@ -3,6 +3,9 @@ import crypto from 'crypto'
 import { sql } from 'kysely'
 import { sendTemplateEmail } from '#email'
 
+// How long the emailed link can confirm the change.
+const EMAIL_CHANGE_TTL_MS = 60 * 60 * 1000
+
 export default defineEventHandler(async (event) => {
   // Require authentication
   const user = requireAuth(event)
@@ -29,8 +32,7 @@ export default defineEventHandler(async (event) => {
   const trimmedEmail = new_email.trim().toLowerCase()
 
   // Validate email format
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  if (!emailRegex.test(trimmedEmail)) {
+  if (!isPlainEmailAddress(trimmedEmail)) {
     throw createError({
       statusCode: 400,
       statusMessage: 'Invalid email format'
@@ -62,12 +64,16 @@ export default defineEventHandler(async (event) => {
   // Confirmed by the current password, or by a recent re-authentication for
   // accounts without one.
   if (current_password) {
+    await enforceReauthRateLimit(event, user.userId, '/api/profile/email')
+
     // Verify current password
     const isPasswordValid = currentUser.password
       ? await bcrypt.compare(current_password, currentUser.password)
       : false
 
     if (!isPasswordValid) {
+      await logReauthFailed(user.userId, getHeader(event, 'user-agent') || undefined)
+
       // Log failed attempt
       logEvent({
         eventType: 'EMAIL_CHANGE_FAILED',
@@ -90,6 +96,22 @@ export default defineEventHandler(async (event) => {
     await requireRecentAuth(event)
   }
 
+  const rateCheck = await consumeRateLimit('EMAIL_CHANGE_REQUEST', 'user', user.userId, 60 * 60 * 1000, 5)
+  if (!rateCheck.allowed) {
+    logRateLimitExceeded(user.userId, '/api/profile/email', getHeader(event, 'user-agent') || undefined)
+    setResponseHeader(event, 'Retry-After', rateCheck.retryAfterSeconds!)
+    throw createError({
+      statusCode: 429,
+      statusMessage: 'Too many email change requests. Try again later.'
+    })
+  }
+
+  // The answer never shows whether the new address already has an account.
+  const requested = {
+    success: true,
+    message: 'Verification email sent to new address'
+  }
+
   // Check if new email is already taken by another user
   const existingUser = await db
     .selectFrom('users')
@@ -98,10 +120,7 @@ export default defineEventHandler(async (event) => {
     .executeTakeFirst()
 
   if (existingUser) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'This email address is already in use'
-    })
+    return requested
   }
 
   // Generate verification token
@@ -113,6 +132,7 @@ export default defineEventHandler(async (event) => {
     .set({
       pending_email: trimmedEmail,
       email_change_token: emailChangeToken,
+      email_change_expires_at: new Date(Date.now() + EMAIL_CHANGE_TTL_MS),
       updated: sql`now()`
     })
     .where('id', '=', user.userId)
@@ -123,9 +143,9 @@ export default defineEventHandler(async (event) => {
 
   // Send verification email to NEW email address
   try {
-    const verificationUrl = `${process.env.APP_URL || 'http://localhost:3002'}/api/auth/verify-email-change?token=${emailChangeToken}`
+    const verificationUrl = `${getSiteUrl()}/api/auth/verify-email-change?token=${emailChangeToken}`
 
-    await sendTemplateEmail({
+    const emailSent = await sendTemplateEmail({
       to: trimmedEmail,
       subject: 'Verify Your New Email Address',
       template: 'emailChangeVerification',
@@ -136,6 +156,10 @@ export default defineEventHandler(async (event) => {
         verificationUrl: verificationUrl
       }
     })
+
+    if (!emailSent) {
+      throw new Error('verification email was not sent')
+    }
 
     // Log successful email change request
     logEvent({
@@ -150,23 +174,17 @@ export default defineEventHandler(async (event) => {
       }
     })
 
-    return {
-      success: true,
-      message: 'Verification email sent to new address'
-    }
+    return requested
   } catch (error) {
     console.error('Error sending verification email:', error)
 
     // Clean up pending email change on error
     await db
       .updateTable('users')
-      .set({ pending_email: null, email_change_token: null })
+      .set(NO_PENDING_EMAIL_CHANGE)
       .where('id', '=', user.userId)
       .execute()
 
-    throw createError({
-      statusCode: 500,
-      statusMessage: 'Failed to send verification email'
-    })
+    return requested
   }
 })

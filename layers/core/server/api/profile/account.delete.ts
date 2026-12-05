@@ -24,12 +24,16 @@ export default defineEventHandler(async (event) => {
   }
 
   if (password) {
+    await enforceReauthRateLimit(event, user.userId, '/api/profile/account')
+
     // Verify password
     const isPasswordValid = current.password
       ? await bcrypt.compare(password, current.password)
       : false
 
     if (!isPasswordValid) {
+      await logReauthFailed(user.userId, getHeader(event, 'user-agent') || undefined)
+
       // Log failed account deletion attempt
       logEvent({
         eventType: 'ACCOUNT_DELETE_FAILED',

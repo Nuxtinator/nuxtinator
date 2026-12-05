@@ -1,7 +1,7 @@
 import { getHeader } from 'h3'
 import { getAuthUser } from '#core/server/utils/auth'
 import { startSession, nativeTokenFields, markReauthenticated, hasRecentAuth } from '#core/server/utils/sessions'
-import { postSignInRedirect } from '#core/server/utils/accounts'
+import { DISPLAY_NAME_MAX_LENGTH, hasControlCharacters, postSignInRedirect } from '#core/server/utils/accounts'
 import { logEvent } from '#core/server/utils/activity-logger'
 import { checkRateLimit } from '#core/server/utils/rate-limit'
 import { checkAccountPassword, enforceLoginRateLimit } from '#core/server/utils/password-sign-in'
@@ -53,6 +53,10 @@ export default defineEventHandler(async (event) => {
   const password = typeof body?.password === 'string' && body.password ? body.password : null
   const userAgent = getHeader(event, 'user-agent') || undefined
 
+  if (displayName && (displayName.length > DISPLAY_NAME_MAX_LENGTH || hasControlCharacters(displayName))) {
+    throw createError({ statusCode: 400, statusMessage: `Display name must be at most ${DISPLAY_NAME_MAX_LENGTH} characters, without control characters` })
+  }
+
   const ip = getClientIp(event)
   const rate = await checkRateLimit('SOCIAL_NATIVE_FAILED', 'ip', ip, 15 * 60 * 1000, 20)
   if (!rate.allowed) throw createError({ statusCode: 429, statusMessage: 'Too many attempts. Try again later.' })
@@ -102,8 +106,8 @@ export default defineEventHandler(async (event) => {
   if (outcome.kind === 'needs_password' && password) {
     // `needs_password` names the account the provider's verified address matched.
     const account = await db.selectFrom('users').select(['id', 'email']).where('id', '=', outcome.userId).$narrowType<{ email: string }>().executeTakeFirstOrThrow()
-    await enforceLoginRateLimit(event, account.email, '/api/social-auth/native')
-    if (!(await checkAccountPassword(account, password, userAgent))) {
+    const attempt = await enforceLoginRateLimit(event, account.email, '/api/social-auth/native')
+    if (!(await checkAccountPassword(account, password, userAgent, attempt))) {
       throw createError({ statusCode: 401, statusMessage: 'Password is incorrect', data: { needsPassword: true } })
     }
     outcome = await signIn(account.id)

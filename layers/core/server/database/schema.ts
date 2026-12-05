@@ -49,6 +49,7 @@ export interface UsersTable {
   token_expires_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
   pending_email: string | null
   email_change_token: string | null
+  email_change_expires_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
 }
 
 export interface PasswordResetRequestsTable {

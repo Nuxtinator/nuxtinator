@@ -1,9 +1,10 @@
 // Core's `#email` implementation: renders core's templates and sends them
 // through the mail kernel. Mail the person just asked for (password reset,
-// verification) goes on the `account` stream, which skips suppressions;
-// everything else goes on `system`. Returns true when the mail was sent,
-// queued for a retry, or handed to a provider that didn't answer in time (it
-// may have gone out and is never retried, so callers keep its link valid).
+// verification) and the notice that an account's email changed go on the
+// `account` stream, which skips suppressions; everything else goes on
+// `system`. Returns true when the mail was sent, queued for a retry, or handed
+// to a provider that didn't answer in time (it may have gone out and is never
+// retried, so callers keep its link valid).
 //
 // Lives outside `server/utils/` so Nuxt's auto-imports don't double up on it.
 // `modules/email-kernel.ts` points the `#email` alias here unless another
@@ -30,7 +31,7 @@ export interface TemplateEmailOptions {
   subject?: string
 }
 
-const ACCOUNT_TEMPLATES = new Set<TemplateEmailOptions['template']>(['passwordReset', 'verification', 'emailChangeVerification'])
+const ACCOUNT_TEMPLATES = new Set<TemplateEmailOptions['template']>(['passwordReset', 'verification', 'emailChangeVerification', 'emailChanged'])
 
 // Reset links last an hour, so the mail mustn't arrive late.
 const EXPIRY_MINUTES: Partial<Record<TemplateEmailOptions['template'], number>> = { passwordReset: 50 }

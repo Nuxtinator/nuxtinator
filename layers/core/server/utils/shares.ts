@@ -28,6 +28,7 @@ import { sendTemplateEmail } from '#email'
 import { afterCommit, txScopeFor } from './after-commit'
 import { isAddressSuppressed } from './mail'
 import { requireAuth } from './auth'
+import { isPlainEmailAddress } from './email-address'
 import { getRegisteredApp } from './app-registry'
 import { createInvite, inviteState, renewInvite } from './invites'
 import { withUserPermission } from './personal-apps'
@@ -39,7 +40,6 @@ type Tx = Transaction<Database>
 export type ShareRole = 'viewer' | 'editor'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 // Share-invite emails a user may send per hour.
 export const SHARE_EMAILS_PER_HOUR = 20
@@ -185,7 +185,7 @@ export async function shareByInvite(
 ): Promise<{ id: string, url?: string, emailed?: boolean, emailSkipped?: 'hard_bounce' | 'complaint' }> {
   requireStandardTable(input.table)
   const email = input.email?.trim().toLowerCase() || null
-  if (email !== null && !EMAIL_RE.test(email)) {
+  if (email !== null && !isPlainEmailAddress(email)) {
     throw createError({ statusCode: 400, statusMessage: 'A valid email is required' })
   }
   if (email !== null) {

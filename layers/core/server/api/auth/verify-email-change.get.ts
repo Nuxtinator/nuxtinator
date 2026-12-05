@@ -1,12 +1,13 @@
 import { sql } from 'kysely'
+import { sendTemplateEmail } from '#email'
 import { getAccountPath, withQueryParams } from '../../utils/account-path'
 
 export default defineEventHandler(async (event) => {
   const accountPath = getAccountPath(event)
   const query = getQuery(event)
-  const token = query.token as string
+  const token = query.token
 
-  if (!token) {
+  if (!token || typeof token !== 'string') {
     throw createError({
       statusCode: 400,
       statusMessage: 'Verification token is required'
@@ -17,7 +18,7 @@ export default defineEventHandler(async (event) => {
     // Find user with this email change token
     const user = await db
       .selectFrom('users')
-      .select(['id', 'email', 'pending_email', 'email_change_token'])
+      .select(['id', 'email', 'display_name', 'pending_email', 'email_change_token', 'email_change_expires_at'])
       .where('email_change_token', '=', token)
       .executeTakeFirst()
 
@@ -26,9 +27,32 @@ export default defineEventHandler(async (event) => {
       return sendRedirect(event, withQueryParams(accountPath, { email_change: 'invalid_token' }))
     }
 
+    // The link works only in a browser signed in to the account that asked
+    // for the change. Anyone else signs in first and comes back to it.
+    const signedIn = getAuthUser(event)
+    if (!signedIn) {
+      const link = `/api/auth/verify-email-change?token=${encodeURIComponent(token)}`
+      return sendRedirect(event, `/login?redirect=${encodeURIComponent(link)}`)
+    }
+
+    if (signedIn.userId !== user.id) {
+      return sendRedirect(event, withQueryParams(accountPath, { email_change: 'wrong_account' }))
+    }
+
     if (!user.pending_email) {
       // No pending email change
       return sendRedirect(event, withQueryParams(accountPath, { email_change: 'no_pending' }))
+    }
+
+    const expires = user.email_change_expires_at ? new Date(user.email_change_expires_at) : null
+    if (!expires || expires.getTime() <= Date.now()) {
+      await db
+        .updateTable('users')
+        .set(NO_PENDING_EMAIL_CHANGE)
+        .where('id', '=', user.id)
+        .execute()
+
+      return sendRedirect(event, withQueryParams(accountPath, { email_change: 'expired' }))
     }
 
     const oldEmail = user.email
@@ -46,7 +70,7 @@ export default defineEventHandler(async (event) => {
       // Clean up pending change
       await db
         .updateTable('users')
-        .set({ pending_email: null, email_change_token: null })
+        .set(NO_PENDING_EMAIL_CHANGE)
         .where('id', '=', user.id)
         .execute()
 
@@ -58,12 +82,28 @@ export default defineEventHandler(async (event) => {
       .updateTable('users')
       .set({
         email: newEmail,
-        pending_email: null,
-        email_change_token: null,
+        ...NO_PENDING_EMAIL_CHANGE,
         updated: sql`now()`
       })
       .where('id', '=', user.id)
       .execute()
+
+    // Tell the address the account had until now.
+    if (oldEmail) {
+      try {
+        const noticeSent = await sendTemplateEmail({
+          to: oldEmail,
+          template: 'emailChanged',
+          data: { userName: user.display_name, oldEmail, newEmail }
+        })
+
+        if (!noticeSent) {
+          console.error('Failed to send email-changed notice to:', oldEmail)
+        }
+      } catch (err) {
+        console.error('Error sending email-changed notice:', err)
+      }
+    }
 
     // Log successful email change
     logEvent({

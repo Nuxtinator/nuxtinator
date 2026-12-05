@@ -49,6 +49,19 @@ describe('POST /api/o/[orgSlug]/invite', () => {
     expect(err.statusCode).toBe(400)
   })
 
+  it('returns 400 for an address mail can\'t be sent to, and invites nobody', async () => {
+    const { org, auth } = await createOrgWithAdmin(sql)
+    for (const email of ['test-tenancy-odd@example.com,evil.example', '<test-tenancy-odd@example.com>', 'test-tenancy-odd(x)@example.com']) {
+      const err = await $fetch(`/api/o/${org.slug}/invite`, {
+        method: 'POST',
+        body: { email, display_name: 'X', roles: ['member'] },
+        ...withOrgHeader(auth, org.slug)
+      }).catch(e => e)
+      expect(err.statusCode, email).toBe(400)
+    }
+    expect(await sql`SELECT 1 FROM invites WHERE email LIKE '%test-tenancy-odd%'`).toHaveLength(0)
+  })
+
   it('admin invites a new email → an invite for this org + email sent; no user row', async () => {
     const { org, auth } = await createOrgWithAdmin(sql)
     const email = `test-tenancy-orginvite-${randomUUID().slice(0, 8)}@example.com`
@@ -161,6 +174,7 @@ describe('resend / revoke of an org invite', () => {
   const sql = getHostAdminDb()
 
   afterEach(async () => {
+    await sql`DELETE FROM activity_logs WHERE event_type = 'ORG_INVITE_RESEND'`
     await cleanupTenancyTestData(sql)
   })
 
@@ -225,5 +239,40 @@ describe('resend / revoke of an org invite', () => {
       ...withOrgHeader(auth, org.slug)
     }).catch(e => e)
     expect(err.statusCode).toBe(403)
+  })
+
+  const resend = (org: { slug: string }, auth: Parameters<typeof withOrgHeader>[0], inviteId: string) =>
+    $fetch(`/api/o/${org.slug}/invites/${inviteId}/resend`, { method: 'POST', ...withOrgHeader(auth, org.slug) })
+
+  it('one invite is resent at most 3 times a day; the refused resend leaves its link alone', async () => {
+    const { org, auth } = await createOrgWithAdmin(sql)
+    const inviteId = await linkInvite(org, auth, ['member'])
+
+    for (let i = 0; i < 3; i++) await resend(org, auth, inviteId)
+    const [before] = await sql<{ token_hash: string }[]>`SELECT token_hash FROM invites WHERE id = ${inviteId}`
+
+    const err = await resend(org, auth, inviteId).catch(e => e)
+    expect(err.statusCode).toBe(429)
+    const [after] = await sql<{ token_hash: string }[]>`SELECT token_hash FROM invites WHERE id = ${inviteId}`
+    expect(after!.token_hash).toBe(before!.token_hash)
+
+    const other = await linkInvite(org, auth, ['member'])
+    expect((await resend(org, auth, other)).url).toMatch(/\/accept-invite\?token=/)
+  })
+
+  it('one person resends at most 20 invites an hour; other members are not held back', async () => {
+    const { org, auth } = await createOrgWithAdmin(sql)
+    const invites: string[] = []
+    for (let i = 0; i < 7; i++) invites.push(await linkInvite(org, auth, ['member']))
+
+    // 3 resends each for the first six invites, then 2 for the seventh: 20.
+    for (let i = 0; i < 20; i++) await resend(org, auth, invites[Math.floor(i / 3)]!)
+
+    const err = await resend(org, auth, invites[6]!).catch(e => e)
+    expect(err.statusCode).toBe(429)
+
+    const colleague = await createTenancyUser(sql)
+    await addTestMembership(sql, { user_id: colleague.id, org_id: org.id, roles: ['admin'] })
+    expect((await resend(org, getAuthHeaders(colleague), invites[6]!)).url).toMatch(/\/accept-invite\?token=/)
   })
 })

@@ -28,6 +28,18 @@ describe('POST /api/auth/forgot-password', () => {
     expect(e2.statusCode).toBe(400)
   })
 
+  it('answers 400 to an address mail can\'t be sent to, the same whether or not an account has it', async () => {
+    const odd = `test-core-odd(${randomUUID().slice(0, 8)})@example.com`
+    const unknown = await $fetch('/api/auth/forgot-password', { method: 'POST', body: { email: odd } }).catch(e => e)
+
+    const user = await createTestUser(sql, { email: odd })
+    const known = await $fetch('/api/auth/forgot-password', { method: 'POST', body: { email: odd } }).catch(e => e)
+
+    expect(unknown.statusCode).toBe(400)
+    expect({ status: known.statusCode, message: known.statusMessage }).toEqual({ status: unknown.statusCode, message: unknown.statusMessage })
+    expect(await sql`SELECT 1 FROM password_reset_requests WHERE user_id = ${user.id}`).toHaveLength(0)
+  })
+
   it('returns the same success response for unknown emails (no enumeration)', async () => {
     const res = await $fetch('/api/auth/forgot-password', {
       method: 'POST',
