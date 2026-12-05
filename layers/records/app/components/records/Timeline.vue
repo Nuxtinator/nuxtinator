@@ -97,6 +97,26 @@ const shownEntries = computed<Entry[]>(() => {
   return [...list].sort(newestFirst).reverse()
 })
 
+// Outside a conversation the timeline shows comments and other apps' entries;
+// the record's own changes appear once the reader asks for them, and the
+// choice is remembered in this browser.
+const CHANGES_KEY = 'records-timeline-show-changes'
+const showChanges = ref(false)
+onMounted(() => {
+  try {
+    showChanges.value = localStorage.getItem(CHANGES_KEY) === '1'
+  } catch { /* private mode */ }
+})
+function toggleChanges() {
+  showChanges.value = !showChanges.value
+  try {
+    if (showChanges.value) localStorage.setItem(CHANGES_KEY, '1')
+    else localStorage.removeItem(CHANGES_KEY)
+  } catch { /* private mode */ }
+}
+const listedEntries = computed<Entry[]>(() =>
+  showChanges.value ? entries.value : entries.value.filter(e => e.kind !== 'activity'))
+
 async function refresh() {
   await Promise.all([refreshKernel(), loadSources()])
 }
@@ -321,9 +341,21 @@ async function onRemoveComment(id: string) {
     v-else
     class="space-y-2"
   >
-    <h2 class="text-xs font-semibold uppercase tracking-wide text-(--ui-text-muted) px-1">
-      Activity
-    </h2>
+    <div class="flex items-center justify-between gap-2 px-1">
+      <h2 class="text-xs font-semibold uppercase tracking-wide text-(--ui-text-muted)">
+        {{ showChanges ? 'Activity' : 'Comments' }}
+      </h2>
+      <UButton
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        icon="i-lucide-history"
+        :aria-pressed="showChanges"
+        @click="toggleChanges"
+      >
+        {{ showChanges ? 'Hide changes' : 'Show changes' }}
+      </UButton>
+    </div>
 
     <div
       v-if="tabs.length > 1"
@@ -377,18 +409,18 @@ async function onRemoveComment(id: string) {
     </div>
 
     <p
-      v-else-if="entries.length === 0 && !error"
+      v-else-if="listedEntries.length === 0 && !error"
       class="text-sm text-(--ui-text-muted) px-1 py-2"
     >
-      No activity yet.
+      {{ showChanges ? 'No activity yet.' : 'No comments yet.' }}
     </p>
 
     <div
-      v-if="entries.length > 0"
+      v-if="listedEntries.length > 0"
       class="border border-(--ui-border) rounded-lg divide-y divide-(--ui-border) bg-(--ui-bg)"
     >
       <template
-        v-for="entry in entries"
+        v-for="entry in listedEntries"
         :key="entry.id"
       >
         <RecordsCommentBubble
