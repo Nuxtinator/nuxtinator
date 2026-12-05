@@ -5,6 +5,7 @@
 import { sql } from 'kysely'
 import { parseAddress } from './address'
 import type { Kernel } from './context'
+import { verifyAuthentication } from './inbound-parse'
 import type { MailAccountRow } from './schema'
 import type { InboundHandler, InboundMail, InboundOutcome } from './types'
 
@@ -55,6 +56,10 @@ export async function dispatchInbound(k: Kernel, account: MailAccountRow, mail: 
       result.recipients.push({ address: recipient.address, outcome: 'unknown_domain' })
       continue
     }
+
+    // No provider vouched for the sender: the kernel checks DKIM itself,
+    // once, and only for mail a handler will see.
+    if (mail.authentication.source === 'none') mail.authentication = await verifyAuthentication(mail, k.dns)
 
     const ctx = { recipient, domain, account, mail }
     let handled = false

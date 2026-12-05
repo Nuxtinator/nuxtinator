@@ -722,9 +722,9 @@ All mail goes through one kernel, `@nuxtinator/mail` ([layers/mail/](../layers/m
 
 | Export | Holds |
 |---|---|
-| `@nuxtinator/mail/kernel` | `createMail`, the types, `addressHash`, `notSuppressed`, `parseInbound`, the crypto helpers |
+| `@nuxtinator/mail/kernel` | `createMail`, the types, `isPlainAddress`, `addressHash`, `notSuppressed`, `parseInbound`, `isAuthenticated`, the crypto helpers |
 | `@nuxtinator/mail/adapters` | `mailgunProvider`, `sesProvider`, `sendgridProvider` |
-| `@nuxtinator/mail/test` | `createFakeProvider` (delivers to Mailpit, takes HMAC-signed JSON events and raw-MIME inbound) |
+| `@nuxtinator/mail/test` | `createFakeProvider` (delivers to Mailpit, takes HMAC-signed JSON events and raw-MIME inbound, with the sender's verdict in request headers) |
 
 ### Streams
 
@@ -798,6 +798,8 @@ registerSendGuard({
 
 Inbound mail is dispatched once per receiving recipient, only for an ownership-verified domain whose receiving account is the one the webhook arrived on, so handlers must be idempotent. A guard that counts (throttling) keeps its counters in the database, since several processes send.
 
+**Is the sender genuine?** Ask `isAuthenticated(mail)` before acting on who a message claims to be from (verifying an address, sending an automatic reply). It reads `mail.authentication`, whose `source` says who vouched for the sender: `provider` (the receiving provider's verdict, taken from outside the message), `dkim` (the kernel's own check of the raw message, done when no provider vouched: `dkim` then lists the signatures aligned with the From domain) or `none` (nothing checked it; never authenticated). It is true on a DMARC pass, or a DKIM pass aligned with the From domain, and only for a message with one From header naming one address. No header of the message decides it, `Authentication-Results` included, since a sender can write any of them: the kernel has no `parseAuthenticationResults`, and a handler shouldn't read those headers either.
+
 ### Suppressions and trust
 
 The kernel is the only authority on bounces and complaints, and stores only address hashes.
@@ -837,9 +839,9 @@ registerMailProvider(postmarkProvider)
 | `send(creds, msg)` | one attempt; returns `sent` (with the provider's id), `failed` (`retryable`, and `keyRejected` when the key itself was refused) or `unknown` |
 | `provisionDomain?`, `checkDomain?`, `configureWebhooks?`, `deprovisionDomain?` | automatic setup. Throw `ProviderPermissionError(capability)` when the key isn't allowed: the kernel records the capability as false and falls back to the manual steps |
 | `providerSuppression` | `mode(capabilities)` (`disabled`, `mirrored`, `unmanaged`) and an optional `release(creds, domain, address, list)` |
-| `handleWebhook(creds, req)` | verifies the signature and returns `handshake`, `events` (mapped to `MailEvent`s, with `stream`, `orgId` and `ref` from the message's correlation) or `inbound` (a parsed message), or `rejected` |
+| `handleWebhook(creds, req)` | verifies the signature and returns `handshake`, `events` (mapped to `MailEvent`s, with `stream`, `orgId` and `ref` from the message's correlation) or `inbound` (a parsed message), or `rejected`. For inbound mail it hands `parseInbound(raw, { to, from, authentication })` the provider's own verdict on the sender when the provider reports one outside the message (SES's DMARC verdict in the signed notification, SendGrid's `dkim` form field), and leaves `authentication` out otherwise (Mailgun), so the kernel verifies DKIM itself |
 
-Capabilities are recorded one by one from calls the kernel needs, and a refusal never fails an add, a check or a send. `@nuxtinator/mail/test` has a fake provider whose capabilities and suppression mode are configurable; adapter tests run against a local fake HTTP server.
+Capabilities are recorded one by one from calls the kernel needs, and a refusal never fails an add, a check or a send. `@nuxtinator/mail/test` has a fake provider whose capabilities and suppression mode are configurable; adapter tests run against a local fake HTTP server. Its inbound webhook takes the sender's verdict in request headers: `x-fake-dmarc` (`pass` or `fail`), `x-fake-dkim` (`example.org=pass, other.test=fail`) and `x-fake-spf`. With neither of the first two there is no verdict, and the kernel verifies DKIM itself.
 
 ### Organizations' own domains
 

@@ -163,6 +163,16 @@ export interface InboundHeaders {
   getAll: (name: string) => string[]
 }
 
+// Who vouches that the sender controls the From address: the receiving
+// provider's verdict from outside the message, the kernel's own DKIM check
+// (`dkim` then lists the signatures aligned with the From domain), or nobody yet.
+export interface InboundAuthentication {
+  source: 'provider' | 'dkim' | 'none'
+  dmarc: 'pass' | 'fail' | 'none'
+  dkim: { domain: string, result: string }[]
+  spf: string
+}
+
 export interface InboundMail {
   raw: Buffer
   envelopeTo: string[]
@@ -178,7 +188,7 @@ export interface InboundMail {
   html: string | null
   headers: InboundHeaders
   attachments: InboundAttachment[]
-  authentication: { dmarc: 'pass' | 'fail' | 'none', dkim: { domain: string, result: string }[], spf: string }
+  authentication: InboundAuthentication
   // Provider-reported spam score, when the provider adds one
   spamScore?: number | null
 }

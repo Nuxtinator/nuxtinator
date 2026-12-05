@@ -6,7 +6,7 @@ import { createHmac } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { mailgunProvider, mapMailgunEvent } from '../adapters/mailgun'
 import { __setEndpointCheck } from '../adapters/http'
-import { createMail, memoryDns, type MailAccountRow, type MailStream, type ProviderMessage, type WebhookRequest } from '../kernel'
+import { createMail, isAuthenticated, memoryDns, type MailAccountRow, type MailStream, type ProviderMessage, type WebhookRequest } from '../kernel'
 import { db, resetTables, SECRET } from './helpers'
 
 interface Seen {
@@ -284,7 +284,6 @@ describe('inbound raw MIME', () => {
     expect(mail.from).toEqual({ address: 'sender@outside.test', name: 'Sender' })
     expect(mail.subject).toBe('Raw hello')
     expect(mail.html).toContain('cid:logo@outside.test')
-    expect(mail.authentication).toEqual({ dmarc: 'pass', dkim: [{ domain: 'outside.test', result: 'pass' }], spf: 'pass' })
     expect(mail.spamScore).toBe(0.5)
     const inline = mail.attachments.find(a => a.cid === 'logo@outside.test')
     expect(inline).toMatchObject({ filename: 'logo.png', contentType: 'image/png', inline: true })
@@ -304,12 +303,14 @@ describe('inbound raw MIME', () => {
     expectParsed(await handle(body, type))
   })
 
-  it('a reported DMARC fail and a DKIM fail come through as such', async () => {
-    const failing = MIME.replace('dkim=pass header.d=outside.test; spf=pass smtp.mailfrom=outside.test; dmarc=pass (p=none)', 'dkim=fail header.d=other.test; spf=softfail; dmarc=fail (p=reject)')
-    const body = Buffer.from(new URLSearchParams(inboundFields({ 'body-mime': failing })).toString())
-    const res = await handle(body, 'application/x-www-form-urlencoded')
-    if (res.type !== 'inbound') throw new Error('expected inbound')
-    expect(res.mail.authentication).toEqual({ dmarc: 'fail', dkim: [{ domain: 'other.test', result: 'fail' }], spf: 'softfail' })
+  it('takes no verdict from the message\'s headers, Mailgun\'s own included, and leaves DKIM to the kernel', async () => {
+    const claiming = MIME.replace('X-Mailgun-Sscore: 0.5', 'X-Mailgun-Sscore: 0.5\r\nX-Mailgun-Dkim-Check-Result: Pass\r\nX-Mailgun-Spf: Pass\r\nDKIM-Signature: v=1; a=rsa-sha256; d=outside.test; s=k1; h=from; bh=AAAA; b=AAAA')
+    for (const mime of [MIME, claiming]) {
+      const res = await handle(Buffer.from(new URLSearchParams(inboundFields({ 'body-mime': mime })).toString()), 'application/x-www-form-urlencoded')
+      if (res.type !== 'inbound') throw new Error('expected inbound')
+      expect(res.mail.authentication).toEqual({ source: 'none', dmarc: 'none', dkim: [], spf: 'none' })
+      expect(isAuthenticated(res.mail)).toBe(false)
+    }
   })
 
   it('rejects a bad, missing or stale signature, and a parsed (not raw) forward', async () => {

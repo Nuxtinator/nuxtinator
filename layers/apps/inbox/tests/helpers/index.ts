@@ -164,6 +164,7 @@ export interface InboundFixtureOpts {
   messageId?: string
   inReplyTo?: string
   references?: string
+  // The fake provider's own verdict on the sender: a DMARC pass unless false.
   authenticated?: boolean
   // Extra MIME headers, e.g. ['X-Test-Fail', 'persist'] for the
   // persistence-failure seam.
@@ -184,7 +185,6 @@ function buildMime(f: InboundFixtureOpts, messageId: string): string {
     `Message-Id: ${messageId}`,
     'MIME-Version: 1.0'
   ]
-  if (f.authenticated !== false) head.push('Authentication-Results: mx.test; dkim=pass header.d=sender.example; dmarc=pass')
   if (f.inReplyTo) head.push(`In-Reply-To: ${f.inReplyTo}`)
   if (f.references) head.push(`References: ${f.references}`)
   for (const [k, v] of f.headers ?? []) head.push(`${k}: ${v}`)
@@ -225,6 +225,7 @@ export async function postInbound(fixture: InboundFixtureOpts): Promise<{ status
   const res = await postWebhook('inbound', raw, {
     'content-type': 'message/rfc822',
     'x-fake-envelope-to': fixture.recipient,
+    ...(fixture.authenticated !== false ? { 'x-fake-dmarc': 'pass' } : {}),
     ...(fixture.signatureOverride !== undefined ? { 'x-fake-signature': fixture.signatureOverride } : {})
   })
   if (res.status !== 200) return { status: res.status, body: {}, kernel: res.body }

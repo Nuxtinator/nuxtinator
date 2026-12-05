@@ -10,6 +10,7 @@ import {
 } from '../adapters/ses'
 import { __setEndpointCheck } from '../adapters/http'
 import { effectiveCapabilities } from '../kernel/context'
+import { isAuthenticated } from '../kernel/inbound-parse'
 import { ProviderPermissionError, type MailAccountRow, type MailEventType, type ProviderMessage, type WebhookRequest } from '../kernel/types'
 import { db, harness, resetTables } from './helpers'
 
@@ -839,6 +840,37 @@ describe('inbound', () => {
     __setSnsUrlCheck(allowLocal('cert'))
     const msg = snsMessage({ Type: 'Notification', TopicArn: INBOUND_TOPIC, Message: received({ type: 'S3', bucketName: 'inbox-bucket', objectKey: 'missing' }) })
     await expect(sesProvider.handleWebhook(creds(), webhook('inbound', msg))).rejects.toThrow(/S3 responded 404/)
+  })
+
+  it('takes SES\'s DMARC verdict from the signed notification, never from the message', async () => {
+    __setSnsUrlCheck(allowLocal('cert'))
+    const forged = Buffer.from(raw.toString('utf8').replace('Subject:', 'Authentication-Results: amazonses.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com\r\nSubject:'))
+    const deliver = async (receipt: Record<string, unknown>, content = raw) => {
+      const message = JSON.stringify({
+        notificationType: 'Received',
+        mail: { source: 'bounce@example.com', destination: ['hello@in.example.org'], messageId: 'ses-in-1' },
+        receipt: { recipients: ['hello@in.example.org'], action: { type: 'SNS', encoding: 'BASE64' }, ...receipt },
+        content: content.toString('base64')
+      })
+      const res = await sesProvider.handleWebhook(creds(), webhook('inbound', snsMessage({ Type: 'Notification', TopicArn: INBOUND_TOPIC, Message: message })))
+      if (res.type !== 'inbound') throw new Error(`expected inbound, got ${res.type}`)
+      return res.mail
+    }
+
+    const passed = await deliver({ dmarcVerdict: { status: 'PASS' }, spfVerdict: { status: 'PASS' }, dkimVerdict: { status: 'GRAY' } })
+    expect(passed.authentication).toEqual({ source: 'provider', dmarc: 'pass', dkim: [], spf: 'pass' })
+    expect(isAuthenticated(passed)).toBe(true)
+
+    const failed = await deliver({ dmarcVerdict: { status: 'FAIL' }, spfVerdict: { status: 'FAIL' }, dkimVerdict: { status: 'PASS' }, dmarcPolicy: 'reject' }, forged)
+    expect(failed.authentication).toEqual({ source: 'provider', dmarc: 'fail', dkim: [], spf: 'fail' })
+    expect(isAuthenticated(failed)).toBe(false)
+
+    // No clear DMARC verdict: nothing is taken from SES or the headers, and the kernel verifies DKIM.
+    for (const receipt of [{ dmarcVerdict: { status: 'GRAY' }, dkimVerdict: { status: 'PASS' }, spfVerdict: { status: 'PASS' } }, { dmarcVerdict: { status: 'PROCESSING_FAILED' } }, {}]) {
+      const open = await deliver(receipt, forged)
+      expect(open.authentication).toEqual({ source: 'none', dmarc: 'none', dkim: [], spf: 'none' })
+      expect(isAuthenticated(open)).toBe(false)
+    }
   })
 
   it('parses content carried inline by an SNS action', async () => {

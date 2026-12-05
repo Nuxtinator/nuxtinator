@@ -49,6 +49,25 @@ describe('courtesy mail', () => {
     expect(header('Reply-To')).toContain(`@${domain}`)
   })
 
+  it('escapes the sender\'s display name in the reply, and keeps their subject on one line', async () => {
+    const { domain } = await createInboxOrgWith(sql)
+    const sender = uniqueSender('markup')
+    const res = await postInbound({
+      recipient: `hello@${domain}`,
+      from: `"<img/src=x/onerror=alert(1)>&co Doe" <${sender}>`,
+      // An encoded word that decodes to a subject with a line break in it.
+      subject: '=?utf-8?B?TmVlZCBpbmZvDQpCY2M6IHRoaWVmQGV2aWwudGVzdA==?='
+    })
+    expect(res.body.status).toBe('contact')
+
+    const ack = await waitForMailTo(sender, 15_000)
+    expect(ack.html).toContain('Hi &lt;img/src=x/onerror=alert(1)&gt;&amp;co,')
+    expect(ack.html).not.toContain('<img/src=x')
+    expect(ack.subject).toBe('Re: Need info Bcc: thief@evil.test')
+    const headers = await (await fetch(`${MAILPIT()}/api/v1/message/${ack.id}/headers`)).json() as Record<string, string[]>
+    expect(Object.keys(headers).map(k => k.toLowerCase())).not.toContain('bcc')
+  })
+
   it('sends nothing to an unauthenticated (potentially forged) sender', async () => {
     const { domain } = await createInboxOrgWith(sql)
     const sender = uniqueSender('forged')
@@ -61,6 +80,20 @@ describe('courtesy mail', () => {
 
     // The courtesy path is fire-and-forget and immediate; give it two
     // seconds of grace before asserting silence.
+    await new Promise(r => setTimeout(r, 2_000))
+    expect(await mailCountTo(sender)).toBe(0)
+  })
+
+  it('sends nothing when the only proof is a header the sender wrote', async () => {
+    const { domain } = await createInboxOrgWith(sql)
+    const sender = uniqueSender('selfproof')
+    const res = await postInbound({
+      recipient: `hello@${domain}`,
+      from: `F <${sender}>`,
+      authenticated: false,
+      headers: [['Authentication-Results', `mx.${domain}; dkim=pass header.d=sender.example; dmarc=pass`]]
+    })
+    expect(res.body.status).toBe('contact')
     await new Promise(r => setTimeout(r, 2_000))
     expect(await mailCountTo(sender)).toBe(0)
   })

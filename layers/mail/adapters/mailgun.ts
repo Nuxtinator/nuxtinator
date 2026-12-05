@@ -462,17 +462,9 @@ export const mailgunProvider: MailProvider = {
     const raw = typeof mime === 'string' ? Buffer.from(mime, 'utf8') : mime ? Buffer.from(await mime.arrayBuffer()) : null
     if (!raw) return { type: 'rejected', reason: 'The route must forward raw MIME (use the /inbound/mime URL)' }
     const recipients = formString(form, 'recipient').split(',').map(s => s.trim()).filter(Boolean)
+    // Mailgun reports its SPF and DKIM checks only in headers of the message
+    // itself, which a sender can write too, so the kernel verifies DKIM.
     const mail = await parseInbound(raw, { to: recipients, from: formString(form, 'sender') || null })
-    if (mail.headers.getAll('authentication-results').length === 0) {
-      // Mailgun's own verdicts; the signing domain comes from the DKIM-Signature.
-      const dkimPass = (mail.headers.get('x-mailgun-dkim-check-result') ?? '').toLowerCase() === 'pass'
-      const signer = (mail.headers.get('dkim-signature') ?? '').match(/\bd=([a-z0-9.-]+)/i)?.[1]?.toLowerCase()
-      mail.authentication = {
-        dmarc: 'none',
-        dkim: dkimPass && signer ? [{ domain: signer, result: 'pass' }] : [],
-        spf: (mail.headers.get('x-mailgun-spf') ?? 'none').toLowerCase()
-      }
-    }
     const score = Number.parseFloat(mail.headers.get('x-mailgun-sscore') ?? '')
     mail.spamScore = Number.isNaN(score) ? null : score
     return { type: 'inbound', mail }

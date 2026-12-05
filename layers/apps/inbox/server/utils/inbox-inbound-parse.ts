@@ -1,9 +1,10 @@
 // Header-based helpers for inbound mail (the mail kernel parses the MIME).
 //
-// The `From` header is never trusted on its own: the receiving provider's
-// Authentication-Results decide whether a message is authenticated (DMARC
-// passes, or DKIM passes and aligns with the From domain), which gates
-// side effects like channel ownership verification and courtesy replies.
+// The `From` header is never trusted on its own, and neither is any other
+// header of the message: whether the sender is genuine is the mail kernel's
+// verdict (`isAuthenticated`), which gates side effects like channel
+// ownership verification and courtesy replies.
+import type { InboundAuthentication } from '@nuxtinator/mail/kernel'
 
 export interface InboxInboundHeaders {
   get(name: string): string | null
@@ -28,52 +29,16 @@ export function inboxExtractDisplayName(value: string | null | undefined): strin
   return name || null
 }
 
-function domainOf(email: string | null): string | null {
-  if (!email) return null
-  const at = email.lastIndexOf('@')
-  return at === -1 ? null : email.slice(at + 1).toLowerCase()
-}
-
-function domainsAlign(a: string | null, b: string | null): boolean {
-  if (!a || !b) return false
-  if (a === b) return true
-  // Relaxed alignment: organizational-domain match either direction.
-  return a.endsWith('.' + b) || b.endsWith('.' + a)
-}
-
-// Determine inbound authentication from forwarded headers.
-//
-// DMARC pass is the authoritative "sender controls the From domain" verdict —
-// it succeeds via aligned DKIM *or* aligned SPF, so it covers hosted domains
-// without custom DKIM (signed d=*.gappssmtp.com, which never aligns). Fall
-// back to DKIM-alignment for senders that publish no DMARC policy but sign
-// with a key aligned to the From domain.
-export function inboxParseAuthentication(
-  headers: InboxInboundHeaders,
-  fromEmail: string | null
-): { authenticated: boolean, authResult: string | null } {
-  const authResults = headers.getAll('authentication-results').join('; ') || null
-  const fromDomain = domainOf(fromEmail)
-
-  if (!authResults) {
-    return { authenticated: false, authResult: null }
-  }
-
-  const lower = authResults.toLowerCase()
-  const dkimPass = /dkim=pass/.test(lower)
-  const dmarcPass = /dmarc=pass/.test(lower)
-
-  // The signing domain comes from `header.d=` or `header.i=@domain`.
-  let dkimDomain: string | null = null
-  const dMatch = lower.match(/header\.d=([a-z0-9.-]+)/)
-  if (dMatch) dkimDomain = dMatch[1]!
-  if (!dkimDomain) {
-    const iMatch = lower.match(/header\.i=@([a-z0-9.-]+)/)
-    if (iMatch) dkimDomain = iMatch[1]!
-  }
-
-  const authenticated = dmarcPass || (dkimPass && domainsAlign(dkimDomain, fromDomain))
-  return { authenticated, authResult: authResults }
+// What the mail kernel's verdict rested on, as one line stored beside the
+// message. Null when nothing checked the sender.
+export function inboxDescribeAuthentication(auth: InboundAuthentication): string | null {
+  if (auth.source === 'none') return null
+  return [
+    `source=${auth.source}`,
+    `dmarc=${auth.dmarc}`,
+    ...auth.dkim.map(d => `dkim=${d.result} header.d=${d.domain}`),
+    `spf=${auth.spf}`
+  ].join('; ')
 }
 
 // Detect auto-responders / bounces so the inbox doesn't ping-pong with bots

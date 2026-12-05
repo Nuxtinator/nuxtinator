@@ -30,8 +30,19 @@ function escapeAttr(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 }
 
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+}
+
+// The greeting's name: the first word of the sender's display name, which
+// the sender chose, so it is escaped.
+function greetingName(ctx: InboxCourtesyContext): string {
+  const first = ctx.toName?.trim().split(/\s+/)[0]
+  return first ? ` ${escapeHtml(first)}` : ''
+}
+
 function ackBodyHtml(ctx: InboxCourtesyContext): string {
-  const name = ctx.toName ? ` ${ctx.toName.split(/\s+/)[0]}` : ''
+  const name = greetingName(ctx)
   const parts = [
     `<p>Hi${name},</p>`,
     `<p>Thanks for reaching out — your message has been received and someone from our team will get back to you soon.</p>`,
@@ -50,7 +61,7 @@ function ackBodyHtml(ctx: InboxCourtesyContext): string {
 }
 
 function heldBodyHtml(ctx: InboxCourtesyContext): string {
-  const name = ctx.toName ? ` ${ctx.toName.split(/\s+/)[0]}` : ''
+  const name = greetingName(ctx)
   return [
     `<p>Hi${name},</p>`,
     `<p>Your message has been received and is waiting for review by our team.</p>`
@@ -62,9 +73,11 @@ export async function inboxSendCourtesy(
   ctx: InboxCourtesyContext
 ): Promise<void> {
   const bodyHtml = kind === 'auto_ack' ? ackBodyHtml(ctx) : heldBodyHtml(ctx)
+  // The sender's own subject, kept to one line so it can't carry a header.
+  const theirSubject = ctx.subject?.replace(/[\r\n]+/g, ' ').trim()
   const subject = kind === 'auto_ack' && ctx.verificationUrl
     ? 'Please confirm your email — we received your message'
-    : (ctx.subject ? `Re: ${ctx.subject}` : `We received your message`)
+    : (theirSubject ? `Re: ${theirSubject}` : `We received your message`)
   const result = await sendMail({
     stream: 'inbox',
     orgId: ctx.orgId,

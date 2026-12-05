@@ -1,8 +1,11 @@
 // Raw RFC 822 → InboundMail. Every provider hands the kernel the raw message,
 // so there is one parser. The SMTP envelope recipients come from the
-// provider; the header To is only a last resort.
+// provider; the header To is only a last resort. The message's own headers
+// never decide whether its sender is genuine: a sender can write any of them.
 import PostalMime from 'postal-mime'
-import type { InboundHeaders, InboundMail } from './types'
+import { domainsAlign, hasOneFromHeader, verifyDkim } from './dkim'
+import type { DnsLookup } from './dns'
+import type { InboundAuthentication, InboundHeaders, InboundMail } from './types'
 
 type PostalAddress = { name: string, address?: string, group?: { name: string, address: string }[] }
 
@@ -33,25 +36,12 @@ function domainOf(email: string | null | undefined): string | null {
   return at === -1 ? null : email.slice(at + 1).toLowerCase()
 }
 
-// Authentication-Results, as added by the receiving provider.
-export function parseAuthenticationResults(headers: InboundHeaders): InboundMail['authentication'] {
-  const all = headers.getAll('authentication-results').join('; ').toLowerCase()
-  const dmarcMatch = all.match(/dmarc=(\w+)/)
-  const dmarc: 'pass' | 'fail' | 'none' = dmarcMatch?.[1] === 'pass' ? 'pass' : dmarcMatch && dmarcMatch[1] !== 'none' ? 'fail' : 'none'
-  const dkim: { domain: string, result: string }[] = []
-  for (const m of all.matchAll(/dkim=(\w+)([^;]*)/g)) {
-    const params = m[2] ?? ''
-    const domain = params.match(/header\.d=([a-z0-9.-]+)/)?.[1] ?? params.match(/header\.i=@([a-z0-9.-]+)/)?.[1] ?? ''
-    dkim.push({ domain, result: m[1]! })
-  }
-  const spf = all.match(/spf=(\w+)/)?.[1] ?? 'none'
-  return { dmarc, dkim, spf }
-}
-
 export interface Envelope {
   to?: string[]
   from?: string | null
   spamScore?: number | null
+  // The receiving provider's own verdict, taken from outside the message.
+  authentication?: Omit<InboundAuthentication, 'source'>
 }
 
 export async function parseInbound(raw: Buffer, envelope: Envelope = {}): Promise<InboundMail> {
@@ -85,17 +75,35 @@ export async function parseInbound(raw: Buffer, envelope: Envelope = {}): Promis
       cid: a.contentId ? a.contentId.replace(/^<|>$/g, '') : null,
       inline: a.disposition === 'inline'
     })),
-    authentication: parseAuthenticationResults(headers),
+    authentication: envelope.authentication
+      ? { source: 'provider', ...envelope.authentication }
+      : { source: 'none', dmarc: 'none', dkim: [], spf: 'none' },
     spamScore: envelope.spamScore ?? null
   }
+}
+
+// The kernel's own check, for mail no provider vouched for: the DKIM
+// signatures that align with the From domain, verified from the raw message.
+export async function verifyAuthentication(mail: InboundMail, dns: DnsLookup): Promise<InboundAuthentication> {
+  const fromDomain = domainOf(mail.from?.address)
+  return { source: 'dkim', dmarc: 'none', dkim: fromDomain ? await verifyDkim(mail.raw, fromDomain, dns) : [], spf: 'none' }
+}
+
+// One From header naming one address. With more, the sender a reader sees
+// and the one that was checked could differ.
+function hasSingleFrom(mail: InboundMail): boolean {
+  const all = mail.headers.getAll('from')
+  if (all.length !== 1 || !hasOneFromHeader(mail.raw)) return false
+  const outsideQuotes = all[0]!.replace(/"(?:[^"\\]|\\.)*"/g, '').replace(/\([^()]*\)/g, '')
+  return !/[,;]/.test(outsideQuotes)
 }
 
 // DMARC pass, or DKIM pass aligned with the From domain: the sender controls
 // the From address.
 export function isAuthenticated(mail: InboundMail): boolean {
+  if (mail.authentication.source === 'none' || !hasSingleFrom(mail)) return false
   if (mail.authentication.dmarc === 'pass') return true
   const fromDomain = domainOf(mail.from?.address)
   if (!fromDomain) return false
-  return mail.authentication.dkim.some(d => d.result === 'pass' && d.domain
-    && (d.domain === fromDomain || d.domain.endsWith('.' + fromDomain) || fromDomain.endsWith('.' + d.domain)))
+  return mail.authentication.dkim.some(d => d.result === 'pass' && domainsAlign(d.domain, fromDomain))
 }
