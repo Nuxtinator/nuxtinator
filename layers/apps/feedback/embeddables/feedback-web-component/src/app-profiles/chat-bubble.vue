@@ -171,6 +171,9 @@ const screenshot = ref(null)         // File | null
 const screenshotPreview = ref('')    // object URL for thumbnail
 const screenshotBusy = ref(false)
 const screenshotError = ref('')
+// The full-size screenshot shows over the page, so viewing it never leaves the form.
+const screenshotZoomed = ref(false)
+const lightboxRef = ref(null)
 const attachments = ref([])          // File[]
 const attachmentError = ref('')
 const fileInputRef = ref(null)
@@ -250,7 +253,16 @@ async function autoScreenshot() {
   }
 }
 
+// Focus moves to the full-size view so Escape reaches it: hosts may stop the
+// widget's key events before they get to the document.
+watch(screenshotZoomed, async (zoomed) => {
+  if (!zoomed) return
+  await nextTick()
+  lightboxRef.value?.focus()
+})
+
 function clearScreenshot() {
+  screenshotZoomed.value = false
   if (screenshotPreview.value) URL.revokeObjectURL(screenshotPreview.value)
   screenshot.value = null
   screenshotPreview.value = ''
@@ -630,15 +642,14 @@ watch(open, (v) => {
               </div>
 
               <div v-if="screenshot" class="fw-screenshot-preview">
-                <a
-                  :href="screenshotPreview"
-                  target="_blank"
-                  rel="noopener"
+                <button
+                  type="button"
                   class="fw-screenshot-thumb"
-                  title="Open full-size in a new tab"
+                  title="View full size"
+                  @click="screenshotZoomed = true"
                 >
                   <img :src="screenshotPreview" alt="Screenshot preview" />
-                </a>
+                </button>
                 <div class="fw-screenshot-meta">
                   <span class="fw-attach-name">screenshot.png</span>
                   <span class="fw-attach-size">{{ formatBytes(screenshot.size) }}</span>
@@ -844,6 +855,20 @@ watch(open, (v) => {
           <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
         </svg>
       </button>
+    </div>
+
+    <div
+      v-if="screenshotZoomed && screenshotPreview"
+      ref="lightboxRef"
+      class="fw-lightbox"
+      role="dialog"
+      aria-label="Screenshot"
+      tabindex="-1"
+      @click="screenshotZoomed = false"
+      @keydown.esc="screenshotZoomed = false"
+    >
+      <img :src="screenshotPreview" alt="Screenshot" />
+      <button type="button" class="fw-lightbox-close" aria-label="Close screenshot">×</button>
     </div>
   </div>
 </template>
@@ -1288,11 +1313,46 @@ watch(open, (v) => {
 .fw-screenshot-thumb {
   display: block;
   flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
   cursor: zoom-in;
   border-radius: 4px;
   transition: opacity 0.1s ease;
 }
 .fw-screenshot-thumb:hover { opacity: 0.85; }
+.fw-lightbox {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(17, 24, 39, 0.8);
+  cursor: zoom-out;
+  outline: none;
+}
+.fw-lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.fw-lightbox-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #111827;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
 .fw-screenshot-preview img {
   width: 56px;
   height: 56px;
