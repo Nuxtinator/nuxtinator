@@ -97,6 +97,21 @@ The host itself ships **no** permissions or roles — operator-admin is the `use
 
 The `admin` role gets every registered permission. A host keeps a layer's permission from admins with `withholdFromAdmin` from a Nitro plugin, e.g. `withholdFromAdmin(['records.schema.manage'])` to keep the records schema builder from org admins; users then hold it only through another role or a per-user grant.
 
+### Organization slug and name rules
+
+An org's slug must pass core's `validateSlug` and its name must be at least 2 characters. A host that needs more (slugs it reserves, a slug that is also a subdomain, names it won't allow) registers rules from a Nitro plugin with core's [org-rules-registry.ts](../layers/core/server/utils/org-rules-registry.ts). A rule gets the new value and `{ orgId }` (null while the org is being created) and returns an error message or null; it may be async:
+
+```ts
+import { registerOrgSlugRule, registerOrgNameRule } from '#core/server/utils/org-rules-registry'
+
+export default defineNitroPlugin(() => {
+  registerOrgSlugRule(slug => RESERVED.has(slug) ? `"${slug}" is not available.` : null)
+  registerOrgNameRule(async (name, { orgId }) => (await nameTaken(name, orgId)) ? 'Another organization has that name.' : null)
+})
+```
+
+The tenancy routes that create an org or change its slug or name (`POST /api/admin/orgs`, `PATCH /api/admin/orgs/:id`, `PATCH /api/o/:slug`) run the rules after the built-in ones and answer 400 with the first message. A value the org already has isn't checked again, so an org made before a rule existed can still be edited. After a name or slug change the routes fire [`org.updated`](#hook-reference-multi-mode-only), which a host uses to keep its own tables in step. Without the tenancy layer there are no orgs and the rules never run.
+
 ### A host's own account page
 
 Core's `/account` page is a few `<SettingsGroup title="…">` cards, each stacking row components: `AccountAvatar`, `AccountDisplayName`, `AccountMemberSince`, `AccountEmail`, `AccountPassword`, `AccountSignInMethods` (one row per provider), `AccountSessions`, `AccountAppearance`, `AccountSignOut` and `AccountDelete`. Rows that edit something open their form under the row when clicked, one at a time. `AccountSections` renders the cards other layers register, such as OAuth's Connected apps, and goes between groups. A host that wants an account page in its own layout writes a page that groups the rows it wants, plus `<ReauthModal />`. It then points core at that page so the email-change and provider-link flows return there:
@@ -675,6 +690,7 @@ The tenancy layer emits Nitro hooks layers can subscribe to. In single mode thes
 |---|---|---|
 | `org.created` | `{ orgId, slug, createdByUserId }` | New org row inserted. |
 | `org.deleted` | `{ orgId, slug }` | Org is being deleted. Fires before the row cascade so subscribers can still read the org's rows (e.g. to collect S3 keys the cascade would strand). |
+| `org.updated` | `{ orgId, name, slug, previousName, previousSlug }` | An org's name or slug changed, after the write committed. For a host that keeps either in its own tables. |
 | `user.created` | `{ userId, email, viaInvite }` | New user row inserted. (Fires in both modes.) |
 | `user.deleting` | `{ userId }` | Just before a user row is deleted, while everything tied to it still exists. (Both modes.) |
 | `user.deleted` | `{ userId, avatar }` | After a user's deletion has committed. (Both modes.) |

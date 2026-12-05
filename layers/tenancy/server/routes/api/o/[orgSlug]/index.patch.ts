@@ -1,6 +1,8 @@
 import { withOrgPermission } from '#tenant/server'
 import { logEvent } from '#core/server/utils/activity-logger'
 import { validateSlug } from '#core/app/utils/slug'
+import { afterCommit } from '#core/server/utils/after-commit'
+import { assertHostOrgRules, emitOrgUpdated } from '../../../../utils/org-identity'
 
 // Edit org name / slug. Slug change is a hard cutover — no redirects.
 export default defineEventHandler(async (event) => {
@@ -30,6 +32,9 @@ export default defineEventHandler(async (event) => {
       return { id: ctx.orgId, slug: ctx.orgSlug, name: ctx.orgName }
     }
 
+    const current = { id: ctx.orgId, name: ctx.orgName, slug: ctx.orgSlug }
+    await assertHostOrgRules(next, current)
+
     try {
       await tx
         .updateTable('orgs')
@@ -52,10 +57,9 @@ export default defineEventHandler(async (event) => {
       metadata: { orgId: ctx.orgId, changes: next }
     }, tx).catch(() => {})
 
-    return {
-      id: ctx.orgId,
-      slug: next.slug ?? ctx.orgSlug,
-      name: next.name ?? ctx.orgName
-    }
+    const updated = { slug: next.slug ?? ctx.orgSlug, name: next.name ?? ctx.orgName }
+    await afterCommit(tx, () => emitOrgUpdated(current, updated))
+
+    return { id: ctx.orgId, ...updated }
   })
 })

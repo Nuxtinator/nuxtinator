@@ -145,6 +145,7 @@ The tenancy layer emits Nitro hooks layers can subscribe to. Only fire in multi 
 |---|---|
 | `org.created` | `{ orgId, slug, createdByUserId }` |
 | `org.deleted` | `{ orgId, slug }` |
+| `org.updated` | `{ orgId, name, slug, previousName, previousSlug }` |
 | `membership.created` | `{ membershipId, userId, orgId, roles, createdByUserId }` |
 | `membership.updated` | `{ membershipId, userId, orgId, oldRoles, newRoles }` |
 | `membership.deleted` | `{ membershipId, userId, orgId }` |
