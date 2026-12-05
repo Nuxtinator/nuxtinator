@@ -14,13 +14,18 @@ const html = computed(() => {
 // the URL's #heading never finds it; scroll once the heading exists.
 const route = useRoute()
 const body = ref<HTMLElement | null>(null)
-watch([html, () => route.hash], async () => {
+async function scrollToHash() {
   if (!route.hash) return
   await nextTick()
   const id = decodeURIComponent(route.hash.slice(1))
   const target = body.value?.querySelector(`[id="${CSS.escape(id)}"]`)
-  target?.scrollIntoView({ block: 'start' })
-}, { immediate: true })
+  if (target?.isConnected) target.scrollIntoView({ block: 'start' })
+}
+watch([html, () => route.hash], scrollToHash, { immediate: true })
+// A link from another section mounts this page off-screen until navigation
+// finishes, so the heading only becomes reachable on page:finish.
+const stopPageFinish = useNuxtApp().hook('page:finish', scrollToHash)
+onBeforeUnmount(stopPageFinish)
 </script>
 
 <template>
