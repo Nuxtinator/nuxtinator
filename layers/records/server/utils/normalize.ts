@@ -13,9 +13,22 @@ export type ChannelValueFormat = 'email' | 'phone' | 'handle' | 'url' | 'freefor
 export interface NormalizedChannelValue {
   /** Canonical comparable form of the raw input. */
   normalized: string
+  /**
+   * The form to store and show: an email address without its display name,
+   * a phone number in canonical form, any other value trimmed.
+   */
+  plain: string
   /** False when the input can't be a value of this format. */
   valid: boolean
 }
+
+/** The longest email address accepted (the SMTP path limit). */
+export const CHANNEL_EMAIL_MAX_LENGTH = 254
+
+// One bare address with a dotted domain and nothing a mail header reads as a
+// list, a display name or a second header: core's `isPlainEmailAddress` rule.
+const EMAIL_PART = '[^\\s\\p{Cc}@,;:<>()\\[\\]"\\\\]+'
+const PLAIN_EMAIL = new RegExp(`^${EMAIL_PART}@${EMAIL_PART}\\.${EMAIL_PART}$`, 'u')
 
 function normalizeEmail(raw: string): NormalizedChannelValue {
   let v = raw.trim()
@@ -23,44 +36,49 @@ function normalizeEmail(raw: string): NormalizedChannelValue {
   const angled = v.match(/<([^<>]*)>\s*$/)
   if (angled) v = angled[1]!.trim()
   if (v.toLowerCase().startsWith('mailto:')) v = v.slice(7)
-  v = v.toLowerCase()
-  return { normalized: v, valid: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) }
+  const normalized = v.toLowerCase()
+  // The length check runs first so the pattern never sees a long input.
+  const valid = normalized.length <= CHANNEL_EMAIL_MAX_LENGTH && PLAIN_EMAIL.test(normalized)
+  return { normalized, plain: v, valid }
 }
 
 // Digits plus an optional leading +. Length bounds follow E.164 (7–15
-// digits); no libphonenumber-style regional parsing in v1.
+// digits), so a valid number's canonical form is at most 16 characters; no
+// libphonenumber-style regional parsing in v1.
 function normalizePhone(raw: string): NormalizedChannelValue {
   const trimmed = raw.trim()
   const digits = trimmed.replace(/\D/g, '')
   const normalized = (trimmed.startsWith('+') ? '+' : '') + digits
-  return { normalized, valid: digits.length >= 7 && digits.length <= 15 }
+  return { normalized, plain: normalized, valid: digits.length >= 7 && digits.length <= 15 }
 }
 
 function normalizeUrl(raw: string): NormalizedChannelValue {
-  let v = raw.trim()
+  const plain = raw.trim()
+  let v = plain
   if (v !== '' && !/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) v = `https://${v}`
   try {
     const url = new URL(v)
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      return { normalized: v, valid: false }
+      return { normalized: v, plain, valid: false }
     }
     const valid = url.hostname === 'localhost' || url.hostname.includes('.')
-    return { normalized: url.href, valid }
+    return { normalized: url.href, plain, valid }
   } catch {
-    return { normalized: v, valid: false }
+    return { normalized: v, plain, valid: false }
   }
 }
 
 function normalizeHandle(raw: string): NormalizedChannelValue {
-  let v = raw.trim()
+  const plain = raw.trim()
+  let v = plain
   if (v.startsWith('@')) v = v.slice(1)
   v = v.toLowerCase()
-  return { normalized: v, valid: v.length > 0 && !/\s/.test(v) }
+  return { normalized: v, plain, valid: v.length > 0 && !/\s/.test(v) }
 }
 
 function normalizeFreeform(raw: string): NormalizedChannelValue {
   const v = raw.trim()
-  return { normalized: v, valid: v.length > 0 }
+  return { normalized: v, plain: v, valid: v.length > 0 }
 }
 
 export function normalizeChannelValue(format: ChannelValueFormat, raw: string): NormalizedChannelValue {

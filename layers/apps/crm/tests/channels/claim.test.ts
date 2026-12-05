@@ -1,6 +1,6 @@
 // claimChannel through POST /api/crm/records/:type/:id/channels —
-// normalization, shared-identity dedupe, idempotent linking, and per-org
-// uniqueness of the identity rows.
+// normalization, plain stored values, shared-identity dedupe, idempotent
+// linking, and per-org uniqueness of the identity rows.
 import { describe, it, expect, afterEach } from 'vitest'
 import { $fetch } from '@nuxt/test-utils/e2e'
 import {
@@ -51,19 +51,66 @@ async function addChannel(
 }
 
 describe('claim + link', () => {
-  it('normalizes on claim and keeps the raw value on the identity row', async () => {
+  it('stores the address alone when it is typed with a display name', async () => {
     const { org, auth } = await createCrmOrgWith(sql, ['admin'])
     const opts = withOrgHeader(auth, org.slug)
     const rec = await createContact(opts, 'test-crm Claimer')
 
-    const res = await addChannel(opts, rec.id, 'Jane Doe <JANE.Q@Example.com>')
+    const res = await addChannel(opts, rec.id, `Jane Doe ${'x'.repeat(2000)} <JANE.Q@Example.com>`)
     expect(res.entries).toHaveLength(1)
-    expect(res.entries[0]!.value).toBe('Jane Doe <JANE.Q@Example.com>')
+    expect(res.entries[0]!.value).toBe('JANE.Q@Example.com')
 
     const rows = await sql`
       SELECT value, normalized_value FROM crm_channels WHERE id = ${res.entries[0]!.channelId}
     `
-    expect(rows[0]!.normalized_value).toBe('jane.q@example.com')
+    expect(rows[0]).toMatchObject({ value: 'JANE.Q@Example.com', normalized_value: 'jane.q@example.com' })
+  })
+
+  it('stores a phone number in canonical form', async () => {
+    const { org, auth } = await createCrmOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const rec = await createContact(opts, 'test-crm Caller')
+
+    const res = await addChannel(opts, rec.id, `+1 (555) 010-4321 ${'.'.repeat(2000)}`, 'phone', 'contact_phone')
+    expect(res.entries[0]!.value).toBe('+15550104321')
+
+    const rows = await sql`
+      SELECT value, normalized_value FROM crm_channels WHERE id = ${res.entries[0]!.channelId}
+    `
+    expect(rows[0]).toMatchObject({ value: '+15550104321', normalized_value: '+15550104321' })
+  })
+
+  it('stores the address alone when a record is created or patched with a display-name form', async () => {
+    const { org, auth } = await createCrmOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const rec = await $fetch<{ id: string, fields: { contact_email: ChannelEntry[] } }>('/api/records/entries/contacts', {
+      method: 'POST',
+      body: { fields: { name: 'test-crm Created', contact_email: ['Created Person <Created@Example.com>'] } },
+      ...opts
+    })
+    expect(rec.fields.contact_email.map(e => e.value)).toEqual(['Created@Example.com'])
+
+    const patched = await $fetch<{ fields: { contact_email: ChannelEntry[] } }>(`/api/records/entries/contacts/${rec.id}`, {
+      method: 'PATCH',
+      body: { fields: { contact_email: ['mailto:Patched@Example.com'] } },
+      ...opts
+    })
+    expect(patched.fields.contact_email.map(e => e.value)).toEqual(['Patched@Example.com'])
+  })
+
+  it('400s on an email address longer than 254 characters and stores nothing', async () => {
+    const { org, auth } = await createCrmOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const rec = await createContact(opts, 'test-crm TooLong')
+
+    const long = `${'a'.repeat(250)}@example.com`
+    const err = await addChannel(opts, rec.id, long).catch(e => e)
+    expect(err.statusCode).toBe(400)
+    const wrapped = await addChannel(opts, rec.id, `Jane <${long}>`).catch(e => e)
+    expect(wrapped.statusCode).toBe(400)
+
+    const rows = await sql`SELECT id FROM crm_channels WHERE org_id = ${org.id}`
+    expect(rows).toHaveLength(0)
   })
 
   it('two records claiming the same address share one identity row', async () => {

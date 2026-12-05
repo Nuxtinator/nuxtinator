@@ -9,7 +9,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { Selectable, Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
-import { normalizeChannelValue, recordRecordsActivity } from '#records/server'
+import { getRecordTypeFields, normalizeChannelValue, recordRecordsActivity } from '#records/server'
 import { getChannelType } from './channel-settings'
 
 type Tx = Transaction<Database>
@@ -30,7 +30,7 @@ export async function claimChannel(
   if (!type) {
     throw createError({ statusCode: 400, statusMessage: `Unknown channel type: ${input.channelType}` })
   }
-  const { normalized, valid } = normalizeChannelValue(type.valueFormat, input.value)
+  const { normalized, plain, valid } = normalizeChannelValue(type.valueFormat, input.value)
   if (!valid) {
     throw createError({ statusCode: 400, statusMessage: `${type.label}: invalid value.` })
   }
@@ -38,7 +38,7 @@ export async function claimChannel(
     .insertInto('crm_channels')
     .values({
       channel_type: input.channelType,
-      value: input.value.trim(),
+      value: plain,
       normalized_value: normalized
     })
     .onConflict(oc => oc.doNothing())

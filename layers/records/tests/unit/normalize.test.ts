@@ -6,6 +6,7 @@ describe('normalizeChannelValue email', () => {
   it('lowercases and trims', () => {
     expect(normalizeChannelValue('email', '  JD@Example.COM ')).toEqual({
       normalized: 'jd@example.com',
+      plain: 'JD@Example.COM',
       valid: true
     })
   })
@@ -13,6 +14,7 @@ describe('normalizeChannelValue email', () => {
   it('strips a display-name wrapper', () => {
     expect(normalizeChannelValue('email', 'Jane Doe <Jane@Example.com>')).toEqual({
       normalized: 'jane@example.com',
+      plain: 'Jane@Example.com',
       valid: true
     })
   })
@@ -20,8 +22,21 @@ describe('normalizeChannelValue email', () => {
   it('strips a mailto: prefix', () => {
     expect(normalizeChannelValue('email', 'mailto:Foo@Bar.com')).toEqual({
       normalized: 'foo@bar.com',
+      plain: 'Foo@Bar.com',
       valid: true
     })
+  })
+
+  it('keeps only the address of a long display-name form', () => {
+    const res = normalizeChannelValue('email', `${'x'.repeat(5000)} <mailto:Jane@Example.com>`)
+    expect(res).toEqual({ normalized: 'jane@example.com', plain: 'Jane@Example.com', valid: true })
+  })
+
+  it('accepts an address of 254 characters and rejects a longer one', () => {
+    const domain = '@example.com'
+    expect(normalizeChannelValue('email', 'a'.repeat(254 - domain.length) + domain).valid).toBe(true)
+    expect(normalizeChannelValue('email', 'a'.repeat(255 - domain.length) + domain).valid).toBe(false)
+    expect(normalizeChannelValue('email', `Jane <${'a'.repeat(255 - domain.length)}${domain}>`).valid).toBe(false)
   })
 
   it('rejects values without an @-domain-dot shape', () => {
@@ -30,14 +45,36 @@ describe('normalizeChannelValue email', () => {
     expect(normalizeChannelValue('email', 'two words@example.com').valid).toBe(false)
     expect(normalizeChannelValue('email', '').valid).toBe(false)
   })
+
+  it('rejects what a mail header would read as more than one plain address', () => {
+    for (const value of [
+      'a@example.com,b@example.com',
+      'a@example.com;b@example.com',
+      'jane(comment)@example.com',
+      '"jane"@example.com',
+      'jane@[192.0.2.1].example.com',
+      'Jane <jane@example.com> <eve@example.com',
+      'jane@example.com\u0000',
+      'jane\u0007@example.com'
+    ]) {
+      expect(normalizeChannelValue('email', value).valid, value).toBe(false)
+    }
+    expect(normalizeChannelValue('email', 'o\'brien+tag@mail.example.co.uk').valid).toBe(true)
+  })
 })
 
 describe('normalizeChannelValue phone', () => {
   it('strips punctuation and keeps digits', () => {
     expect(normalizeChannelValue('phone', '+1 (555) 010-0001')).toEqual({
       normalized: '+15550100001',
+      plain: '+15550100001',
       valid: true
     })
+  })
+
+  it('keeps nothing but the number of a long formatted input', () => {
+    const res = normalizeChannelValue('phone', `+1 555 010 0001 ${'-'.repeat(5000)}`)
+    expect(res).toEqual({ normalized: '+15550100001', plain: '+15550100001', valid: true })
   })
 
   it('keeps the leading + only when the raw value starts with it', () => {
@@ -57,6 +94,7 @@ describe('normalizeChannelValue handle', () => {
   it('drops the @ prefix and lowercases', () => {
     expect(normalizeChannelValue('handle', '@JaneDoe')).toEqual({
       normalized: 'janedoe',
+      plain: '@JaneDoe',
       valid: true
     })
   })
@@ -71,6 +109,7 @@ describe('normalizeChannelValue url', () => {
   it('defaults the scheme to https', () => {
     expect(normalizeChannelValue('url', 'example.com/path')).toEqual({
       normalized: 'https://example.com/path',
+      plain: 'example.com/path',
       valid: true
     })
   })
@@ -92,6 +131,7 @@ describe('normalizeChannelValue freeform', () => {
   it('trims and requires non-empty', () => {
     expect(normalizeChannelValue('freeform', '  hello there  ')).toEqual({
       normalized: 'hello there',
+      plain: 'hello there',
       valid: true
     })
     expect(normalizeChannelValue('freeform', '   ').valid).toBe(false)
