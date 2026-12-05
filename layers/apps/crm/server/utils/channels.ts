@@ -139,6 +139,35 @@ export interface LinkChannelOpts {
   primary?: boolean
 }
 
+// A field declared `single` holds one address: a different one is refused
+// (409) while it has one. The record row is locked first, so two requests
+// can't each add the first address.
+async function assertChannelFieldHasRoom(tx: Tx, recordId: string, fieldKey: string, channelId: string): Promise<void> {
+  const record = await tx
+    .selectFrom('records_entries')
+    .select('record_type')
+    .where('id', '=', recordId)
+    .executeTakeFirst()
+  if (!record) return
+  const def = (await getRecordTypeFields(tx, record.record_type)).find(d => d.key === fieldKey)
+  if (!def?.single) return
+  await tx.selectFrom('records_entries').select('id').where('id', '=', recordId).forUpdate().execute()
+  const other = await tx
+    .selectFrom('crm_contact_channels')
+    .select('id')
+    .where('record_id', '=', recordId)
+    .where('field_key', '=', fieldKey)
+    .where('channel_id', '!=', channelId)
+    .executeTakeFirst()
+  if (other) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: `${def.label} holds one address. Change the existing one instead of adding another.`,
+      data: { code: 'single_channel' }
+    })
+  }
+}
+
 // Attach a claimed channel to a record under a field. Idempotent — relinking
 // an existing (record, channel, field) triple is a no-op. The link is always
 // inserted non-primary; the primary flag is flipped by `setPrimary`
@@ -159,6 +188,7 @@ export async function linkChannel(
   if (!channel) {
     throw createError({ statusCode: 404, statusMessage: 'Channel not found.' })
   }
+  await assertChannelFieldHasRoom(tx, recordId, fieldKey, channelId)
 
   const maxRow = await tx
     .selectFrom('crm_contact_channels')

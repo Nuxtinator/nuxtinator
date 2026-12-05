@@ -59,6 +59,7 @@ export default defineEventHandler(async (event) => {
         custom: field.custom,
         orphan: field.orphan,
         channelType: field.channelType ?? null,
+        single: field.single ?? false,
         target: field.target ?? null,
         source: field.source ?? null,
         multiple: field.multiple ?? false,

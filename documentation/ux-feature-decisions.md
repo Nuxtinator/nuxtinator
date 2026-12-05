@@ -162,6 +162,17 @@ These entries are also the rules for their feature, with the components it's bui
 - **Moving a card into a Done column throws confetti** (`fireConfetti()` from core), on a feedback item moved to Done with its "Move to" menu and on views boards (the Feedback board is one) (a closed status option, or a custom board column labelled "Done"). It fires only once the move has saved, only when the card came from another column, and never when the user prefers reduced motion.
 - **Another app shows a view inside its own page as an embedded panel** (meetings' Tasks tab shows the meeting's tasks through a parameterized built-in view). The panel drops the back button and title, keeps its active tab to itself rather than in the page's URL, and has an "Open in Views" link. Building a separate task list inside each app was rejected: two UIs for the same tasks would drift apart.
 
+- **A contact field that holds one address hides its add row once it has one** (`<CrmChannelWidget>`, on a `communication_channel` field declared `single: true`). The address is still changed in place, and removing it brings the add row back. Keeping the row and answering a second address with an error was rejected: the box invited an entry the field can't take. The server refuses a second address all the same (409), for the API and the MCP tools.
+
+## Connected apps
+
+- **The consent screen names where the access goes, under the app's name** (the server-rendered `/oauth/consent`). A bordered block reads "Access will be sent to" and the host of the request's redirect address (with its port; for an app's own scheme, the scheme and host), with "A program on this device." under a loopback address and "An app on this device." under an app's scheme. An app picks its own name, so the name alone can't be checked; the redirect address is where the access really lands.
+- **An app that registered itself gets a caution line on that screen**, in an amber box under the note on how it was registered: "Anyone can register an app under any name. Approve only if you started this yourself and trust <host>." It is left off when an administrator registered the app, and when the access goes to a program on the person's own device (a loopback address), which a site elsewhere can't receive.
+
+## Sharing personal items
+
+- **An email share never shows its link to the sharer** (`<ShareDialog>`). The link of an invite sent to an address opens a verified account for that address, so it goes to that inbox only; the dialog confirms with an "Invite sent" toast. When the address can't be mailed (it bounced, or marked our mail as spam), the pending share stays and a note under the form says why and points to the Link tab, where the sharer makes a single-use link to pass on themselves. Showing the email invite's own link in that case was dropped: it let the sharer accept as the invited address.
+
 ## Email admin
 
 - **Mail accounts, domains and suppressions are tables in cards, and a domain's details open in a slideover**, not a page of their own: an admin moves between domains while setting up DNS, and a slideover keeps the list in view. The org settings page shows its one domain's details inline, since an org usually has one.

@@ -174,7 +174,7 @@ export const getAddressesTool = defineMcpTool({
 export const linkChannelTool = defineMcpTool({
   name: 'crm_link_channel',
   title: 'Add Email or Phone',
-  description: 'Add an email address or phone number to a record. Adding an address never opts the person in to anything; record consent separately with crm_set_consent.',
+  description: 'Add an email address or phone number to a record. Adding an address never opts the person in to anything; record consent separately with crm_set_consent. A field that holds one address (single in records_list_types) refuses a second: remove the existing one first.',
   appId: 'crm',
   scope: 'records.write',
   input: z.object({

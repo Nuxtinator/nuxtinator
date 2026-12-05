@@ -123,7 +123,11 @@ export const channelStorageDriver: RecordsStorageDriver = {
         await unlinkChannel(tx, ctx, recordId, link.id)
       }
     }
-    for (const item of list.items) {
+    // Removals run first on a single-address field, so a patch that swaps its address works in any order.
+    const items = def.single
+      ? [...list.items.filter(i => i.delete), ...list.items.filter(i => !i.delete)]
+      : list.items
+    for (const item of items) {
       if (item.delete) {
         if (list.force) continue
         let linkId = item.linkId ?? null

@@ -28,6 +28,8 @@ const emit = defineEmits<{
 }>()
 
 const canChangeAddresses = computed(() => props.editable && !props.addressesLocked)
+// A field that holds one address offers the add row only while it is empty.
+const canAddAddress = computed(() => canChangeAddresses.value && !(props.field.single && props.entries.length > 0))
 
 const toast = useToast()
 const { addChannel, updateChannel, removeChannel, fetchConsent } = useCrmChannels(
@@ -266,7 +268,7 @@ function remove(entry: CrmChannelEntry) {
     </p>
 
     <div
-      v-if="canChangeAddresses"
+      v-if="canAddAddress"
       class="flex gap-2"
     >
       <UInput

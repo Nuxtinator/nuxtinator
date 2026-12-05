@@ -203,6 +203,7 @@ export const listRecordTypesTool = defineMcpTool({
             required: d.required,
             ...(d.multiple ? { multiple: true } : {}),
             ...(d.channelType ? { channelType: d.channelType } : {}),
+            ...(d.single ? { single: true } : {}),
             ...(d.target ? { target: d.target } : {}),
             ...(d.options
               ? {
