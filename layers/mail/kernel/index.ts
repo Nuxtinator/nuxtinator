@@ -24,7 +24,7 @@ import type {
 
 export * from './types'
 export * from './schema'
-export { addressHash, notSuppressed, parseAddress, domainOf } from './address'
+export { addressHash, canonicalAddress, isPlainAddress, notSuppressed, parseAddress, domainOf } from './address'
 export { encryptSecret, decryptSecret, encryptJson, decryptJson, seal, unseal, outboxKeyPair, hmacHex, constantTimeEqual } from './crypto'
 export { parseInbound, verifyAuthentication, isAuthenticated } from './inbound-parse'
 export { verifyDkim, type DkimVerdict } from './dkim'

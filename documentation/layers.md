@@ -771,6 +771,8 @@ await enqueueMail(tx, { stream: 'newsletter', orgId, to, subject, html })
 
 `ref` (letters, digits, `-`, `_`, up to 64) comes back on every provider event for that message. Match events by `ref`, never by a provider id.
 
+**One plain recipient.** `to` is exactly one bare address of at most 254 characters: no display name, no list, no spaces, double quotes, brackets or control characters (`isPlainAddress` from `@nuxtinator/mail/kernel`). `sendMail` and `enqueueMail` throw on anything else, and `enqueueMail` throws inside the caller's transaction, so check an address where it is taken in, not where it is mailed: a route answers 400 with core's `isPlainEmailAddress` ([email-address.ts](../layers/core/server/utils/email-address.ts)), which is the same rule plus a dot in the domain. Core's sign-up, invite, share, email-change and password-reset routes, tenancy's org invite, the feedback widget and the records `email` format all take addresses in by it. `fromLocal` must be a plain local part and a header's name printable characters without a colon, or the send throws too. `subject`, `fromName`, `replyTo` and header values are put on one line: control characters, line breaks included, become a space.
+
 `#email` (`sendEmail`, `sendTemplateEmail`) stays for simple mail: it picks `account` or `system` from the template and returns a boolean.
 
 ### Inbound handlers, event handlers, send guards

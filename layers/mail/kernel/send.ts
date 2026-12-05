@@ -2,11 +2,11 @@
 // the message, then hand it to the transport. Direct sends and the outbox
 // both go through here; the outbox needs the two halves separately so it can
 // mark the attempt as started right before the provider call.
-import { addressHash } from './address'
+import { addressHash, isPlainAddress } from './address'
 import { domainCredentials, suppressionMode, withTimeout, type Kernel } from './context'
 import { randomToken } from './crypto'
 import { checkEnvAccount } from './env-account'
-import { buildMessageHeaders } from './headers'
+import { buildMessageHeaders, oneLine } from './headers'
 import { htmlToText, sendViaLog, sendViaSmtp } from './mime'
 import { fromDomainOf, resolveSenderRow } from './resolve'
 import { activeSuppressions, isSuppressed } from './suppressions'
@@ -14,6 +14,10 @@ import type { MailAccountRow, MailDomainRow } from './schema'
 import type { Credentials, MailProvider, MailStream, OutgoingMail, ProviderMessage, ProviderSendResult, SendResult } from './types'
 
 const REF_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+// An unquoted local part: the characters of RFC 5322 atoms, and dots.
+const LOCAL_PART = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+$/
+// A header field name: printable ASCII without the colon.
+const HEADER_NAME = /^[!-9;-~]+$/
 
 export function validateMail(k: Kernel, m: OutgoingMail): MailStream {
   const stream = k.streams.get(m.stream)
@@ -21,7 +25,15 @@ export function validateMail(k: Kernel, m: OutgoingMail): MailStream {
   if (m.ref !== undefined && m.ref !== null && !REF_PATTERN.test(m.ref)) {
     throw new Error('A mail ref may only hold letters, digits, - and _, up to 64 characters')
   }
-  if (!m.to || !m.to.includes('@')) throw new Error('A mail needs one recipient address')
+  if (typeof m.to !== 'string' || !isPlainAddress(m.to)) {
+    throw new Error('A mail needs one plain recipient address: no display name, list or spaces, up to 254 characters')
+  }
+  if (m.fromLocal && (m.fromLocal.length > 64 || !LOCAL_PART.test(m.fromLocal))) {
+    throw new Error('A mail\'s fromLocal must be a plain local part: the text before the @, without quotes or spaces')
+  }
+  for (const name of Object.keys(m.headers ?? {})) {
+    if (!HEADER_NAME.test(name)) throw new Error('A mail header name may only hold printable characters, without spaces or colons')
+  }
   return stream
 }
 
@@ -107,11 +119,11 @@ export async function prepareSend(k: Kernel, m: OutgoingMail): Promise<Prepared>
   const fromDomain = fromDomainOf(domain)
   const messageId = `<${randomToken(18)}@${fromDomain}>`
   const message: Omit<ProviderMessage, 'signal'> = {
-    from: { name: m.fromName ?? null, address: `${m.fromLocal || stream.defaultLocal}@${fromDomain}` },
+    from: { name: (m.fromName && oneLine(m.fromName)) || null, address: `${m.fromLocal || stream.defaultLocal}@${fromDomain}` },
     domain: domain.domain,
     to: m.to,
-    replyTo: m.replyTo ?? null,
-    subject: m.subject,
+    replyTo: (m.replyTo && oneLine(m.replyTo)) || null,
+    subject: oneLine(m.subject),
     html: m.html,
     text: m.text ?? htmlToText(m.html),
     messageId,
