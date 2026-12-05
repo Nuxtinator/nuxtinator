@@ -57,7 +57,6 @@ export async function createSuggestionSet(
     setId: set.id,
     portfolioId: input.portfolioId,
     authorId: input.authorId,
-    note: input.note,
     keys: input.items.map(i => i.key)
   })
 
@@ -169,10 +168,10 @@ async function usersWithPermission(tx: Tx, perm: Permission): Promise<string[]> 
 }
 
 // One bell notification per reviewer who can see the portfolio, batched into
-// their daily digest email.
+// their daily digest email. It names the sections only; the note is read on the set's page.
 async function notifyReviewers(
   tx: Tx,
-  input: { setId: string, portfolioId: string, authorId: string, note: string | null, keys: string[] }
+  input: { setId: string, portfolioId: string, authorId: string, keys: string[] }
 ): Promise<void> {
   const reviewers = await filterRecipients(
     tx, 'context_portfolios', input.portfolioId, await usersWithPermission(tx, REVIEW_PERMISSION)
@@ -196,7 +195,7 @@ async function notifyReviewers(
     userId,
     appId: 'context',
     title: `${author?.display_name || 'Someone'} suggested changes to ${portfolio.name}`,
-    body: input.note ? `${sections} — ${input.note}` : sections,
+    body: sections,
     icon: 'i-lucide-git-pull-request-arrow',
     link: suggestionSetLink(input.setId),
     actorId: input.authorId,

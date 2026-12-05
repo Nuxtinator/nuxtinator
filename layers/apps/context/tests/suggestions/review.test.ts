@@ -305,14 +305,14 @@ describe('context suggest mode', () => {
   it('notifies reviewers with a digest notification linking to the set', async () => {
     const { org, admin, member, portfolio, token } = await setup()
     const res = await callMcpTool(token, 'update_section', {
-      org: org.slug, portfolio_id: portfolio.id, section_key: 'identity', content: 'Ping.'
+      org: org.slug, portfolio_id: portfolio.id, section_key: 'identity', content: 'Ping.', note: 'A long explanation of why.'
     })
     const setId = res.structuredContent?.suggestion_set_id as string
 
-    const rows = await sql<{ user_id: string, app_id: string, link: string, email_mode: string }[]>`
-      SELECT user_id, app_id, link, email_mode FROM notifications WHERE org_id = ${org.id}
+    const rows = await sql<{ user_id: string, app_id: string, link: string, email_mode: string, body: string }[]>`
+      SELECT user_id, app_id, link, email_mode, body FROM notifications WHERE org_id = ${org.id}
     `
-    expect(rows).toEqual([{ user_id: admin.id, app_id: 'context', link: `/context/suggestions/${setId}`, email_mode: 'digest' }])
+    expect(rows).toEqual([{ user_id: admin.id, app_id: 'context', link: `/context/suggestions/${setId}`, email_mode: 'digest', body: 'Identity' }])
     expect(rows.some(r => r.user_id === member.id)).toBe(false)
   })
 
