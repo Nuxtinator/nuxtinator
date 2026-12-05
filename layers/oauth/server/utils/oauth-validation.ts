@@ -118,6 +118,31 @@ export function matchesRegisteredRedirect(supplied: string, registered: readonly
   })
 }
 
+export interface RedirectDestination {
+  // What to show a person as the place the access goes: the host (with its
+  // port) of a web address, or the scheme and host of an app's own address.
+  host: string
+  // `web`: an https site. `loopback`: a program listening on this device.
+  // `app`: a private-use scheme the device hands to an installed app.
+  kind: 'web' | 'loopback' | 'app'
+}
+
+// Where a redirect URI delivers the authorization code. Null when the URI
+// doesn't parse.
+export function redirectDestination(redirectUri: string): RedirectDestination | null {
+  let url: URL
+  try {
+    url = new URL(redirectUri)
+  } catch {
+    return null
+  }
+  if (url.protocol === 'https:') return { host: url.host, kind: 'web' }
+  if (url.protocol === 'http:') {
+    return { host: url.host, kind: LOOPBACK_HOSTS.has(url.hostname.toLowerCase()) ? 'loopback' : 'web' }
+  }
+  return { host: url.host ? `${url.protocol}//${url.host}` : url.protocol, kind: 'app' }
+}
+
 export function buildRedirect(redirectUri: string, params: Record<string, string>): string {
   const url = new URL(redirectUri)
   for (const [k, v] of Object.entries(params)) {

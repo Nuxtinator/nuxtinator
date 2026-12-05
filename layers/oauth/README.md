@@ -33,6 +33,8 @@ Components (auto-imported):
 
 App-layer routes accept this layer's access tokens with no extra code: the layer registers itself with core's bearer-auth registry, so `defineTenantHandler` / `withOrgContext` / `withOrgPermission` and the personal-app handlers sign a token request in as its user. A token only reaches routes gated on a permission it carries, `ctx.perms` holds only the permissions it was granted, `ctx.clientId` names the client, and the activity log records the client on everything the request logs. The org comes from `X-Active-Org`, else the user's only org.
 
+A route can refuse tokens altogether, even ones that carry its permission: it wraps its event in `sessionOnly` from `#core/server/utils/bearer-auth`, as in `withOrgPermission(sessionOnly(event), { appId }, perm, fn)`. A token then gets the 403 a route with no permission gives; a session passes, a native-login one included. Use it for actions a connected app should never take for a person (the inbox does, for starting an outbound conversation, purging a conversation and clearing a suppression).
+
 Server utilities (auto-imported as Nitro server utils):
 - `requireBearerScope(event, scope)` — guard an endpoint outside the standard handlers with a required scope
 - `revokeFamily(familyId, reason)` — kill all tokens in a family

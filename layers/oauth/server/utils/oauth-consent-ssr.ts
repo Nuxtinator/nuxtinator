@@ -4,7 +4,7 @@ import { getAuthUser } from '#core/server/utils/auth'
 import { runInOrgTransaction } from '#tenant/server'
 import { getOauthConfig } from './oauth-config'
 import { verifyCookiePayload } from './oauth-crypto'
-import { parseScopeString } from './oauth-validation'
+import { parseScopeString, redirectDestination, type RedirectDestination } from './oauth-validation'
 import { groupScopeLabels, type OauthScopeGroup } from './oauth-scope-labels'
 import { choicesFromRow } from './oauth-consent-choices'
 
@@ -13,6 +13,8 @@ export interface ConsentViewModel {
   requestId?: string
   clientName?: string
   clientDynamic?: boolean
+  // Where the approved access is sent: the request's redirect address.
+  destination?: RedirectDestination | null
   scopeGroups?: OauthScopeGroup[]
   // Requested scopes the user turned down before; shown unticked.
   declined?: string[]
@@ -72,6 +74,7 @@ export async function loadConsentView(event: H3Event, requestId: string): Promis
     requestId,
     clientName: client?.client_name || pending.client_id,
     clientDynamic: Boolean(client?.dynamic),
+    destination: redirectDestination(pending.redirect_uri),
     scopeGroups: groupScopeLabels(scopes),
     declined: declined.filter(s => scopes.includes(s)),
     csrfToken: payload.csrf

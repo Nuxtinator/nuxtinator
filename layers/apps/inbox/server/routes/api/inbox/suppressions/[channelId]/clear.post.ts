@@ -6,10 +6,11 @@
 import { withOrgPermission } from '#tenant/server'
 import { forceClearSuppression } from '#crm/server'
 import { logEvent } from '#core/server/utils/activity-logger'
+import { sessionOnly } from '#core/server/utils/bearer-auth'
 
 export default defineEventHandler(async (event) => {
   const channelId = getRouterParam(event, 'channelId')!
-  return await withOrgPermission(event, { appId: 'inbox' }, 'inbox.send', async (tx, ctx) => {
+  return await withOrgPermission(sessionOnly(event), { appId: 'inbox' }, 'inbox.send', async (tx, ctx) => {
     if (!ctx.roles.includes('admin')) {
       throw createError({ statusCode: 403, statusMessage: 'Only an admin can clear a suppression' })
     }

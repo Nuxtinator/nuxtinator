@@ -63,10 +63,19 @@ export async function getBearerIdentity(event: H3Event): Promise<BearerIdentity 
   return identity
 }
 
+// Marks a request as one only a session may make, for work a connected app
+// must never do for the user. Pass the result where the handler takes the
+// event: `withOrgPermission(sessionOnly(event), opts, perm, fn)`.
+export function sessionOnly(event: H3Event): H3Event {
+  event.context.sessionOnly = true
+  return event
+}
+
 // The gate every token request passes before its handler runs: the route
-// must name a permission, and the token must carry it.
+// must name a permission and not be session-only, and the token must carry
+// that permission.
 export function requireBearerPermission(event: H3Event, identity: BearerIdentity, perm: Permission | undefined): void {
-  if (!perm) {
+  if (!perm || event.context.sessionOnly) {
     throw createError({ statusCode: 403, statusMessage: 'This route does not accept OAuth tokens.' })
   }
   if (!identity.scopes.includes(perm)) {
