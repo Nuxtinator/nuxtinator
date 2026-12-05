@@ -8,8 +8,9 @@
 // comment box (registerRecordsComposerMode), and mark a type's comments as
 // internal notes (registerRecordsInternalComments). A type registered with
 // registerRecordsConversation reads as a conversation: oldest first, cards on
-// a line, one-line field changes, the composer at the end with a switch
-// between its tabs that remembers the last one used on each record.
+// a line, the composer at the end with a switch between its tabs that
+// remembers the last one used on each record. Field changes are one line each
+// in both forms.
 import { getRecordsComposerModes, getRecordsConversation, getRecordsInternalComments, getRecordsTimelineSources, type RecordsTimelineSource } from '#records'
 import type { RecordsFieldSetting } from '../../utils/field-kinds'
 import type { RecordsTimelineEntry } from '../../composables/useRecordsTimeline'
@@ -116,6 +117,22 @@ function toggleChanges() {
 }
 const listedEntries = computed<Entry[]>(() =>
   showChanges.value ? entries.value : entries.value.filter(e => e.kind !== 'activity'))
+
+// Changes read as one line each, and a run of them shares one block of the list.
+type ListBlock = { id: string, changes: Extract<Entry, { kind: 'activity' }>[] } | { id: string, entry: Exclude<Entry, { kind: 'activity' }> }
+const listBlocks = computed<ListBlock[]>(() => {
+  const out: ListBlock[] = []
+  for (const entry of listedEntries.value) {
+    if (entry.kind !== 'activity') {
+      out.push({ id: entry.id, entry })
+      continue
+    }
+    const last = out[out.length - 1]
+    if (last && 'changes' in last) last.changes.push(entry)
+    else out.push({ id: entry.id, changes: [entry] })
+  }
+  return out
+})
 
 async function refresh() {
   await Promise.all([refreshKernel(), loadSources()])
@@ -278,7 +295,6 @@ async function onRemoveComment(id: string) {
         />
         <RecordsActivityEntry
           v-else
-          compact
           :activity="entry.activity"
           :fields="fields"
         />
@@ -420,29 +436,35 @@ async function onRemoveComment(id: string) {
       class="border border-(--ui-border) rounded-lg divide-y divide-(--ui-border) bg-(--ui-bg)"
     >
       <template
-        v-for="entry in listedEntries"
-        :key="entry.id"
+        v-for="block in listBlocks"
+        :key="block.id"
       >
+        <div
+          v-if="'changes' in block"
+          class="px-4 py-1.5"
+        >
+          <RecordsActivityEntry
+            v-for="change in block.changes"
+            :key="change.id"
+            :activity="change.activity"
+            :fields="fields"
+          />
+        </div>
         <RecordsCommentBubble
-          v-if="entry.kind === 'comment'"
-          :comment="entry.comment"
-          :own="entry.comment.authorId !== null && entry.comment.authorId === currentUserId"
+          v-else-if="block.entry.kind === 'comment'"
+          :comment="block.entry.comment"
+          :own="block.entry.comment.authorId !== null && block.entry.comment.authorId === currentUserId"
           :image-upload-url="commentImageUrl"
           :internal-label="internal?.label"
-          @save="onEditComment(entry.comment.id, $event)"
-          @remove="onRemoveComment(entry.comment.id)"
+          @save="onEditComment(block.entry.comment.id, $event)"
+          @remove="onRemoveComment(block.entry.comment.id)"
         />
         <component
-          :is="entry.source.component"
-          v-else-if="entry.kind === 'source'"
-          :entry="entry.data"
+          :is="block.entry.source.component"
+          v-else
+          :entry="block.entry.data"
           :record-id="recordId"
           :record-type="typeKey"
-        />
-        <RecordsActivityEntry
-          v-else
-          :activity="entry.activity"
-          :fields="fields"
         />
       </template>
     </div>
