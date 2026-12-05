@@ -4,7 +4,7 @@
 // a status badge colored from the status field's option settings, the
 // caller's extra buttons (`actions` slot), the share popover (share/unshare
 // land on the record's timeline, hence the shareChanged re-emit), and a
-// confirm-gated delete button. `canEdit`/`canShare`/`canDelete` are the record detail's
+// ⋯ menu holding the confirm-gated Delete. `canEdit`/`canShare`/`canDelete` are the record detail's
 // server-evaluated capabilities; the page owns the actual delete call, so
 // `deleting` keeps the confirm modal's button spinning until it navigates
 // away (or fails and closes via the page resetting the flag).
@@ -33,6 +33,9 @@ const emit = defineEmits<{
 }>()
 
 const confirmOpen = ref(false)
+const moreItems = computed(() => [[
+  { label: 'Delete', icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { confirmOpen.value = true } }
+]])
 
 const editing = ref(false)
 const draft = ref('')
@@ -114,15 +117,19 @@ function blurTarget(event: Event) {
           :can-share="canShare"
           @changed="emit('shareChanged')"
         />
-        <UButton
+        <UDropdownMenu
           v-if="canDelete"
-          icon="i-lucide-trash-2"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          aria-label="Delete record"
-          @click="confirmOpen = true"
-        />
+          :items="moreItems"
+          :content="{ align: 'end' }"
+        >
+          <UButton
+            icon="i-lucide-ellipsis"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            aria-label="More actions"
+          />
+        </UDropdownMenu>
         <UButton
           v-if="closable"
           icon="i-lucide-x"
