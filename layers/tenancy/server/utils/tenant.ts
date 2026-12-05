@@ -394,10 +394,12 @@ export interface UserOrgsFilter {
   appId?: string
   // Keep only these orgs (a caller's own selection, still membership-checked).
   orgIds?: string[]
+  // Suspended orgs too, for work that must reach every org the user is in.
+  includeSuspended?: boolean
 }
 
-// The user's orgs (suspended excluded) with their effective permissions in
-// each, narrowed by `filter`. Permissions resolve the way `withOrgContext`
+// The user's orgs (suspended excluded unless asked for) with their effective
+// permissions in each, narrowed by `filter`. Permissions resolve the way `withOrgContext`
 // resolves them: membership roles through the org's overlay plus direct
 // grants, each read with that org's GUC set. Reads no org's tenant data.
 export async function listUserOrgs(userId: string, filter: UserOrgsFilter = {}): Promise<UserOrg[]> {
@@ -406,8 +408,8 @@ export async function listUserOrgs(userId: string, filter: UserOrgsFilter = {}):
     .innerJoin('orgs', 'orgs.id', 'memberships.org_id')
     .select(['orgs.id', 'orgs.slug', 'orgs.name', 'memberships.roles'])
     .where('memberships.user_id', '=', userId)
-    .where('orgs.suspended_at', 'is', null)
     .orderBy('orgs.name')
+  if (!filter.includeSuspended) q = q.where('orgs.suspended_at', 'is', null)
   if (filter.orgIds) {
     const ids = filter.orgIds.filter(id => UUID_RE.test(id))
     if (ids.length === 0) return []
