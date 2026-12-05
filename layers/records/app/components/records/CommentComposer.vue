@@ -9,6 +9,12 @@ const props = defineProps<{
   placeholder?: string
   /** Where a pasted, dropped or picked image uploads. */
   imageUploadUrl?: string
+  /** The send button's label; defaults to Comment. */
+  submitLabel?: string
+  /** 'warning' makes the box and its button amber, for an internal note. */
+  tone?: 'warning'
+  /** A short line beside the button. */
+  hint?: string
 }>()
 
 interface CommentBox {
@@ -51,6 +57,7 @@ async function send() {
       composer
       :placeholder="placeholder ?? 'Write a comment… (/ for lists and more)'"
       :image-upload-url="imageUploadUrl"
+      :tone="tone"
       @submit="send"
     />
     <UAlert
@@ -58,15 +65,22 @@ async function send() {
       color="error"
       :title="error"
     />
-    <div class="flex justify-end">
+    <div class="flex items-center justify-end gap-3">
+      <span
+        v-if="hint"
+        class="me-auto text-xs text-(--ui-text-muted)"
+      >{{ hint }}</span>
       <UButton
         size="sm"
+        :color="tone === 'warning' ? 'warning' : 'primary'"
+        :variant="tone === 'warning' ? 'soft' : 'solid'"
+        :class="tone === 'warning' ? 'text-amber-800 dark:text-amber-300' : ''"
         icon="i-lucide-send"
         :loading="sending"
         :disabled="!canSend"
         @click="send"
       >
-        Comment
+        {{ submitLabel ?? 'Comment' }}
       </UButton>
     </div>
   </div>

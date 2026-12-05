@@ -1,0 +1,103 @@
+// Shapes the feedback pages get from the feedback API.
+
+// The page a person sent feedback from, when it is safe to open as a link
+// (http or https only); older items may hold other schemes.
+export function httpPageUrl(url: unknown): string | null {
+  if (typeof url !== 'string' || !url) return null
+  try {
+    const protocol = new URL(url).protocol
+    return protocol === 'http:' || protocol === 'https:' ? url : null
+  } catch {
+    return null
+  }
+}
+
+export interface FeedbackProject {
+  id: string
+  name: string
+  description: string | null
+  allowed_origins: string[]
+  post_meta: Record<string, any>
+  // 'org' or 'teams'; `teams` lists the teams a 'teams' project is limited to.
+  visibility: string
+  teams: { id: string, name: string, archived: boolean }[]
+  counts: { open: number, new: number, unread: number }
+}
+
+export interface FeedbackInboxItem {
+  id: string
+  title: string
+  status: string | null
+  type: string | null
+  createdAt: string
+  closedAt: string | null
+  lastActivityAt: string
+  unread: boolean
+  messageCount: number
+  lastMessage: { direction: 'in' | 'out', body: string, author: string } | null
+  excerpt: string
+  assigneeIds: string[]
+  source: string
+  submitter: { id: string | null, name: string, email: string | null } | null
+}
+
+export interface FeedbackInboxPage {
+  items: FeedbackInboxItem[]
+  hasMore: boolean
+  counts: { open: number, pending: number, closed: number }
+}
+
+export interface FeedbackMessage {
+  id: string
+  direction: 'in' | 'out'
+  authorUserId: string | null
+  authorName: string
+  body: string
+  via: 'widget' | 'email' | 'link' | 'team'
+  sentTo: string | null
+  createdAt: string
+}
+
+export interface FeedbackItemInfo {
+  type: string | null
+  projectId: string | null
+  source: string
+  createdAt: string
+  submission: {
+    problem_description?: string
+    suggested_fix?: string
+    page_url?: string
+    page_path?: string
+    locale?: string
+    referrer?: string
+    client_context?: Record<string, unknown>
+  }
+  images: Array<{ id: string, name: string, mime: string, size: number, url: string }>
+  submitter: { id: string | null, name: string, email: string | null, linkUrl: string | null, openCount: number } | null
+}
+
+export interface FeedbackBoardUser {
+  id: string
+  display_name: string | null
+  avatar: string
+}
+
+/** Type keys and how a type reads on a row. */
+export const FEEDBACK_TYPES: Record<string, { label: string, color: 'error' | 'info' | 'neutral' }> = {
+  bug: { label: 'Bug', color: 'error' },
+  idea: { label: 'Idea', color: 'info' },
+  feature: { label: 'Feature', color: 'info' },
+  task: { label: 'Task', color: 'neutral' },
+  artifact: { label: 'Artifact', color: 'neutral' }
+}
+
+/** Status keys and how a status reads on a row. */
+export const FEEDBACK_STATUSES: Record<string, { label: string, color: 'primary' | 'warning' | 'neutral' | 'info' | 'success' }> = {
+  new: { label: 'New', color: 'primary' },
+  pending: { label: 'Pending', color: 'warning' },
+  discuss: { label: 'Discuss', color: 'neutral' },
+  todo: { label: 'Todo', color: 'info' },
+  doing: { label: 'Doing', color: 'info' },
+  done: { label: 'Done', color: 'success' },
+  archive: { label: 'Archive', color: 'neutral' }
+}

@@ -43,32 +43,16 @@ export function resolveFeedbackNotifyRecipientIds(
   return sanitizeNotifyUserIds(projectPostMeta?.notify_user_ids)
 }
 
-// A card's notification link. Core's notification rows carry no entity id, so
-// the link doubles as the key for marking a card's notices read.
-export function feedbackCardLink(cardId: string): string {
-  return `/feedback?card=${cardId}`
-}
-
-// Mark the user's unread notices about a card read, when they open or change it.
-export async function markCardNotificationsRead(
-  tx: Transaction<Database>,
-  userId: string,
-  cardId: string
-): Promise<void> {
-  await tx
-    .updateTable('notifications')
-    .set({ read_at: sql<Date>`now()` })
-    .where('user_id', '=', userId)
-    .where('app_id', '=', 'feedback')
-    .where('link', '=', feedbackCardLink(cardId))
-    .where('read_at', 'is', null)
-    .execute()
+// An item's notification link. Core's notification rows carry no entity id, so
+// the link doubles as the key for marking an item's notices read.
+export function feedbackItemLink(recordId: string): string {
+  return `/feedback/items/${recordId}`
 }
 
 export interface NewFeedbackNotice {
-  cardId: string
+  recordId: string
   projectId: string
-  cardTitle: string
+  title: string
   projectName: string | null
   subType: 'bug' | 'idea'
   /** Who submitted, if signed in — never notified about their own submission. */
@@ -77,20 +61,20 @@ export interface NewFeedbackNotice {
 }
 
 // Enqueue a daily-digest notification to each configured recipient. Writes
-// inside the caller's transaction so a successful card insert and its notices
+// inside the caller's transaction so a successful item insert and its notices
 // commit together.
-export async function notifyNewFeedbackCard(
+export async function notifyNewFeedbackItem(
   tx: Transaction<Database>,
   notice: NewFeedbackNotice
 ): Promise<void> {
   // Per-project list wins; if the project hasn't chosen recipients, fall back
   // to the org-wide default from the shared settings store (RLS scopes the read
-  // to this card's org inside the caller's transaction).
+  // to this item's org inside the caller's transaction).
   let recipientIds = await existingUserIds(tx, resolveFeedbackNotifyRecipientIds(notice.projectPostMeta))
   if (recipientIds.length === 0) {
     recipientIds = await existingUserIds(tx, await getSetting<string[]>(tx, FEEDBACK_SETTINGS_NAMESPACE, DEFAULT_NOTIFY_SETTING_KEY))
   }
-  // A team-limited project's cards only reach people who could see the project.
+  // A team-limited project's items only reach people who could see the project.
   recipientIds = await filterRecipients(tx, 'projects', notice.projectId, recipientIds)
   if (recipientIds.length === 0) return
 
@@ -98,9 +82,9 @@ export async function notifyNewFeedbackCard(
   await createNotification(tx, recipientIds.map(userId => ({
     userId,
     appId: 'feedback',
-    title: `New ${label}: ${notice.cardTitle}`,
+    title: `New ${label}: ${notice.title}`,
     body: notice.projectName ? `In ${notice.projectName}` : null,
-    link: feedbackCardLink(notice.cardId),
+    link: feedbackItemLink(notice.recordId),
     actorId: notice.actorId,
     email: 'digest' as const
   })))

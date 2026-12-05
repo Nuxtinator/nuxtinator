@@ -159,7 +159,7 @@ The meetings layer creates todos for people. Those todos should be `task` record
 - A producer layer writes a code-declared type and adds its own fields to it (`registerRecordFieldExtension`, for example a meeting link on `task`).
 - A producer layer links its records to its own rows with a `ref` field (a ref source it registers names them), and can show them through a parameterized built-in view (see the views layer).
 - **Meetings:** `meetings_todos` is dropped. A meeting's tasks are tasks whose `meeting` ref points at it; everyone who can see the meeting sees them (a visibility source). The meeting page embeds the built-in `meeting-tasks` view, the meetings sidebar links to My tasks, assigning notifies through records, and deleting a meeting deletes its tasks. Status: built (separate repo).
-- **Feedback:** its hard-coded kanban moves onto records and views as a later project, once the platform has proven itself on lower-stakes data.
+- **Feedback:** items are records of the `feedback` type. Its project and the person who sent it are refs to the feedback layer's own rows; the layer adds the conversation with that person to the timeline and a built-in board per project. Status: built.
 - **go-apps layers** (decisions, showcase and others) keep their own tables for now.
 
 ### 12. Reminders and repeating work

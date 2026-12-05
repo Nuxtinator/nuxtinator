@@ -11,13 +11,35 @@ import {
   createFeedbackUser,
   getAuthHeaders,
   generateScopedTestToken,
-  createTestProject,
-  createTestCard,
-  getColumnByName
+  createTestProject
 } from '../helpers'
 
 describe('public widget endpoints', () => {
   const sql = getHostAdminDb()
+
+  // The item a submission made: its record, its feedback row and its submitter.
+  async function item(id: string) {
+    const [row] = await sql<{
+      org_id: string
+      record_type: string
+      status: string
+      data: Record<string, any>
+      created_by: string | null
+      submitter_name: string
+      submission: Record<string, any>
+      source: string
+      email: string | null
+      user_id: string | null
+    }[]>`
+      SELECT re.org_id, re.record_type, re.status, re.data, re.created_by,
+             fi.submitter_name, fi.submission, fi.source, s.email, s.user_id
+      FROM records_entries re
+      JOIN feedback_items fi ON fi.record_id = re.id
+      LEFT JOIN feedback_submitters s ON s.id = fi.submitter_id
+      WHERE re.id = ${id}
+    `
+    return row!
+  }
 
   afterEach(async () => {
     await cleanupFeedbackTestData(sql)
@@ -58,7 +80,7 @@ describe('public widget endpoints', () => {
     expect(err.statusCode).toBe(404)
   })
 
-  it('POST /api/v1/feedback: anonymous submitter creates a card in the project\'s org context', async () => {
+  it('POST /api/v1/feedback: anonymous submitter creates a New item in the project\'s org context', async () => {
     const { org } = await createFeedbackOrgWith(sql, ['admin'])
     const project = await createTestProject(sql, { org_id: org.id })
 
@@ -76,25 +98,19 @@ describe('public widget endpoints', () => {
     expect(res.status).toBe('new')
     expect(res.project_id).toBe(project.id)
 
-    // Card landed in the project's org context with post_type='feedback'.
-    const rows = await sql<{ org_id: string, post_type: string, column_id: string, post_meta: any }[]>`
-      SELECT org_id, post_type, column_id, post_meta FROM cards WHERE id = ${res.id}
-    `
-    expect(rows.length).toBe(1)
-    expect(rows[0]!.org_id).toBe(org.id)
-    expect(rows[0]!.post_type).toBe('feedback')
-
-    // Lands in FEEDBACK INBOX.
-    const inbox = await getColumnByName(sql, 'FEEDBACK INBOX')
-    expect(rows[0]!.column_id).toBe(inbox.id)
-
-    // post_meta records the anonymous submitter info.
-    const meta = rows[0]!.post_meta as Record<string, any>
-    expect(meta.submitter_anonymous).toBe(true)
-    expect(meta.submitter_user_id).toBeNull()
-    expect(meta.submitter_name).toBe('Anonymous Tester')
-    expect(meta.submitter_email).toBeNull()
-    expect(meta.feedback_sub_type).toBe('bug')
+    const row = await item(res.id)
+    expect(row).toMatchObject({
+      org_id: org.id,
+      record_type: 'feedback',
+      status: 'new',
+      created_by: null,
+      submitter_name: 'Anonymous Tester',
+      source: 'widget',
+      email: null,
+      user_id: null
+    })
+    expect(row.data).toMatchObject({ type: 'bug', project: project.id })
+    expect(row.submission).toMatchObject({ problem_description: 'button is too small', suggested_fix: 'make it bigger' })
   })
 
   it('POST /api/v1/feedback: stores an anonymous submitter\'s email when given, and rejects a malformed one', async () => {
@@ -105,9 +121,7 @@ describe('public widget endpoints', () => {
       method: 'POST',
       body: { project_id: project.id, problem_description: 'pd', submitter_name: 'Anon', submitter_email: '  anon@example.com ' }
     })
-    const rows = await sql<{ post_meta: any }[]>`SELECT post_meta FROM cards WHERE id = ${res.id}`
-    expect(rows[0]!.post_meta.submitter_email).toBe('anon@example.com')
-    expect(rows[0]!.post_meta.submitter_anonymous).toBe(true)
+    expect(await item(res.id)).toMatchObject({ email: 'anon@example.com', user_id: null })
 
     const bad = await $fetch('/api/v1/feedback', {
       method: 'POST',
@@ -131,12 +145,11 @@ describe('public widget endpoints', () => {
         method: 'POST',
         body: { project_id: project.id, problem_description: 'pd', submitter_name: 'Anon', page_url: sent }
       })
-      const rows = await sql<{ post_meta: any }[]>`SELECT post_meta FROM cards WHERE id = ${res.id}`
-      expect(rows[0]!.post_meta.page_url, sent).toBe(stored)
+      expect((await item(res.id)).submission.page_url, sent).toBe(stored)
     }
   })
 
-  it('POST /api/v1/feedback: authenticated submitter tags the card with their user id', async () => {
+  it('POST /api/v1/feedback: authenticated submitter tags the item with their user id', async () => {
     const { org } = await createFeedbackOrgWith(sql, ['admin'])
     const project = await createTestProject(sql, { org_id: org.id })
     // The submitter is NOT a member of the org (widget audience is public).
@@ -153,13 +166,10 @@ describe('public widget endpoints', () => {
       ...auth
     })
 
-    const rows = await sql<{ post_meta: any }[]>`SELECT post_meta FROM cards WHERE id = ${res.id}`
-    const meta = rows[0]!.post_meta as Record<string, any>
-    expect(meta.submitter_user_id).toBe(submitter.id)
-    expect(meta.submitter_anonymous).toBe(false)
+    expect(await item(res.id)).toMatchObject({ user_id: submitter.id, email: submitter.email.toLowerCase() })
   })
 
-  it('POST /api/v1/feedback: a signed-in submitter\'s card keeps their account email, whatever the body says', async () => {
+  it('POST /api/v1/feedback: a signed-in submitter\'s item keeps their account email, whatever the body says', async () => {
     const { org } = await createFeedbackOrgWith(sql, ['admin'])
     const project = await createTestProject(sql, { org_id: org.id })
     const submitter = await createFeedbackUser(sql, { display_name: 'External Submitter' })
@@ -169,8 +179,7 @@ describe('public widget endpoints', () => {
       body: { project_id: project.id, problem_description: 'pd', submitter_email: 'someone-else@example.com' },
       ...getAuthHeaders(submitter)
     })
-    const rows = await sql<{ post_meta: any }[]>`SELECT post_meta FROM cards WHERE id = ${res.id}`
-    expect(rows[0]!.post_meta.submitter_email).toBe(submitter.email)
+    expect((await item(res.id)).email).toBe(submitter.email.toLowerCase())
   })
 
   it('POST /api/v1/feedback: 400 missing project_id / type primary field / submitter_name (anon)', async () => {
@@ -231,46 +240,36 @@ describe('public widget endpoints', () => {
     expect(err.statusCode).toBe(404)
   })
 
-  it('GET /api/v1/feedback?project_id=X: returns only the calling user\'s submissions for the project', async () => {
-    const { org } = await createFeedbackOrgWith(sql, ['admin'])
+  it('GET /api/v1/feedback?project_id=X: returns only the calling user\'s submissions, with the team\'s messages and their page link', async () => {
+    const { org, auth: adminAuth } = await createFeedbackOrgWith(sql, ['admin'])
     const project = await createTestProject(sql, { org_id: org.id })
-    const inbox = await getColumnByName(sql, 'FEEDBACK INBOX')
     const submitter = await createFeedbackUser(sql)
-    const auth = getAuthHeaders(submitter)
+    const other = await createFeedbackUser(sql)
 
-    // Seed three cards: two from this submitter, one from someone else.
-    await createTestCard(sql, {
-      org_id: org.id,
-      project_id: project.id,
-      swimlane_id: project.default_swimlane_id,
-      column_id: inbox.id,
-      post_type: 'feedback',
-      post_meta: { submitter_user_id: submitter.id, problem_description: 'a' }
+    const submit = (who: typeof submitter, problem: string) => $fetch<{ id: string }>('/api/v1/feedback', {
+      method: 'POST',
+      body: { project_id: project.id, problem_description: problem },
+      ...getAuthHeaders(who)
     })
-    await createTestCard(sql, {
-      org_id: org.id,
-      project_id: project.id,
-      swimlane_id: project.default_swimlane_id,
-      column_id: inbox.id,
-      post_type: 'feedback',
-      post_meta: { submitter_user_id: submitter.id, problem_description: 'b' }
-    })
-    await createTestCard(sql, {
-      org_id: org.id,
-      project_id: project.id,
-      swimlane_id: project.default_swimlane_id,
-      column_id: inbox.id,
-      post_type: 'feedback',
-      post_meta: { submitter_user_id: randomUUID(), problem_description: 'c' }
+    const a = await submit(submitter, 'a')
+    await submit(submitter, 'b')
+    await submit(other, 'c')
+
+    await $fetch(`/api/feedback/items/${a.id}/messages`, {
+      method: 'POST',
+      body: { body: 'Thanks, looking at it', wait: true },
+      headers: { cookie: adminAuth.headers.cookie, 'x-active-org': org.slug }
     })
 
-    const res = await $fetch<Array<{ id: string, problem_description: string }>>(
+    const res = await $fetch<Array<{ id: string, status: string, problem_description: string, link_url: string, messages: Array<{ from_team: boolean, body: string }> }>>(
       '/api/v1/feedback',
-      { query: { project_id: project.id }, ...auth }
+      { query: { project_id: project.id }, ...getAuthHeaders(submitter) }
     )
-    expect(res.length).toBe(2)
-    const descs = res.map(r => r.problem_description).sort()
-    expect(descs).toEqual(['a', 'b'])
+    expect(res.map(r => r.problem_description).sort()).toEqual(['a', 'b'])
+    const first = res.find(r => r.id === a.id)!
+    expect(first.status).toBe('waiting')
+    expect(first.messages).toEqual([expect.objectContaining({ from_team: true, body: 'Thanks, looking at it' })])
+    expect(first.link_url).toMatch(/\/feedback\/updates\/[A-Za-z0-9_-]{43}$/)
   })
 
   it('GET /api/v1/feedback: 401 unauthenticated', async () => {
@@ -309,8 +308,6 @@ describe('public widget endpoints', () => {
     })
     expect(res.id).toBeDefined()
 
-    const rows = await sql<{ post_meta: any }[]>`SELECT post_meta FROM cards WHERE id = ${res.id}`
-    const meta = rows[0]!.post_meta as Record<string, any>
-    expect(meta.submitter_user_id).toBe(submitter.id)
+    expect((await item(res.id)).user_id).toBe(submitter.id)
   })
 })

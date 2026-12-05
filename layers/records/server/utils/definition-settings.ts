@@ -229,6 +229,10 @@ export interface RecordsFieldSetting {
   channelType?: string
   /** ref: the registered ref source (code-declared only). */
   source?: string
+  /** Set only by system writes (code-declared only). */
+  readOnly?: boolean
+  /** Long text shown as an add button while empty (code-declared only). */
+  emptyAsButton?: boolean
   settings?: Record<string, unknown>
   /** The type's due-date field (see RecordTypeSetting.dueField). */
   due?: boolean
@@ -300,6 +304,8 @@ function mergeManifestField(key: string, def: RecordsFieldDef, row: RecordFieldR
     hierarchy: def.kind === 'connection' ? def.hierarchy : undefined,
     channelType: def.channelType,
     source: def.kind === 'ref' ? def.source : undefined,
+    readOnly: def.readOnly === true ? true : undefined,
+    emptyAsButton: def.emptyAsButton === true ? true : undefined,
     settings: def.settings,
     custom: false,
     orphan: false

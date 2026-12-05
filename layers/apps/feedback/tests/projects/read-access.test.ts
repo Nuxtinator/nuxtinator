@@ -1,4 +1,4 @@
-// Board reads need feedback.read, and every feedback route honours the
+// Feedback reads need feedback.read, and every feedback route honours the
 // org's app switch.
 import { describe, it, expect, afterEach } from 'vitest'
 import { $fetch } from '@nuxt/test-utils/e2e'
@@ -9,8 +9,7 @@ import {
   addFeedbackMember,
   withOrgHeader,
   createTestProject,
-  createTestCard,
-  getColumnByName
+  createTestItem
 } from '../helpers'
 
 describe('feedback read access', () => {
@@ -23,25 +22,19 @@ describe('feedback read access', () => {
   async function seedBoard() {
     const { org, auth } = await createFeedbackOrgWith(sql, ['admin'])
     const project = await createTestProject(sql, { org_id: org.id })
-    const column = await getColumnByName(sql, 'FEEDBACK INBOX')
-    const card = await createTestCard(sql, {
-      org_id: org.id,
-      project_id: project.id,
-      swimlane_id: project.default_swimlane_id,
-      column_id: column.id
-    })
+    const item = await createTestItem(auth, org.slug, project.id)
     const readPaths = [
       '/api/feedback/projects',
       `/api/feedback/projects/${project.id}`,
-      `/api/feedback/swimlanes?project_id=${project.id}`,
-      `/api/feedback/cards?project_id=${project.id}`,
-      `/api/feedback/cards/${card.id}`,
+      `/api/feedback/projects/${project.id}/items`,
+      `/api/feedback/items/${item}/info`,
+      `/api/feedback/items/${item}/messages`,
       '/api/feedback/assignees'
     ]
     return { org, auth, readPaths }
   }
 
-  it('a member without feedback.read gets 403 on every board read', async () => {
+  it('a member without feedback.read gets 403 on every feedback read', async () => {
     const { org, readPaths } = await seedBoard()
     const roleless = await addFeedbackMember(sql, org.id, [])
     const member = await addFeedbackMember(sql, org.id, ['member'])

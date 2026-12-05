@@ -52,7 +52,7 @@ describe('permission catalog', () => {
     const res = await $fetch<{ permissions: Array<{ key: string, title: string, description: string }> }>(
       '/api/records/schema/permissions', withOrgHeader(auth, org.slug)
     )
-    expect(res.permissions.every(p => p.key.startsWith('crm.') || p.key.startsWith('records.'))).toBe(true)
+    expect(res.permissions.every(p => ['crm.', 'records.', 'feedback.'].some(ns => p.key.startsWith(ns)))).toBe(true)
     expect(res.permissions.some(p => p.key === 'records.entries.view_all')).toBe(true)
     expect(res.permissions.find(p => p.key === 'crm.contacts.view_all')).toMatchObject({
       title: 'View all contacts'

@@ -36,6 +36,10 @@ export interface RecordsFieldSetting {
   default?: unknown
   /** The type's due-date field: records with a value in it can repeat. */
   due?: boolean
+  /** Set only by the system: shown, never edited. */
+  readOnly?: boolean
+  /** Long text shown as an add button while empty. */
+  emptyAsButton?: boolean
 }
 
 /** Section map as served alongside the fields (`sections` in the response). */

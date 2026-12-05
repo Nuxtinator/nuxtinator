@@ -71,6 +71,8 @@ export interface CardsTable {
   testing_results: string | null
   post_meta: Generated<Record<string, any>>
   last_moved_at: ColumnType<Date, string | Date | undefined, string | Date>
+  /** When the card was copied to a feedback item; null until then. */
+  copied_at: ColumnType<Date | null, string | Date | null | undefined, string | Date | null>
   created_at: ColumnType<Date, string | Date | undefined, string | Date>
   updated_at: ColumnType<Date, string | Date | undefined, string | Date>
 }
@@ -93,8 +95,70 @@ export interface FeedbackAttachmentsTable {
   created_at: ColumnType<Date, string | Date | undefined, string | Date>
 }
 
+export interface FeedbackSubmittersTable {
+  id: Generated<string>
+  email: string | null
+  name: Generated<string>
+  user_id: string | null
+  link_hash: string
+  link_ciphertext: string
+  created_at: ColumnType<Date, string | Date | undefined, string | Date>
+  updated_at: ColumnType<Date, string | Date | undefined, string | Date>
+}
+
+/** What the person wrote, as the widget sent it. Never edited. */
+export interface FeedbackSubmission {
+  problem_description?: string
+  suggested_fix?: string
+  page_url?: string
+  page_path?: string
+  locale?: string
+  referrer?: string
+  client_context?: Record<string, unknown>
+}
+
+export interface FeedbackItemsTable {
+  record_id: string
+  submitter_id: string | null
+  submitter_name: Generated<string>
+  submission: ColumnType<FeedbackSubmission, FeedbackSubmission | undefined, FeedbackSubmission>
+  // Machine data an agent files with an item (repo, file, dedupe_key, ...).
+  meta: ColumnType<Record<string, unknown>, Record<string, unknown> | undefined, Record<string, unknown>>
+  source: 'widget' | 'team' | 'mcp' | 'card'
+  reply_hash: string | null
+  reply_ciphertext: string | null
+  legacy_card_id: string | null
+  last_inbound_at: ColumnType<Date | null, string | Date | null | undefined, string | Date | null>
+  last_activity_at: ColumnType<Date, string | Date | undefined, string | Date>
+  created_at: ColumnType<Date, string | Date | undefined, string | Date>
+}
+
+export type FeedbackMessageVia = 'widget' | 'email' | 'link' | 'team'
+
+export interface FeedbackMessagesTable {
+  id: Generated<string>
+  record_id: string
+  direction: 'in' | 'out'
+  author_user_id: string | null
+  author_label: Generated<string>
+  body: string
+  via: FeedbackMessageVia
+  sent_to: string | null
+  created_at: ColumnType<Date, string | Date | undefined, string | Date>
+}
+
+export interface FeedbackReadsTable {
+  record_id: string
+  user_id: string
+  read_at: ColumnType<Date, string | Date | undefined, string | Date>
+}
+
 declare global {
   interface NuxtinatorDatabaseTables {
+    feedback_submitters: FeedbackSubmittersTable
+    feedback_items: FeedbackItemsTable
+    feedback_messages: FeedbackMessagesTable
+    feedback_reads: FeedbackReadsTable
     projects: ProjectsTable
     columns: ColumnsTable
     swimlanes: SwimlanesTable

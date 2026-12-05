@@ -1,7 +1,7 @@
 // feedback_create_project driven through the real /mcp transport with an
 // issued bearer, in multi-tenant mode. Covers the create path end to end
-// (org resolution from the `org` input, board + default swimlane rows, audit
-// row) and the scope gate that keeps a read-only bearer out.
+// (org resolution from the `org` input, the project row, audit row) and the
+// scope gate that keeps a read-only bearer out.
 import { describe, it, expect, afterEach } from 'vitest'
 import {
   getHostAdminDb,
@@ -43,7 +43,7 @@ describe('MCP feedback_create_project', () => {
     await cleanupFeedbackTestData(sql)
   })
 
-  it('creates the board, its default swimlane, and an audit row', async () => {
+  it('creates the board and an audit row', async () => {
     const { user, org, token } = await setupWriter()
 
     const result = await callMcpTool(token, 'feedback_create_project', {
@@ -63,17 +63,6 @@ describe('MCP feedback_create_project', () => {
       org_id: org.id
     })
     expect(row?.post_meta).toMatchObject({ repo: 'acme/web' })
-
-    const lanes = await sql<{ id: string, name: string, is_default: boolean, org_id: string }[]>`
-      SELECT id, name, is_default, org_id FROM swimlanes WHERE project_id = ${id}
-    `
-    expect(lanes).toHaveLength(1)
-    expect(lanes[0]).toMatchObject({
-      id: result.structuredContent?.swimlane_id,
-      name: 'default',
-      is_default: true,
-      org_id: org.id
-    })
 
     const audit = await sql<{ metadata: Record<string, unknown> }[]>`
       SELECT metadata FROM activity_logs

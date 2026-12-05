@@ -14,7 +14,9 @@
     "zod": "^4.1.8"
   },
   "optionalDependencies": {
-    "@nuxtinator/core": "*"
+    "@nuxtinator/core": "*",
+    "@nuxtinator/records": "*",
+    "@nuxtinator/views": "*"
   },
   "peerDependencies": {
     "h3": "^1.0.0",
@@ -24,7 +26,9 @@
   },
   "nuxtinator": {
     "requires": {
-      "@nuxtinator/core": ">=4.4.0"
+      "@nuxtinator/core": ">=5.0.1",
+      "@nuxtinator/records": ">=0.10.0",
+      "@nuxtinator/views": ">=0.9.1"
     }
   }
 }

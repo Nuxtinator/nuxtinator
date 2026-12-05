@@ -28,16 +28,6 @@ export default defineEventHandler(async (event) => {
       .returningAll()
       .executeTakeFirstOrThrow()
 
-    await tx
-      .insertInto('swimlanes')
-      .values({
-        project_id: created.id,
-        name: 'default',
-        is_default: true,
-        position: 0
-      })
-      .execute()
-
     if (teamsInput) {
       const scope = await getFeedbackTeamScope(event, tx, ctx)
       await setContainerTeams(tx, scope, 'projects', created.id, teamsInput)

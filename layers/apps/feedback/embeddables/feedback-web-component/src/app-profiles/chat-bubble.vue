@@ -112,12 +112,13 @@ const SUB_TYPES = [
 ]
 const SUB_TYPE_LABEL = { bug: 'Bug', idea: 'Idea' }
 const STATUS_LABEL = {
-  new: 'New',
-  triage_needed: 'Triage',
+  new: 'Received',
+  waiting: 'Waiting for you',
   discussing: 'In discussion',
+  planned: 'Planned',
   in_progress: 'In progress',
-  rejected: 'Rejected',
-  accepted: 'Accepted'
+  accepted: 'Done',
+  closed: 'Closed'
 }
 const charCap = 2000
 
@@ -741,6 +742,20 @@ watch(open, (v) => {
                     </template>
                     <dt v-if="s.page_path">Page</dt>
                     <dd v-if="s.page_path">{{ s.page_path }}</dd>
+                    <template v-if="s.messages?.length">
+                      <dt>Replies</dt>
+                      <dd class="fw-item-messages">
+                        <div
+                          v-for="m in s.messages"
+                          :key="m.id"
+                          class="fw-item-message"
+                          :class="{ 'fw-item-message-team': m.from_team }"
+                        >
+                          <span class="fw-item-message-author">{{ m.author }}</span>
+                          <span class="fw-item-message-body">{{ m.body }}</span>
+                        </div>
+                      </dd>
+                    </template>
                     <dt v-if="s.attachments?.length">Attachments</dt>
                     <dd v-if="s.attachments?.length" class="fw-item-attachments">
                       <a
@@ -757,6 +772,13 @@ watch(open, (v) => {
                       </a>
                     </dd>
                   </dl>
+                  <a
+                    v-if="s.link_url && s.status !== 'accepted' && s.status !== 'closed'"
+                    :href="s.link_url"
+                    target="_blank"
+                    rel="noopener"
+                    class="fw-item-link"
+                  >Open the conversation to reply</a>
                 </div>
               </li>
             </ul>
@@ -1194,11 +1216,18 @@ watch(open, (v) => {
 .fw-item-meta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; font-size: 11px; color: #6b7280; }
 .fw-badge { padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; }
 .fw-badge-new { background: #dbeafe; color: #1d4ed8; }
-.fw-badge-triage_needed { background: #fef3c7; color: #92400e; }
+.fw-badge-waiting { background: #fef3c7; color: #92400e; }
 .fw-badge-discussing { background: #e0f2fe; color: #075985; }
+.fw-badge-planned { background: #e0e7ff; color: #3730a3; }
 .fw-badge-in_progress { background: #ede9fe; color: #5b21b6; }
-.fw-badge-rejected { background: #fee2e2; color: #991b1b; }
 .fw-badge-accepted { background: #dcfce7; color: #166534; }
+.fw-badge-closed { background: #f3f4f6; color: #374151; }
+.fw-item-messages { display: flex; flex-direction: column; gap: 6px; }
+.fw-item-message { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 8px; background: #f9fafb; }
+.fw-item-message-team { background: #f0fdf4; }
+.fw-item-message-author { font-size: 11px; font-weight: 600; color: #6b7280; }
+.fw-item-message-body { white-space: pre-wrap; }
+.fw-item-link { display: inline-block; margin-top: 10px; font-weight: 600; color: #007f45; }
 
 .fw-item-body { padding: 0 12px 12px; font-size: 12px; color: #374151; }
 .fw-item-body dl { display: grid; grid-template-columns: 90px 1fr; gap: 4px 10px; margin: 0; }

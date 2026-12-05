@@ -16,7 +16,8 @@ export interface RecordsEntriesTable {
   // Deliberately loose: which keys exist in `data` is manifest-driven; typed
   // access goes through the kernel's per-type inference, not this interface.
   data: Generated<Record<string, unknown>>
-  created_by: string
+  // Null for a record the system wrote (records_009).
+  created_by: string | null
   created_at: ColumnType<Date, Date | string | undefined, Date | string>
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>
   // The user account of the person the record describes (see crm_011).

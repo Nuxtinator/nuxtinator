@@ -2,26 +2,33 @@
  * POST /api/v1/feedback — public web component submission endpoint.
  *
  * Auth is OPTIONAL. Anonymous users can submit feedback (to reduce friction);
- * they won't be able to see their submission later in "My Submissions".
- * Authenticated users' submissions are tied to their user id so they can
- * track status over time.
+ * an email address, if they give one, gets them their own feedback page.
+ * Authenticated users' submissions are tied to their account too, so the
+ * widget's "My Submissions" lists them.
  *
  * Org membership is NOT required — anyone with a valid project_id can submit.
- * The receiving org's admin decides in the kanban dashboard whether to accept
- * (→ DOING) or reject (→ ARCHIVE).
+ * The submission becomes a New item in the project's inbox.
  *
  * Accepts both application/json and multipart/form-data (with `payload` JSON
  * part + `screenshot` / `attachments` file parts). Files upload to S3 and
- * record in feedback_attachments linked to the new card.
+ * are kept with what the person sent (SUBMISSION_FILES_KEY).
  */
 import { readBody, readMultipartFormData, getHeader } from 'h3'
 import { getWidgetAuthUser } from '../../../../utils/widget-auth'
 import { enforceWidgetRateLimit, widgetClientIp } from '../../../../utils/rate-limit'
+import { consumeRateLimit } from '#core/server/utils/rate-limit'
+import { sql } from 'kysely'
 import { withProjectOrgContext } from '#tenant/server'
+import { db } from '#core/server/utils/database'
 import { logCreate } from '#core/server/utils/activity-logger'
 import { afterCommit } from '#core/server/utils/after-commit'
+import { enqueueMail } from '#core/server/utils/mail'
 import { uploadToS3, generateSignedUrl, deleteFromS3 } from '#core/server/utils/storage'
-import { notifyNewFeedbackCard } from '../../../../utils/notify-recipients'
+import { notifyNewFeedbackItem } from '../../../../utils/notify-recipients'
+import { feedbackSystemContext } from '../../../../utils/feedback-access'
+import { createFeedbackItem, SUBMISSION_FILES_KEY, submitterLink } from '../../../../utils/feedback-items'
+import { currentOrgId } from '../../../../utils/feedback-public'
+import { buildFeedbackReceivedEmail } from '../../../../utils/reply-email'
 
 const ALLOWED_SUB_TYPES = ['bug', 'idea'] as const
 type SubType = typeof ALLOWED_SUB_TYPES[number]
@@ -171,9 +178,7 @@ export default defineEventHandler(async (event) => {
   }
   if (!authUser && !submitter_name) throw createError({ statusCode: 400, statusMessage: 'submitter_name required' })
 
-  // Submitted cards have no explicit title — the board headline tracks the
-  // primary content (the idea itself, or the bug's problem) until someone sets
-  // one. This derived string is used only as the new-card notification headline.
+  // The notification headline: the idea itself, or the bug's problem.
   const notificationTitle = (sub === 'idea' ? suggested_fix : problem_description).slice(0, 140)
 
   // Upload to S3 BEFORE the transaction so a DB hiccup doesn't leave stray
@@ -197,103 +202,101 @@ export default defineEventHandler(async (event) => {
     throw err
   }
 
-  const nowIso = new Date().toISOString()
-
-  const postMeta = {
-    feedback_sub_type: sub,
+  const submission = {
     problem_description,
     suggested_fix,
-    screenshot_url: typeof body.screenshot_url === 'string' ? body.screenshot_url : '',
     page_url: httpUrl(body.page_url),
-    page_path: typeof body.page_path === 'string' ? body.page_path : '',
-    locale: typeof body.locale === 'string' ? body.locale : '',
-    referrer: typeof body.referrer === 'string' ? body.referrer : '',
-    client_context: (body.client_context && typeof body.client_context === 'object')
-      ? body.client_context
-      : {},
-    submitter_user_id: authUser?.userId ?? null,
-    submitter_email: authUser ? (authUser.email ?? null) : (submitter_email || null),
-    submitter_name,
-    submitter_anonymous: !authUser,
-    submitted_at: nowIso,
-    has_screenshot: uploaded.some(u => u.kind === 'screenshot'),
-    attachment_count: uploaded.filter(u => u.kind === 'attachment').length
+    page_path: typeof body.page_path === 'string' ? body.page_path.slice(0, CHAR_CAP) : '',
+    locale: typeof body.locale === 'string' ? body.locale.slice(0, 40) : '',
+    referrer: typeof body.referrer === 'string' ? body.referrer.slice(0, CHAR_CAP) : '',
+    client_context: (body.client_context && typeof body.client_context === 'object' && !Array.isArray(body.client_context))
+      ? body.client_context as Record<string, unknown>
+      : {}
   }
+  const submitterEmail = authUser ? (authUser.email ?? null) : (submitter_email || null)
+  const submitterName = submitter_name || (authUser ? await accountName(authUser.userId) : '')
 
   try {
     const result = await withProjectOrgContext(event, projectId, async (tx) => {
-      const swimlane = await tx
-        .selectFrom('swimlanes')
-        .select('id')
-        .where('project_id', '=', projectId)
-        .where('is_default', '=', true)
-        .executeTakeFirst()
-
-      if (!swimlane) {
-        throw createError({ statusCode: 500, statusMessage: 'No default swimlane for project' })
-      }
-
-      // Columns are global (no RLS) but this read works inside the txn anyway.
-      const inboxColumn = await tx
-        .selectFrom('columns')
-        .select('id')
-        .where('name', '=', 'FEEDBACK INBOX')
-        .executeTakeFirst()
-
-      if (!inboxColumn) {
-        throw createError({ statusCode: 500, statusMessage: 'FEEDBACK INBOX column missing' })
-      }
-
       const project = await tx
         .selectFrom('projects')
         .select(['name', 'post_meta'])
         .where('id', '=', projectId)
         .executeTakeFirst()
+      if (!project) throw createError({ statusCode: 404, statusMessage: 'Unknown project' })
 
-      const card = await tx
-        .insertInto('cards')
-        .values({
-          project_id: projectId,
-          swimlane_id: swimlane.id,
-          column_id: inboxColumn.id,
-          post_type: 'feedback',
-          post_meta: postMeta
-        })
-        .returningAll()
-        .executeTakeFirstOrThrow()
+      const orgId = await currentOrgId(tx)
+      const { recordId, submitterId } = await createFeedbackItem(tx, feedbackSystemContext(orgId), {
+        projectId,
+        type: sub,
+        submission,
+        submitter: { email: submitterEmail, name: submitterName, userId: authUser?.userId ?? null },
+        source: 'widget',
+        meta: typeof body.screenshot_url === 'string' && body.screenshot_url ? { screenshot_url: body.screenshot_url.slice(0, CHAR_CAP) } : {}
+      }, { system: { actorLabel: submitterName ? `${submitterName} (feedback form)` : 'Feedback form' } })
 
       const attachmentRows = uploaded.length > 0
         ? await tx
-          .insertInto('feedback_attachments')
-          .values(uploaded.map(u => ({
-            card_id: card.id,
-            kind: u.kind,
+          .insertInto('records_attachments')
+          .values(uploaded.map((u, i) => ({
+            record_id: recordId,
+            field_key: SUBMISSION_FILES_KEY,
             storage_key: u.key,
             filename: u.filename,
-            mime_type: u.mime,
-            size_bytes: u.size
+            mime: u.mime,
+            size_bytes: u.size,
+            sort_order: i,
+            created_by: null
           })))
-          .returningAll()
+          .returning(['id', 'filename', 'mime', 'size_bytes', 'storage_key'])
           .execute()
         : []
 
-      // Notify the project's configured digest recipients about the new inbox
-      // card once it has committed, so a failed notice never loses the card;
+      // The person's page link, by email: at most once a day per person, and
+      // a few addresses an hour per visitor's IP. An address typed into the
+      // form isn't checked, so then the mail carries neither their name nor
+      // their words.
+      if (submitterId && submitterEmail) {
+        const recent = await tx
+          .selectFrom('feedback_items')
+          .select(sql<number>`count(*)::int`.as('n'))
+          .where('submitter_id', '=', submitterId)
+          .where('created_at', '>', sql<Date>`now() - interval '1 day'`)
+          .executeTakeFirstOrThrow()
+        const send = recent.n <= 1
+          && (!!authUser || (await consumeRateLimit('feedback.confirmation', 'ip', widgetClientIp(event), 60 * 60_000, 3)).allowed)
+        const linkUrl = send ? await submitterLink(tx, submitterId) : null
+        if (linkUrl) {
+          const appName = String(useRuntimeConfig().appName || '')
+          const mail = buildFeedbackReceivedEmail({
+            name: authUser ? submitterName : '',
+            appName,
+            projectName: project.name,
+            type: sub,
+            submission: authUser ? submission : {},
+            linkUrl
+          })
+          await enqueueMail(tx, { stream: 'system', orgId, to: submitterEmail, subject: mail.subject, html: mail.html, text: mail.text, ref: recordId })
+        }
+      }
+
+      // Notify the project's configured digest recipients about the new item
+      // once it has committed, so a failed notice never loses the feedback;
       // core's daily digest sweep turns these into one email per recipient.
-      await afterCommit(tx, scope => scope(notifyTx => notifyNewFeedbackCard(notifyTx, {
-        cardId: card.id,
+      await afterCommit(tx, scope => scope(notifyTx => notifyNewFeedbackItem(notifyTx, {
+        recordId,
         projectId,
-        cardTitle: notificationTitle,
-        projectName: project?.name ?? null,
+        title: notificationTitle,
+        projectName: project.name ?? null,
         subType: sub,
         actorId: authUser?.userId ?? null,
-        projectPostMeta: project?.post_meta
+        projectPostMeta: project.post_meta
       })))
 
-      return { card, attachmentRows }
+      return { recordId, attachmentRows }
     })
 
-    logCreate('cards', result.card.id, authUser?.userId, {
+    logCreate('feedback_items', result.recordId, authUser?.userId, {
       source: 'feedback_widget',
       project_id: projectId,
       feedback_sub_type: sub,
@@ -301,19 +304,19 @@ export default defineEventHandler(async (event) => {
       attachment_count: result.attachmentRows.length
     })
 
-    const responseAttachments = await Promise.all(result.attachmentRows.map(async (a) => ({
+    const responseAttachments = await Promise.all(result.attachmentRows.map(async a => ({
       id: a.id,
-      kind: a.kind,
+      kind: a.mime.startsWith('image/') && uploaded.find(u => u.key === a.storage_key)?.kind === 'screenshot' ? 'screenshot' : 'attachment',
       filename: a.filename,
-      mime_type: a.mime_type,
-      size_bytes: a.size_bytes,
+      mime_type: a.mime,
+      size_bytes: Number(a.size_bytes),
       url: await generateSignedUrl(a.storage_key)
     })))
 
     return {
-      id: result.card.id,
+      id: result.recordId,
       status: 'new',
-      created_at: result.card.created_at,
+      created_at: new Date().toISOString(),
       project_id: projectId,
       problem_description,
       suggested_fix,
@@ -328,3 +331,8 @@ export default defineEventHandler(async (event) => {
     throw err
   }
 })
+
+async function accountName(userId: string): Promise<string> {
+  const row = await db.selectFrom('users').select(['display_name']).where('id', '=', userId).executeTakeFirst()
+  return row?.display_name ?? ''
+}

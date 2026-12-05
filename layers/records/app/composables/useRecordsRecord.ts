@@ -27,7 +27,7 @@ export interface RecordDetail {
   fields: Record<string, unknown>
   createdAt: string
   updatedAt: string
-  createdBy: string
+  createdBy: string | null
   /** The linked user account; its name and email addresses are read-only here. */
   userId: string | null
   /** The files the record's rich text fields show as images. */

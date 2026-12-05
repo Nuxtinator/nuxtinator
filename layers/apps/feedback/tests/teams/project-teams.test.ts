@@ -11,9 +11,8 @@ import {
   addFeedbackMember,
   withOrgHeader,
   createTestProject,
-  createTestSwimlane,
-  createTestCard,
-  getColumnByName,
+  createTestItem,
+  submitTestFeedback,
   issueMcpBearer,
   callMcpTool
 } from '../helpers'
@@ -70,25 +69,11 @@ describe('feedback team-limited projects', () => {
     const dev = await createGroup(org.slug, adminH, 'test-feedback-dev', [insider.user.id])
     const ops = await createGroup(org.slug, adminH, 'test-feedback-ops', [outsider.user.id])
 
-    const inbox = await getColumnByName(sql, 'FEEDBACK INBOX')
     const project = await createTestProject(sql, { org_id: org.id, name: 'test-feedback-dev-board' })
     await limitTo(org.id, project.id, [dev.id])
-    const lane = await createTestSwimlane(sql, { org_id: org.id, project_id: project.id })
-    const card = await createTestCard(sql, {
-      org_id: org.id,
-      project_id: project.id,
-      swimlane_id: project.default_swimlane_id,
-      column_id: inbox.id,
-      post_type: 'feedback',
-      post_meta: { submitter_email: 'someone@example.com' }
-    })
+    const item = await submitTestFeedback(sql, project.id, { email: 'test-feedback-someone@example.com' })
     const open = await createTestProject(sql, { org_id: org.id, name: 'test-feedback-open-board' })
-    const openCard = await createTestCard(sql, {
-      org_id: org.id,
-      project_id: open.id,
-      swimlane_id: open.default_swimlane_id,
-      column_id: inbox.id
-    })
+    const openItem = await createTestItem(auth, org.slug, open.id)
 
     return {
       org,
@@ -100,12 +85,10 @@ describe('feedback team-limited projects', () => {
       outsiderH: withOrgHeader(outsider.auth, org.slug),
       dev,
       ops,
-      inbox,
       project,
-      lane,
-      card,
+      item,
       open,
-      openCard
+      openItem
     }
   }
 
@@ -117,30 +100,15 @@ describe('feedback team-limited projects', () => {
       ['project get', () => $fetch(`/api/feedback/projects/${p}`, h)],
       ['project patch', () => $fetch(`/api/feedback/projects/${p}`, { method: 'PATCH', body: { name: 'x' }, ...h })],
       ['project delete', () => $fetch(`/api/feedback/projects/${p}`, { method: 'DELETE', ...h })],
-      ['swimlanes list', () => $fetch(`/api/feedback/swimlanes?project_id=${p}`, h)],
-      ['swimlane create', () => $fetch('/api/feedback/swimlanes', { method: 'POST', body: { project_id: p, name: 'x' }, ...h })],
-      ['swimlane delete', () => $fetch(`/api/feedback/swimlanes/${s.lane.id}`, { method: 'DELETE', ...h })],
-      ['cards list', () => $fetch(`/api/feedback/cards?project_id=${p}`, h)],
-      ['card create', () => $fetch('/api/feedback/cards', {
-        method: 'POST',
-        body: { project_id: p, swimlane_id: s.project.default_swimlane_id, column_id: s.inbox.id, title: 'x' },
-        ...h
-      })],
-      ['card get', () => $fetch(`/api/feedback/cards/${s.card.id}`, h)],
-      ['card patch', () => $fetch(`/api/feedback/cards/${s.card.id}`, { method: 'PATCH', body: { title: 'x' }, ...h })],
-      ['card delete', () => $fetch(`/api/feedback/cards/${s.card.id}`, { method: 'DELETE', ...h })],
-      ['card move (source)', () => $fetch(`/api/feedback/cards/${s.card.id}/move`, {
-        method: 'PATCH',
-        body: { column_id: s.inbox.id, project_id: s.open.id },
-        ...h
-      })],
-      ['card move (destination)', () => $fetch(`/api/feedback/cards/${s.openCard.id}/move`, {
-        method: 'PATCH',
-        body: { column_id: s.inbox.id, project_id: p },
-        ...h
-      })],
-      ['card read', () => $fetch(`/api/feedback/cards/${s.card.id}/read`, { method: 'POST', ...h })],
-      ['card reply', () => $fetch(`/api/feedback/cards/${s.card.id}/reply`, { method: 'POST', body: { message: 'hi' }, ...h })],
+      ['inbox', () => $fetch(`/api/feedback/projects/${p}/items`, h)],
+      ['item create', () => $fetch('/api/feedback/items', { method: 'POST', body: { projectId: p, title: 'x' }, ...h })],
+      ['item info', () => $fetch(`/api/feedback/items/${s.item}/info`, h)],
+      ['item messages', () => $fetch(`/api/feedback/items/${s.item}/messages`, h)],
+      ['item message send', () => $fetch(`/api/feedback/items/${s.item}/messages`, { method: 'POST', body: { body: 'hi' }, ...h })],
+      ['item read', () => $fetch(`/api/feedback/items/${s.item}/read`, { method: 'POST', ...h })],
+      ['record get', () => $fetch(`/api/records/entries/feedback/${s.item}`, h)],
+      ['record patch', () => $fetch(`/api/records/entries/feedback/${s.item}`, { method: 'PATCH', body: { fields: { status: 'archive' } }, ...h })],
+      ['board', () => $fetch(`/api/views/builtin.feedback-board.${p}`, h)],
       ['notify picker', () => $fetch(`/api/feedback/assignees?project_id=${p}`, h)]
     ]
     for (const [label, call] of calls) {
@@ -149,13 +117,10 @@ describe('feedback team-limited projects', () => {
 
     const [project] = await sql`SELECT name FROM projects WHERE id = ${p}`
     expect(project?.name).toBe('test-feedback-dev-board')
-    const cards = await sql<{ id: string, project_id: string, title: string }[]>`
-      SELECT id, project_id, title FROM cards WHERE id IN (${s.card.id}, ${s.openCard.id})
-    `
-    expect(cards.find(c => c.id === s.card.id)).toMatchObject({ project_id: p })
-    expect(cards.find(c => c.id === s.openCard.id)).toMatchObject({ project_id: s.open.id })
-    const [lane] = await sql`SELECT id FROM swimlanes WHERE id = ${s.lane.id}`
-    expect(lane).toBeTruthy()
+    const [record] = await sql<{ status: string }[]>`SELECT status FROM records_entries WHERE id = ${s.item}`
+    expect(record?.status).toBe('new')
+    const messages = await sql`SELECT id FROM feedback_messages WHERE record_id = ${s.item}`
+    expect(messages.length).toBe(0)
   })
 
   it('leaves the project out of lists for someone off the team and shows it to the team', async () => {
@@ -182,21 +147,24 @@ describe('feedback team-limited projects', () => {
     expect(meta?.post_meta.sort_order).toBeUndefined()
 
     await $fetch(`/api/feedback/projects/${s.project.id}`, s.insiderH)
-    await $fetch(`/api/feedback/swimlanes?project_id=${s.project.id}`, s.insiderH)
-    const cards = await $fetch<{ id: string }[]>(`/api/feedback/cards?project_id=${s.project.id}`, s.insiderH)
-    expect(cards.map(c => c.id)).toEqual([s.card.id])
-    await $fetch(`/api/feedback/cards/${s.card.id}`, s.insiderH)
+    const inbox = await $fetch<{ items: { id: string }[] }>(`/api/feedback/projects/${s.project.id}/items`, s.insiderH)
+    expect(inbox.items.map(c => c.id)).toEqual([s.item])
+    await $fetch(`/api/feedback/items/${s.item}/info`, s.insiderH)
   })
 
   it('lets an admin off the team see the project only with show all teams', async () => {
     const s = await setup()
 
     expect(await status($fetch(`/api/feedback/projects/${s.project.id}`, s.adminH))).toBe(404)
+    for (const path of ['info', 'messages', 'ai-context']) {
+      expect(await status($fetch(`/api/feedback/items/${s.item}/${path}`, s.adminH)), path).toBe(404)
+    }
     const plain = await $fetch<{ id: string }[]>('/api/feedback/projects', s.adminH)
     expect(plain.map(x => x.id)).not.toContain(s.project.id)
 
     await $fetch(`/api/feedback/projects/${s.project.id}`, showAll(s.adminH))
-    await $fetch(`/api/feedback/cards/${s.card.id}`, showAll(s.adminH))
+    await $fetch(`/api/feedback/projects/${s.project.id}/items`, showAll(s.adminH))
+    await $fetch(`/api/feedback/items/${s.item}/info`, showAll(s.adminH))
     const all = await $fetch<{ id: string }[]>('/api/feedback/projects', showAll(s.adminH))
     expect(all.map(x => x.id)).toContain(s.project.id)
 
@@ -216,26 +184,27 @@ describe('feedback team-limited projects', () => {
 
     const cards = await callMcpTool(token, 'feedback_list_cards', { org })
     const cardIds = (cards.structuredContent?.cards as { id: string }[]).map(c => c.id)
-    expect(cardIds).toContain(s.openCard.id)
-    expect(cardIds).not.toContain(s.card.id)
+    expect(cardIds).toContain(s.openItem)
+    expect(cardIds).not.toContain(s.item)
 
     const refused: Array<[string, Record<string, unknown>]> = [
       ['feedback_list_cards', { org, project_id: s.project.id }],
       ['feedback_create_card', { org, project_id: s.project.id, title: 'x' }],
-      ['feedback_move_card', { org, card_id: s.card.id, column: 'TODO' }],
-      ['feedback_update_card', { org, card_id: s.card.id, title: 'x' }]
+      ['feedback_move_card', { org, card_id: s.item, column: 'TODO' }],
+      ['feedback_update_card', { org, card_id: s.item, title: 'x' }]
     ]
     for (const [tool, args] of refused) {
       const res = await callMcpTool(token, tool, args)
       expect(res.isError, tool).toBe(true)
       expect(res.content[0]?.text, tool).toMatch(/not found/i)
     }
-    const [card] = await sql<{ title: string, column_id: string }[]>`SELECT title, column_id FROM cards WHERE id = ${s.card.id}`
-    expect(card).toMatchObject({ title: s.card.title, column_id: s.inbox.id })
+    const [record] = await sql<{ name: string, status: string }[]>`SELECT name, status FROM records_entries WHERE id = ${s.item}`
+    expect(record).toMatchObject({ status: 'new' })
+    expect(record!.name).not.toBe('x')
 
     const insiderToken = await issueMcpBearer(sql, s.insider.user.id, ['feedback.read'])
     const insiderCards = await callMcpTool(insiderToken, 'feedback_list_cards', { org, project_id: s.project.id })
-    expect((insiderCards.structuredContent?.cards as { id: string }[]).map(c => c.id)).toEqual([s.card.id])
+    expect((insiderCards.structuredContent?.cards as { id: string }[]).map(c => c.id)).toEqual([s.item])
   })
 
   it('creates a team-limited board through MCP by team name', async () => {
@@ -360,23 +329,16 @@ describe('feedback team-limited projects', () => {
     expect(ids).not.toContain(s.outsider.user.id)
   })
 
-  it('refuses a swimlane from another project', async () => {
+  it('refuses moving an item into a project the caller can\'t see', async () => {
     const s = await setup()
-    const h = s.insiderH
-    const create = $fetch('/api/feedback/cards', {
-      method: 'POST',
-      body: { project_id: s.open.id, swimlane_id: s.lane.id, column_id: s.inbox.id, title: 'stray' },
-      ...h
-    })
-    expect(await status(create)).toBe(400)
-    expect(await status($fetch(`/api/feedback/cards/${s.openCard.id}`, { method: 'PATCH', body: { swimlane_id: s.lane.id }, ...h }))).toBe(400)
-    expect(await status($fetch(`/api/feedback/cards/${s.openCard.id}/move`, {
+    const moved = $fetch(`/api/records/entries/feedback/${s.openItem}`, {
       method: 'PATCH',
-      body: { column_id: s.inbox.id, swimlane_id: s.lane.id, project_id: s.open.id },
-      ...h
-    }))).toBe(400)
-    const [card] = await sql<{ swimlane_id: string }[]>`SELECT swimlane_id FROM cards WHERE id = ${s.openCard.id}`
-    expect(card!.swimlane_id).toBe(s.open.default_swimlane_id)
+      body: { fields: { project: s.project.id } },
+      ...s.outsiderH
+    })
+    expect(await status(moved)).toBe(400)
+    const [record] = await sql<{ project: string }[]>`SELECT data->>'project' AS project FROM records_entries WHERE id = ${s.openItem}`
+    expect(record!.project).toBe(s.open.id)
   })
 
   it('takes widget feedback into a team-limited project', async () => {
@@ -385,8 +347,8 @@ describe('feedback team-limited projects', () => {
       method: 'POST',
       body: { project_id: s.project.id, problem_description: 'from the widget', submitter_name: 'Tester', feedback_sub_type: 'bug' }
     })
-    const [card] = await sql`SELECT project_id FROM cards WHERE id = ${res.id}`
-    expect(card?.project_id).toBe(s.project.id)
+    const [record] = await sql<{ project: string }[]>`SELECT data->>'project' AS project FROM records_entries WHERE id = ${res.id}`
+    expect(record?.project).toBe(s.project.id)
   })
 
   it('blocks deleting a team or switching to audiences while a project uses it', async () => {

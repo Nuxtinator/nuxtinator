@@ -11,6 +11,8 @@ const props = defineProps<{
   activity: RecordsActivityItem
   /** Merged field settings of the record's type. */
   fields: RecordsFieldSetting[]
+  /** One muted line with a dot, for a conversation timeline. */
+  compact?: boolean
 }>()
 
 const { userName } = useRecordsUsers()
@@ -90,12 +92,42 @@ const sentence = computed(() => {
   }
 })
 
+// The one-line form: the new value in the sentence, no before-and-after line.
+const compactSentence = computed(() => {
+  const a = props.activity
+  if (a.action !== 'field_changed') return a.note ? `${sentence.value}: ${a.note}` : sentence.value
+  const def = fieldDef.value
+  if (def?.kind === 'rich_text' || def?.kind === 'textarea') return `edited ${fieldLabel.value}`
+  const empty = a.newValue === null || a.newValue === undefined || a.newValue === '' || (Array.isArray(a.newValue) && a.newValue.length === 0)
+  if (empty) return `cleared ${fieldLabel.value}`
+  const value = formatSnapshot(a.newValue)
+  return def?.column === 'status' ? `moved this to ${value}` : `set ${fieldLabel.value} to ${value}`
+})
+
 // A rich text change shows no before and after: whole documents on one line each say nothing.
 const showValues = computed(() => props.activity.action === 'field_changed' && fieldDef.value?.kind !== 'rich_text')
 </script>
 
 <template>
-  <div class="flex gap-3 px-4 py-3">
+  <div
+    v-if="compact"
+    class="flex items-center gap-3 py-1.5 text-[13px] text-(--ui-text-muted)"
+  >
+    <span class="relative z-10 ms-2.5 size-3 shrink-0 rounded-full border-2 border-(--ui-border-accented) bg-(--ui-bg)" />
+    <p class="min-w-0 break-words">
+      <span class="font-medium text-(--ui-text-toned)">{{ activity.actorName }}</span>
+      {{ compactSentence }}
+      <span
+        v-if="activity.viaClient"
+        class="whitespace-nowrap"
+      > · via {{ activity.viaClient }}</span>
+      <span class="whitespace-nowrap"> · <RelativeTime :value="activity.createdAt" /></span>
+    </p>
+  </div>
+  <div
+    v-else
+    class="flex gap-3 px-4 py-3"
+  >
     <div class="mt-0.5 grid place-items-center size-6 shrink-0 rounded-full bg-(--ui-bg-elevated)">
       <UIcon
         :name="icon"

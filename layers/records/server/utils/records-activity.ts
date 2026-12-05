@@ -29,6 +29,8 @@ export interface RecordsActivityOpts {
   note?: string
   /** Display name for system/magic-link actors; wins over user-name resolution. */
   actorLabel?: string
+  /** The acting user in place of `ctx.userId`; null for a system actor. */
+  actorUserId?: string | null
 }
 
 export async function recordRecordsActivity(
@@ -42,7 +44,7 @@ export async function recordRecordsActivity(
     .insertInto('records_activity')
     .values({
       record_id: recordId,
-      actor_user_id: ctx.userId,
+      actor_user_id: opts.actorUserId === undefined ? ctx.userId : opts.actorUserId,
       actor_label: opts.actorLabel ?? null,
       action,
       field_key: opts.fieldKey ?? null,

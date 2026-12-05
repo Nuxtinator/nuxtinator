@@ -172,7 +172,7 @@ async function sharedBeyondCaller(tx: Tx, ctx: TenantContext, ids: string[]): Pr
     .select(['id', 'record_type', 'created_by'])
     .where('id', 'in', ids)
     .execute()
-  if (rows.some(r => r.created_by !== ctx.userId)) return true
+  if (rows.some(r => r.created_by !== null && r.created_by !== ctx.userId)) return true
   const shared = await tx
     .selectFrom('records_shares')
     .select('record_id')

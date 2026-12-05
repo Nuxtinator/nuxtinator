@@ -12,7 +12,7 @@
 import type postgres from 'postgres'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { expect } from 'vitest'
-import { url as nuxtUrl } from '@nuxt/test-utils/e2e'
+import { $fetch, url as nuxtUrl } from '@nuxt/test-utils/e2e'
 import {
   createTestUser,
   getAuthHeaders,
@@ -20,6 +20,7 @@ import {
   type TestUser,
   createTestOrg,
   addTestMembership,
+  withOrgHeader,
   type TestOrg
 } from '@nuxtinator/tenancy/test-helpers'
 
@@ -72,77 +73,66 @@ export async function addFeedbackMember(
   return { user, auth: getAuthHeaders(user) }
 }
 
-// Seed a project + its default swimlane in one shot. Mirrors what the
-// POST /api/feedback/projects route does so the rest of the API surface
-// works against this seed without round-tripping through the create route
-// as test setup.
+// Seed a project directly, the way POST /api/feedback/projects makes one.
 export async function createTestProject(
   sql: ReturnType<typeof postgres>,
   opts: { org_id: string, name?: string, description?: string | null }
-): Promise<{ id: string, name: string, default_swimlane_id: string }> {
+): Promise<{ id: string, name: string }> {
   const id = randomUUID()
-  const swimlaneId = randomUUID()
   const name = opts.name ?? `test-feedback-project-${randomUUID().slice(0, 8)}`
   await sql`
     INSERT INTO projects (id, name, description, org_id)
     VALUES (${id}, ${name}, ${opts.description ?? null}, ${opts.org_id})
   `
-  await sql`
-    INSERT INTO swimlanes (id, project_id, name, is_default, position, org_id)
-    VALUES (${swimlaneId}, ${id}, 'default', true, 0, ${opts.org_id})
-  `
-  return { id, name, default_swimlane_id: swimlaneId }
-}
-
-// Seed an extra (non-default) swimlane on a project.
-export async function createTestSwimlane(
-  sql: ReturnType<typeof postgres>,
-  opts: { org_id: string, project_id: string, name?: string, position?: number }
-): Promise<{ id: string, name: string }> {
-  const id = randomUUID()
-  const name = opts.name ?? `test-feedback-lane-${randomUUID().slice(0, 8)}`
-  await sql`
-    INSERT INTO swimlanes (id, project_id, name, is_default, position, org_id)
-    VALUES (${id}, ${opts.project_id}, ${name}, false, ${opts.position ?? 999}, ${opts.org_id})
-  `
   return { id, name }
 }
 
-// Seed a card in the given project/swimlane/column. Returns the new card id.
-export async function createTestCard(
+// File a feedback item the way a site visitor does: an anonymous widget
+// submission. Returns the item's record id. Clears the widget's per-IP
+// rate-limit rows first so a test can file several.
+export async function submitTestFeedback(
   sql: ReturnType<typeof postgres>,
-  opts: {
-    org_id: string
-    project_id: string
-    swimlane_id: string
-    column_id: string
-    title?: string
-    post_type?: 'task' | 'feature' | 'bug' | 'artifact' | 'feedback'
-    post_meta?: Record<string, any>
-  }
-): Promise<{ id: string, title: string }> {
-  const id = randomUUID()
-  const title = opts.title ?? `test-feedback-card-${randomUUID().slice(0, 8)}`
-  const postType = opts.post_type ?? 'task'
-  const postMeta = opts.post_meta ?? {}
-  await sql`
-    INSERT INTO cards (id, project_id, swimlane_id, column_id, title, post_type, post_meta, org_id)
-    VALUES (${id}, ${opts.project_id}, ${opts.swimlane_id}, ${opts.column_id}, ${title}, ${postType}, ${sql.json(postMeta)}, ${opts.org_id})
-  `
-  return { id, title }
+  projectId: string,
+  opts: { name?: string, email?: string | null, problem?: string, idea?: string, type?: 'bug' | 'idea' } = {}
+): Promise<string> {
+  await sql`DELETE FROM activity_logs WHERE event_type LIKE 'ratelimit.feedback%'`
+  const type = opts.type ?? 'bug'
+  const res = await $fetch<{ id: string }>('/api/v1/feedback', {
+    method: 'POST',
+    body: {
+      project_id: projectId,
+      feedback_sub_type: type,
+      problem_description: opts.problem ?? (type === 'bug' ? `test-feedback problem ${randomUUID().slice(0, 6)}` : ''),
+      suggested_fix: opts.idea ?? (type === 'idea' ? `test-feedback idea ${randomUUID().slice(0, 6)}` : ''),
+      submitter_name: opts.name ?? 'Test Submitter',
+      ...(opts.email === null ? {} : { submitter_email: opts.email ?? `test-feedback-sub-${randomUUID().slice(0, 8)}@example.com` })
+    }
+  })
+  return res.id
 }
 
-// Look up a global column by its canonical name. Columns are seeded by the
-// `feedback_002_create_columns` migration so the lookup is deterministic.
-export async function getColumnByName(
-  sql: ReturnType<typeof postgres>,
-  name: string
-): Promise<{ id: string, name: string, position: number }> {
-  const rows = await sql<{ id: string, name: string, position: number }[]>`
-    SELECT id, name, position FROM columns WHERE name = ${name}
-  `
-  if (rows.length === 0) throw new Error(`column "${name}" not found (migrations may not have run)`)
-  return rows[0]!
+// File an item as a member of the project's org (POST /api/feedback/items).
+export async function createTestItem(
+  auth: AuthHeaders,
+  orgSlug: string,
+  projectId: string,
+  opts: { title?: string, type?: string } = {}
+): Promise<string> {
+  const res = await $fetch<{ id: string }>('/api/feedback/items', {
+    method: 'POST',
+    body: { projectId, title: opts.title ?? `test-feedback-item-${randomUUID().slice(0, 8)}`, type: opts.type ?? 'task' },
+    ...withOrgHeader(auth, orgSlug)
+  })
+  return res.id
+}
+
+// The token in a submitter's feedback page link, read the way a team member
+// sees it (GET /api/feedback/items/:id/info).
+export async function submitterLinkToken(auth: AuthHeaders, orgSlug: string, recordId: string): Promise<{ token: string, submitterId: string }> {
+  const info = await $fetch<{ submitter: { id: string, linkUrl: string | null } | null }>(`/api/feedback/items/${recordId}/info`, withOrgHeader(auth, orgSlug))
+  const url = info.submitter?.linkUrl
+  if (!url) throw new Error('item has no submitter link')
+  return { token: url.split('/feedback/updates/')[1]!, submitterId: info.submitter!.id }
 }
 
 // --- MCP over the real /mcp transport ---
@@ -217,6 +207,20 @@ export async function callMcpTool(
 // We delete tenant-scoped rows first (children → parents), then let the orgs
 // cascade catch any stragglers when tenancy's cleanup runs.
 export async function cleanupFeedbackTestData(sql: ReturnType<typeof postgres>): Promise<void> {
+  // Feedback items are records of the `feedback` type; their feedback rows,
+  // messages and reads cascade off the record.
+  await sql`
+    DELETE FROM records_entries
+    WHERE record_type = 'feedback'
+      AND org_id IN (SELECT id FROM orgs WHERE slug LIKE 'test-feedback-%' OR slug LIKE 'test-tenancy-%')
+  `
+  for (const table of ['feedback_reads', 'feedback_messages', 'feedback_items', 'feedback_submitters']) {
+    await sql`
+      DELETE FROM ${sql(table)}
+      WHERE org_id IN (SELECT id FROM orgs WHERE slug LIKE 'test-feedback-%' OR slug LIKE 'test-tenancy-%')
+    `
+  }
+
   // Wipe via orgs first — every feedback table has org_id ON DELETE CASCADE
   // (from feedback_T010_enable_tenancy.ts), so this wipes the lot in one shot.
   // BUT the orgs we want to nuke aren't deleted yet — only the rows whose

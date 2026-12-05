@@ -1,6 +1,6 @@
 // Projects CRUD: list / create / read / patch / delete + reorder. Covers
 // auth gating, permission gating, RLS isolation, and side-effects on the
-// projects/swimlanes tables.
+// projects table.
 import { describe, it, expect, afterEach } from 'vitest'
 import { $fetch } from '@nuxt/test-utils/e2e'
 import {
@@ -9,7 +9,8 @@ import {
   createFeedbackOrgWith,
   addFeedbackMember,
   withOrgHeader,
-  createTestProject
+  createTestProject,
+  submitTestFeedback
 } from '../helpers'
 
 describe('feedback projects CRUD', () => {
@@ -19,7 +20,7 @@ describe('feedback projects CRUD', () => {
     await cleanupFeedbackTestData(sql)
   })
 
-  it('POST /api/feedback/projects: admin creates a project; row + default swimlane land in DB', async () => {
+  it('POST /api/feedback/projects: admin creates a project; the row lands in DB', async () => {
     const { org, auth } = await createFeedbackOrgWith(sql, ['admin'])
     const name = `test-feedback-proj-${Math.random().toString(36).slice(2, 8)}`
 
@@ -38,13 +39,6 @@ describe('feedback projects CRUD', () => {
     expect(projRows.length).toBe(1)
     expect(projRows[0]!.org_id).toBe(org.id)
     expect(projRows[0]!.description).toBe('hello')
-
-    // The handler also auto-creates a default swimlane.
-    const laneRows = await sql<{ id: string, is_default: boolean }[]>`
-      SELECT id, is_default FROM swimlanes WHERE project_id = ${res.id}
-    `
-    expect(laneRows.length).toBe(1)
-    expect(laneRows[0]!.is_default).toBe(true)
   })
 
   it('POST: rejects empty name with 400', async () => {
@@ -160,9 +154,10 @@ describe('feedback projects CRUD', () => {
     expect(err.statusCode).toBe(404)
   })
 
-  it('DELETE /:id: removes the project; cascade wipes swimlanes', async () => {
+  it('DELETE /:id: removes the project and its feedback items', async () => {
     const { org, auth } = await createFeedbackOrgWith(sql, ['admin'])
     const project = await createTestProject(sql, { org_id: org.id })
+    const item = await submitTestFeedback(sql, project.id)
 
     const res = await $fetch<{ success: boolean }>(`/api/feedback/projects/${project.id}`, {
       method: 'DELETE',
@@ -172,8 +167,10 @@ describe('feedback projects CRUD', () => {
 
     const projRows = await sql<{ id: string }[]>`SELECT id FROM projects WHERE id = ${project.id}`
     expect(projRows.length).toBe(0)
-    const laneRows = await sql<{ id: string }[]>`SELECT id FROM swimlanes WHERE project_id = ${project.id}`
-    expect(laneRows.length).toBe(0)
+    const items = await sql`SELECT id FROM records_entries WHERE id = ${item}`
+    expect(items.length).toBe(0)
+    const rows = await sql`SELECT record_id FROM feedback_items WHERE record_id = ${item}`
+    expect(rows.length).toBe(0)
   })
 
   it('DELETE /:id: 404 when project not found', async () => {

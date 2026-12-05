@@ -55,7 +55,8 @@ export interface RecordsHydratedRecord {
   recordType: string
   name: string
   status: string | null
-  createdBy: string
+  /** Null for a record the system wrote (ApplyFieldPatchOpts.system). */
+  createdBy: string | null
   createdAt: Date
   updatedAt: Date
   /** The linked user account, whose name and email addresses the record shows. */
@@ -603,7 +604,7 @@ async function applyEntriesOp(tx: Tx, recordId: string, def: RecordsFieldSetting
 
 async function applyUserRefsOp(
   tx: Tx,
-  ctx: TenantContext,
+  actorId: string | null,
   recordId: string,
   def: RecordsFieldSetting,
   list: ParsedList
@@ -644,7 +645,7 @@ async function applyUserRefsOp(
       record_id: recordId,
       field_key: def.key,
       user_id: userId,
-      created_by: ctx.userId
+      created_by: actorId
     })))
     .onConflict(oc => oc.doNothing())
     .execute()
@@ -891,6 +892,12 @@ export interface ApplyFieldPatchOpts {
    * write also notifies whoever it newly names in such a field.
    */
   sharing?: RecordsSharingMode
+  /**
+   * A write the system makes rather than a person (a public form, an import):
+   * a new record gets no creator, and its activity rows show `actorLabel`
+   * instead of a user. Implies no `sharing`.
+   */
+  system?: { actorLabel: string }
 }
 
 // One pipeline for create (recordId null) and update. Returns the record as
@@ -933,6 +940,9 @@ export async function applyFieldPatch(
     const def = defsByKey.get(key)
     if (!def || def.orphan) {
       throw createError({ statusCode: 400, statusMessage: `Unknown field: ${key}` })
+    }
+    if (def.readOnly && !opts.system) {
+      throw createError({ statusCode: 400, statusMessage: `${def.label} can't be changed.` })
     }
     if (def.storage === 'promoted' || def.storage === 'jsonb') {
       scalarOps.set(key, validateScalar(def, raw))
@@ -997,7 +1007,7 @@ export async function applyFieldPatch(
         name: name.trim(),
         status: status ?? null,
         data: sql<Record<string, unknown>>`${JSON.stringify(data)}::text::jsonb`,
-        created_by: ctx.userId,
+        created_by: opts.system ? null : ctx.userId,
         ...(isClosedStatus(closingRules, status) ? { closed_at: sql`now()` } : {})
       })
       .returning('id')
@@ -1057,7 +1067,7 @@ export async function applyFieldPatch(
         await applyEntriesOp(tx, id, def, list)
         break
       case 'user_refs':
-        await applyUserRefsOp(tx, ctx, id, def, list)
+        await applyUserRefsOp(tx, opts.system ? null : ctx.userId, id, def, list)
         break
       case 'connections':
         if (hierarchy && def.hierarchy) {
@@ -1117,8 +1127,9 @@ export async function applyFieldPatch(
     await notifyNewMentions(tx, ctx, { key: typeKey, labelSingular: type.labelSingular, app: type.manifest?.app }, record, oldRecord, richTextKeys)
   }
 
+  const actor = opts.system ? { actorUserId: null, actorLabel: opts.system.actorLabel } : {}
   if (isCreate) {
-    await recordRecordsActivity(tx, ctx, id, 'created', { new: { name: record.name } })
+    await recordRecordsActivity(tx, ctx, id, 'created', { new: { name: record.name }, ...actor })
   } else {
     for (const key of [...scalarOps.keys(), ...listOps.keys()]) {
       // Storage drivers write their own activity rows.
@@ -1127,7 +1138,7 @@ export async function applyFieldPatch(
       const before = activityValue(def, oldRecord!.fields[key] ?? null)
       const after = activityValue(def, record.fields[key] ?? null)
       if (JSON.stringify(before) !== JSON.stringify(after)) {
-        await recordRecordsActivity(tx, ctx, id, 'field_changed', { fieldKey: key, old: before, new: after })
+        await recordRecordsActivity(tx, ctx, id, 'field_changed', { fieldKey: key, old: before, new: after, ...actor })
       }
     }
   }

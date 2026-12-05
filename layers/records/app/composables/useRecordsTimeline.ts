@@ -61,6 +61,7 @@ export function useRecordsTimeline(typeKey: MaybeRefOrGetter<string>, recordId: 
 
   // Bumped on every reset so in-flight responses for a previous record drop.
   let epoch = 0
+  let loadedFor = ''
 
   const baseUrl = () => `/api/records/entries/${toValue(typeKey)}/${toValue(recordId)}`
 
@@ -76,14 +77,21 @@ export function useRecordsTimeline(typeKey: MaybeRefOrGetter<string>, recordId: 
     })
   }
 
-  /** Resets both streams and fetches their first pages. */
+  /**
+   * Fetches both streams' first pages. Reloading the same record keeps the
+   * shown entries until the new pages arrive, so the timeline doesn't flicker.
+   */
   async function refresh(): Promise<void> {
     if (!toValue(typeKey) || !toValue(recordId)) return
     const requestEpoch = ++epoch
-    comments.value = []
-    activity.value = []
-    commentsCursor.value = null
-    activityCursor.value = null
+    const key = `${toValue(typeKey)}:${toValue(recordId)}`
+    if (key !== loadedFor) {
+      comments.value = []
+      activity.value = []
+      commentsCursor.value = null
+      activityCursor.value = null
+      loadedFor = key
+    }
     pending.value = true
     try {
       const [commentPage, activityPage] = await Promise.all([fetchComments(), fetchActivity()])
@@ -131,6 +139,19 @@ export function useRecordsTimeline(typeKey: MaybeRefOrGetter<string>, recordId: 
     }
   }
 
+  // Frontier cut: each stream is only complete down to its oldest loaded
+  // row. Streams arrive newest-first, so that row is the last element. Null
+  // when both streams are fully loaded.
+  const frontier = computed<string | null>(() => {
+    const frontiers: string[] = []
+    const oldestComment = comments.value[comments.value.length - 1]
+    if (commentsCursor.value && oldestComment) frontiers.push(oldestComment.createdAt)
+    const oldestActivity = activity.value[activity.value.length - 1]
+    if (activityCursor.value && oldestActivity) frontiers.push(oldestActivity.createdAt)
+    if (frontiers.length === 0) return null
+    return frontiers.reduce((a, b) => (a > b ? a : b))
+  })
+
   const entries = computed<RecordsTimelineEntry[]>(() => {
     const merged: RecordsTimelineEntry[] = [
       ...comments.value.map(c => ({ kind: 'comment' as const, id: `comment:${c.id}`, createdAt: c.createdAt, comment: c })),
@@ -139,16 +160,8 @@ export function useRecordsTimeline(typeKey: MaybeRefOrGetter<string>, recordId: 
     // ISO timestamps compare correctly as strings; ties break on id so the
     // order is stable across reloads.
     merged.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
-    // Frontier cut: each stream is only complete down to its oldest loaded
-    // row. Streams arrive newest-first, so that row is the last element.
-    const frontiers: string[] = []
-    const oldestComment = comments.value[comments.value.length - 1]
-    if (commentsCursor.value && oldestComment) frontiers.push(oldestComment.createdAt)
-    const oldestActivity = activity.value[activity.value.length - 1]
-    if (activityCursor.value && oldestActivity) frontiers.push(oldestActivity.createdAt)
-    if (frontiers.length === 0) return merged
-    const cut = frontiers.reduce((a, b) => (a > b ? a : b))
-    return merged.filter(e => e.createdAt >= cut)
+    const cut = frontier.value
+    return cut ? merged.filter(e => e.createdAt >= cut) : merged
   })
 
   const hasMore = computed(() => commentsCursor.value !== null || activityCursor.value !== null)
@@ -187,5 +200,5 @@ export function useRecordsTimeline(typeKey: MaybeRefOrGetter<string>, recordId: 
     { immediate: true }
   )
 
-  return { entries, hasMore, pending, error, loadOlder, post, editComment, removeComment, refresh }
+  return { entries, frontier, hasMore, pending, error, loadOlder, post, editComment, removeComment, refresh }
 }

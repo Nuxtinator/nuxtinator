@@ -96,7 +96,7 @@ interface DueRow {
   record_type: string
   name: string
   status: string | null
-  created_by: string
+  created_by: string | null
 }
 
 // Who a reminder goes to: the record's assignees, else whoever set it (else
@@ -113,7 +113,11 @@ async function recipientsOf(tx: Tx, org: OrgScope | null, row: DueRow): Promise<
       .execute()
     userIds = [...new Set(refs.map(r => r.user_id))]
   }
-  if (userIds.length === 0) userIds = [row.set_by ?? row.created_by]
+  if (userIds.length === 0) {
+    const fallback = row.set_by ?? row.created_by
+    if (!fallback) return []
+    userIds = [fallback]
+  }
   return await recordsUsersWhoSee(tx, sweepContext(org, userIds[0]!), row.record_type, row.record_id, userIds)
 }
 

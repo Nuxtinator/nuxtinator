@@ -174,6 +174,8 @@ hierarchy) on a record above it — is compiled into every list/detail query in
 (default `records`) gates its records the way a route's `appId` would
 (`requireRecordType`).
 
+**System writes have no creator.** A widget submission or a converted legacy row isn't a person's write, so `applyFieldPatch(…, { system: { actorLabel } })` leaves `created_by` null (records_009) and its activity rows carry the label with no actor. Using the submitter's own account was rejected: they're often not a member of the org, and `created_by` is `ON DELETE restrict`, so it would stop them deleting their account. A null creator grants nobody visibility.
+
 **Three history streams, deliberately separate.** `records_activity` = the display
 timeline (full old/new jsonb, no truncation — D.T's 250-char lesson; `actor_label` and
 `note` support system/magic-link actors and non-field events; cascades with the

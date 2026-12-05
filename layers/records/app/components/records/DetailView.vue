@@ -28,6 +28,15 @@ const props = defineProps<{
   recordId: string
   /** Shown inside a dialog rather than as a page. */
   embedded?: boolean
+  /** Where the back link goes, in place of the referrer or the type's list. */
+  backTo?: string
+  backLabel?: string
+  /** On a narrow screen, the timeline comes before the fields sidebar. */
+  timelineFirst?: boolean
+  /** No status badge under the name, for a page that shows the status elsewhere. */
+  hideStatusBadge?: boolean
+  /** Long text fields are sidebar rows (stacked, an add button while empty), for a record whose main column is a conversation. */
+  textInSidebar?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -85,8 +94,8 @@ if (!props.embedded) useHead({ title: () => record.value?.name || undefined })
 // deep link) has none, so it falls back to its type's list, which the label
 // also reflects. SSR is off, so history is always readable.
 const referrer = computed(() => window.history.state?.back as string | null)
-const backTo = computed(() => referrer.value ?? typePath(typeKey.value))
-const backLabel = computed(() => referrer.value ? 'Back' : typeInfo.value?.label ?? 'Back')
+const backTo = computed(() => props.backTo ?? referrer.value ?? typePath(typeKey.value))
+const backLabel = computed(() => props.backLabel ?? (referrer.value ? 'Back' : typeInfo.value?.label ?? 'Back'))
 
 // Server-evaluated capability flags for this record (see RecordCapabilities).
 const canEdit = computed(() => record.value?.capabilities.canEdit ?? false)
@@ -103,6 +112,15 @@ const timeline = ref<{ refresh: () => Promise<void> } | null>(null)
 function refreshTimeline() {
   timeline.value?.refresh()
 }
+
+// For a page that changes the record through its own routes (a feedback
+// item's message moving it to Pending): reload the record and its timeline.
+defineExpose({
+  refresh: async () => {
+    await refresh()
+    refreshTimeline()
+  }
+})
 
 const statusField = computed(() =>
   fieldSettings.value?.fields.find(f => f.column === 'status') ?? null
@@ -134,7 +152,21 @@ const visibleFields = computed(() =>
 
 // Long text gets the main column's width; every other field is a sidebar row.
 const isLongText = (f: RecordsFieldSetting) => (f.kind === 'textarea' || f.kind === 'rich_text') && !getRecordsFieldWidget(f.kind)
-const longTextFields = computed(() => visibleFields.value.filter(isLongText))
+// A long text marked emptyAsButton is an add button while empty, until opened.
+const openedLongText = ref(new Set<string>())
+watch(recordId, () => {
+  openedLongText.value = new Set()
+})
+const longTextFields = computed(() => props.textInSidebar
+  ? []
+  : visibleFields.value.filter(f => isLongText(f)
+    && (!f.emptyAsButton || openedLongText.value.has(f.key) || !recordsFieldIsEmpty(fieldValue(f)))))
+const longTextButtons = computed(() => canEdit.value && !props.textInSidebar
+  ? visibleFields.value.filter(f => isLongText(f) && f.emptyAsButton && !longTextFields.value.includes(f))
+  : [])
+function openLongText(key: string) {
+  openedLongText.value = new Set([...openedLongText.value, key])
+}
 
 // The records under this one (of its own type or another) are a list in the
 // main column instead of a sidebar row. Each child points at its parent
@@ -161,7 +193,7 @@ const imageUploadUrl = computed(() => canEdit.value
 const sectionGroups = computed<SectionGroup[]>(() => {
   const def = fieldSettings.value
   if (!def) return []
-  const visible = visibleFields.value.filter(f => !isLongText(f) && f.key !== childrenField.value?.key)
+  const visible = visibleFields.value.filter(f => (props.textInSidebar || !isLongText(f)) && f.key !== childrenField.value?.key)
   const known = new Set(Object.keys(def.sections))
   const groups = Object.entries(def.sections)
     .sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0))
@@ -178,7 +210,8 @@ const sectionGroups = computed<SectionGroup[]>(() => {
 // Detail panels other layers inject above the timeline (e.g. inbox's
 // conversations panel). Each self-gates on its own permission and renders
 // nothing when unauthorized, so the page just lists whatever matches the type.
-const detailPanels = computed(() => getRecordsDetailPanels(typeKey.value))
+const detailPanels = computed(() => getRecordsDetailPanels(typeKey.value).filter(p => p.placement !== 'top'))
+const topPanels = computed(() => getRecordsDetailPanels(typeKey.value).filter(p => p.placement === 'top'))
 
 function fieldValue(field: RecordsFieldSetting): unknown {
   return record.value?.fields[field.key] ?? null
@@ -186,6 +219,7 @@ function fieldValue(field: RecordsFieldSetting): unknown {
 
 // Repeat and reminder count from the due date, so they wait for one.
 function fieldEditable(field: RecordsFieldSetting): boolean {
+  if (field.readOnly) return false
   if (field.key !== RECORDS_REPEAT_KEY && field.key !== RECORDS_REMINDER_KEY) return true
   const due = fieldSettings.value?.fields.find(f => f.due)
   return !!due && fieldValue(due) !== null && fieldValue(due) !== ''
@@ -196,6 +230,11 @@ function fieldEditable(field: RecordsFieldSetting): boolean {
 function onWidgetChanged() {
   refresh()
   refreshTimeline()
+  emit('changed')
+}
+
+function onTimelineChanged() {
+  refresh()
   emit('changed')
 }
 
@@ -258,9 +297,9 @@ async function rename(name: string) {
   }
 }
 
-// Hard delete, then back to the type's list (the list refetches on mount, so
-// the removed record is gone from it without cache surgery). Inside a dialog
-// the caller closes it instead.
+// Hard delete, then back to where the page's back link points (else the
+// type's list, which refetches on mount, so the removed record is gone from
+// it without cache surgery). Inside a dialog the caller closes it instead.
 const deleting = ref(false)
 async function removeRecord() {
   deleting.value = true
@@ -269,8 +308,8 @@ async function removeRecord() {
     // GET-only siblings and rejects DELETE.
     const url: string = `/api/records/entries/${typeKey.value}/${recordId.value}`
     await $fetch(url, { method: 'DELETE' })
-    if (props.embedded) emit('deleted')
-    else await navigateTo(typePath(typeKey.value))
+    emit('deleted')
+    if (!props.embedded) await navigateTo(props.backTo ?? typePath(typeKey.value))
   } catch (err) {
     toast.add({
       title: 'Delete failed',
@@ -294,7 +333,7 @@ async function removeRecord() {
     <template v-else-if="record">
       <RecordsHeader
         :record="record"
-        :status-field="statusField"
+        :status-field="hideStatusBadge ? null : statusField"
         :back-to="embedded ? null : backTo"
         :back-label="backLabel"
         :closable="embedded"
@@ -328,21 +367,51 @@ async function removeRecord() {
              grid items so the sidebar can sit between them. -->
         <div class="contents lg:block lg:min-w-0 lg:space-y-6">
           <div
-            v-if="longTextFields.length > 0 || childrenField"
+            v-if="longTextFields.length > 0 || longTextButtons.length > 0 || childrenField || topPanels.length > 0"
             class="order-1 min-w-0 space-y-6"
           >
-            <RecordsFieldRow
-              v-for="field in longTextFields"
-              :key="field.key"
-              layout="stacked"
-              :field="field"
-              :value="fieldValue(field)"
-              :editable="canEdit"
-              :images="imageFiles"
-              :image-upload-url="imageUploadUrl"
-              @commit="(value: unknown) => commitField(field, value)"
-              @uploaded="onWidgetChanged"
+            <component
+              :is="panel.component"
+              v-for="panel in topPanels"
+              :key="panel.id"
+              :record-id="record.id"
+              :record-type="typeKey"
             />
+            <template v-if="!textInSidebar">
+              <RecordsFieldRow
+                v-for="field in longTextFields"
+                :key="field.key"
+                layout="stacked"
+                :field="field"
+                :value="fieldValue(field)"
+                :editable="canEdit"
+                :images="imageFiles"
+                :image-upload-url="imageUploadUrl"
+                @commit="(value: unknown) => commitField(field, value)"
+                @uploaded="onWidgetChanged"
+              />
+              <div
+                v-if="longTextButtons.length > 0"
+                class="flex flex-wrap gap-1.5"
+              >
+                <UButton
+                  v-for="field in longTextButtons"
+                  :key="field.key"
+                  color="neutral"
+                  variant="outline"
+                  size="xs"
+                  icon="i-lucide-plus"
+                  :aria-label="`Add ${field.label}`"
+                  @click="openLongText(field.key)"
+                >
+                  <UIcon
+                    :name="recordsFieldIcon(field)"
+                    class="size-3.5 shrink-0"
+                  />
+                  {{ field.label }}
+                </UButton>
+              </div>
+            </template>
             <RecordsChildrenList
               v-if="childrenField && parentKey"
               :type-key="typeKey"
@@ -375,16 +444,23 @@ async function removeRecord() {
               :type-key="typeKey"
               :record-id="recordId"
               :can-comment="true"
+              @changed="onTimelineChanged"
             />
 
-            <p class="text-xs text-(--ui-text-muted)">
-              Created {{ new Date(record.createdAt).toLocaleString() }}
-              · Updated {{ new Date(record.updatedAt).toLocaleString() }}
+            <p
+              class="text-xs text-(--ui-text-muted)"
+              :class="timelineFirst ? 'hidden lg:block' : ''"
+            >
+              Created <RelativeTime :value="record.createdAt" />
+              · Updated <RelativeTime :value="record.updatedAt" />
             </p>
           </div>
         </div>
 
-        <aside class="order-2 min-w-0 space-y-6">
+        <aside
+          class="min-w-0 space-y-6"
+          :class="timelineFirst ? 'order-4 lg:order-none' : 'order-2'"
+        >
           <RecordsFieldGroup
             v-for="group in sectionGroups"
             :key="`${recordId}:${group.key}`"
@@ -423,10 +499,13 @@ async function removeRecord() {
               </div>
               <RecordsFieldRow
                 v-else
-                layout="compact"
+                :layout="isLongText(field) ? 'stacked' : 'compact'"
+                :class="isLongText(field) ? 'px-4 py-3' : ''"
                 :field="field"
                 :value="fieldValue(field)"
                 :editable="canEdit && fieldEditable(field)"
+                :images="isLongText(field) ? imageFiles : undefined"
+                :image-upload-url="isLongText(field) ? imageUploadUrl : undefined"
                 :upload-url="field.kind === 'attachments' ? `/api/records/entries/${typeKey}/${recordId}/attachments?field=${field.key}` : undefined"
                 :suggest-url="field.kind === 'tags' ? `/api/records/entries/${typeKey}/tags?field=${field.key}` : undefined"
                 @commit="commitField(field, $event)"

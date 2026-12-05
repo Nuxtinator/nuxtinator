@@ -12,6 +12,10 @@ const props = defineProps<{
   own: boolean
   /** Where an image added while editing uploads. */
   imageUploadUrl?: string
+  /** Set on types whose comments are internal notes: tints it and shows the label with a lock. */
+  internalLabel?: string
+  /** A card beside its avatar on a conversation's line, instead of a row. */
+  card?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -58,16 +62,38 @@ const menuItems = computed(() => [[
 </script>
 
 <template>
-  <div class="flex gap-3 px-4 py-3">
+  <div
+    class="flex gap-3"
+    :class="card ? 'py-2' : ['px-4 py-3', internalLabel ? 'bg-amber-50 dark:bg-amber-950/40' : '']"
+  >
     <UAvatar
       v-bind="avatar"
       size="sm"
       class="shrink-0 mt-0.5"
+      :class="card ? 'relative z-10 ring-4 ring-(--ui-bg)' : ''"
     />
-    <div class="min-w-0 flex-1 space-y-1">
-      <div class="flex items-center gap-2">
+    <div
+      class="min-w-0 flex-1"
+      :class="card
+        ? ['rounded-lg border overflow-hidden', internalLabel ? 'border-amber-300 dark:border-amber-700' : 'border-(--ui-border)']
+        : 'space-y-1'"
+    >
+      <div
+        class="flex items-center gap-2"
+        :class="card ? ['px-3 py-1.5 border-b', internalLabel ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800' : 'bg-(--ui-bg-elevated) border-(--ui-border)'] : ''"
+      >
         <span class="text-sm font-medium truncate">{{ comment.authorName }}</span>
-        <RelativeTime :value="comment.createdAt" class="text-xs text-(--ui-text-muted)" />
+        <span
+          v-if="internalLabel"
+          class="inline-flex items-center gap-1 text-xs font-medium text-amber-800 dark:text-amber-300 whitespace-nowrap"
+        ><UIcon
+          name="i-lucide-lock"
+          class="size-3"
+        />{{ internalLabel }}</span>
+        <RelativeTime
+          :value="comment.createdAt"
+          class="text-xs text-(--ui-text-muted)"
+        />
         <span
           v-if="comment.viaClient"
           class="text-xs text-(--ui-text-muted) whitespace-nowrap"
@@ -91,41 +117,43 @@ const menuItems = computed(() => [[
         </UDropdownMenu>
       </div>
 
-      <template v-if="editing">
+      <div :class="card ? 'px-3 py-2.5 space-y-2' : 'space-y-1'">
+        <template v-if="editing">
+          <RecordsFieldsRichTextField
+            ref="box"
+            :model-value="comment.body"
+            :images="comment.images"
+            :image-upload-url="imageUploadUrl"
+            composer
+            autofocus
+            @submit="saveEdit"
+          />
+          <div class="flex justify-end gap-2">
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              @click="editing = false"
+            >
+              Cancel
+            </UButton>
+            <UButton
+              size="xs"
+              :disabled="!canSave"
+              @click="saveEdit"
+            >
+              Save
+            </UButton>
+          </div>
+        </template>
         <RecordsFieldsRichTextField
-          ref="box"
+          v-else
           :model-value="comment.body"
           :images="comment.images"
-          :image-upload-url="imageUploadUrl"
-          composer
-          autofocus
-          @submit="saveEdit"
+          readonly
+          class="break-words"
         />
-        <div class="flex justify-end gap-2">
-          <UButton
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            @click="editing = false"
-          >
-            Cancel
-          </UButton>
-          <UButton
-            size="xs"
-            :disabled="!canSave"
-            @click="saveEdit"
-          >
-            Save
-          </UButton>
-        </div>
-      </template>
-      <RecordsFieldsRichTextField
-        v-else
-        :model-value="comment.body"
-        :images="comment.images"
-        readonly
-        class="break-words"
-      />
+      </div>
     </div>
   </div>
 </template>

@@ -8,6 +8,8 @@ Twelve tables: `records_entries` (one row per record of any type, with promoted 
 
 A record can carry `user_id`, the user account of the person it describes (one record per type per user).
 
+A record the system wrote rather than a person has no creator (`created_by` is null): a write with `applyFieldPatch(…, { system: { actorLabel } })` records no creator on create and shows `actorLabel` ("Feedback form") as the actor of its activity rows. The feedback layer writes widget submissions this way.
+
 Where a field's values live is decided by its kind (`storageOf` in [app/utils/records-manifest.ts](app/utils/records-manifest.ts)): promoted column, jsonb key, entry rows, user refs, connection edges, attachment rows, or a registered storage driver (`channels`, provided by crm).
 
 ## Refs
@@ -73,7 +75,7 @@ Orgs hide the fields they don't want from the schema builder, and can hide eithe
 
 Server, from a Nitro plugin, via `#records/server`:
 
-- `registerRecordType(manifest)` — a code-declared type. A manifest may name `permissionPrefix` (its own slug namespace; contacts use `crm.contacts`), `app` (the app whose per-org switch gates its records), `boardsGrantVisibility: false` (opt out of board-granted visibility), and a default `card` layout (with an optional `cover` attachments field). A `user_select` field with `grantsAccess: true` lets the people it names see the record; every people field an admin adds in the schema builder does. A connection to the type itself with `hierarchy: 'parent'` makes it a tree (see Hierarchies).
+- `registerRecordType(manifest)` — a code-declared type. A field marked `readOnly` is set only by system writes: people see its value and their writes to it are refused, on create too. A long text field marked `emptyAsButton` is an add button under the record's main text while empty, instead of an open editor. A manifest may name `permissionPrefix` (its own slug namespace; contacts use `crm.contacts`), `app` (the app whose per-org switch gates its records), `boardsGrantVisibility: false` (opt out of board-granted visibility), and a default `card` layout (with an optional `cover` attachments field). A `user_select` field with `grantsAccess: true` lets the people it names see the record; every people field an admin adds in the schema builder does. A connection to the type itself with `hierarchy: 'parent'` makes it a tree (see Hierarchies).
 - `registerRecordFieldExtension(typeKey, owner, fields)` — add fields to a type another layer owns.
 - `registerRecordsStorageDriver(driver)` — implement a storage class (hydrate, filter, search, validate, write).
 - `registerRecordsClosingHook(fn)` — run when a record closes.
@@ -83,7 +85,7 @@ Server, from a Nitro plugin, via `#records/server`:
 - `registerRecordsFieldFilter(phase, fn)` — rewrite a patch before validation.
 - `registerRecordsRefSource(source)` — what a `ref` field's ids point at (see Refs).
 
-Client, from a Nuxt app plugin, via `#records`: `registerRecordsDetailPanel`, `registerRecordsChildrenAction` (a control in the heading of a record's list of children; views puts the subtasks board link there), `registerRecordsFieldWidget` (replace a kind's row on the detail page), `registerRecordsFieldKindSettings` (extra schema-builder inputs for a kind), `registerRecordsSettingsSection`, `registerRecordsTypeRoute` (give a type its own home, e.g. contacts under `/crm/contacts`). `#records/client` exports the client field settings, formatters and badge colors; `ListView` / `DetailView` components render any type.
+Client, from a Nuxt app plugin, via `#records`: `registerRecordsDetailPanel` (`placement: 'top'` puts it first in the main column), `registerRecordsTimelineSource` (another stream of entries merged into a record's timeline, such as a feedback item's messages), `registerRecordsComposerMode` (a tab beside the comment box that writes in its own way), `registerRecordsInternalComments` (a type's comments read as internal notes: labelled, tinted, with a lock), `registerRecordsConversation` (a type's timeline reads as a conversation: oldest first, entries as cards on a line, field changes as one quiet line, the composer at the end with a switch that remembers its tab per record), `registerRecordsChildrenAction` (a control in the heading of a record's list of children; views puts the subtasks board link there), `registerRecordsFieldWidget` (replace a kind's row on the detail page), `registerRecordsFieldKindSettings` (extra schema-builder inputs for a kind), `registerRecordsSettingsSection`, `registerRecordsTypeRoute` (give a type its own home, e.g. contacts under `/crm/contacts`). `#records/client` exports the client field settings, formatters and badge colors; `ListView` / `DetailView` components render any type. `DetailView` exposes `refresh()` for a page that changes the record through its own routes, and takes `backTo` / `backLabel`, `timelineFirst` (the timeline before the fields on a narrow screen), `hideStatusBadge` and `textInSidebar` (long text fields become sidebar rows in their section, an add button while empty).
 
 ## Visibility
 

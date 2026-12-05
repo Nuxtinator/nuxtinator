@@ -113,6 +113,16 @@ export interface RecordsFieldDef {
   channelType?: string
   /** ref: the registered ref source its ids belong to ('meetings'). */
   source?: string
+  /**
+   * Set only by the system (a public form, an import): people see the value
+   * but can't change it, and their writes to it are refused.
+   */
+  readOnly?: boolean
+  /**
+   * Long text: while empty, an add button under the record's main text
+   * instead of an open editor, for notes most records never need.
+   */
+  emptyAsButton?: boolean
   /** Kind-specific extras with no schema of their own. */
   settings?: Record<string, unknown>
 }
@@ -370,6 +380,8 @@ export interface RecordsDetailPanel {
   component: Component
   /** Ascending render order among panels (default 100). */
   order?: number
+  /** 'top' renders it first in the main column, above the long text fields. */
+  placement?: 'top' | 'bottom'
 }
 
 const _detailPanels: RecordsDetailPanel[] = []
@@ -380,6 +392,114 @@ export function registerRecordsDetailPanel(panel: RecordsDetailPanel): void {
 
 export function getRecordsDetailPanels(recordType: string): RecordsDetailPanel[] {
   return forType(_detailPanels, recordType)
+}
+
+/** One entry a timeline source adds to a record's timeline. */
+export interface RecordsTimelineSourceEntry {
+  /** Unique within the source. */
+  id: string
+  /** ISO timestamp the entry sorts by among comments and activity. */
+  createdAt: string
+  /** Handed to the source's component as `entry`. */
+  data: unknown
+}
+
+/**
+ * Another stream a record's timeline merges with its comments and activity
+ * (a feedback item's messages with the person who sent it). `load` returns
+ * all of its entries for the record; `component` renders one and receives
+ * `entry` (the entry's `data`), `recordId` and `recordType`.
+ */
+export interface RecordsTimelineSource {
+  id: string
+  /** Record-type keys this source applies to; omit/empty = every type. */
+  recordTypes?: string[]
+  load: (args: { recordType: string, recordId: string }) => Promise<RecordsTimelineSourceEntry[]>
+  component: Component
+  order?: number
+}
+
+const _timelineSources: RecordsTimelineSource[] = []
+
+export function registerRecordsTimelineSource(source: RecordsTimelineSource): void {
+  upsert(_timelineSources, source)
+}
+
+export function getRecordsTimelineSources(recordType: string): RecordsTimelineSource[] {
+  return forType(_timelineSources, recordType)
+}
+
+/**
+ * Another way to write on a record's timeline, offered as a tab beside the
+ * comment box (Message the person who sent it). `component` receives
+ * `recordId` and `recordType`, and emits `sent` once it has written, which
+ * refreshes the timeline.
+ */
+export interface RecordsComposerMode {
+  id: string
+  /** Record-type keys this mode applies to; omit/empty = every type. */
+  recordTypes?: string[]
+  label: string
+  icon: string
+  /** Ascending tab order; the comment tab comes after every mode. */
+  order?: number
+  component: Component
+}
+
+const _composerModes: RecordsComposerMode[] = []
+
+export function registerRecordsComposerMode(mode: RecordsComposerMode): void {
+  upsert(_composerModes, mode)
+}
+
+export function getRecordsComposerModes(recordType: string): RecordsComposerMode[] {
+  return forType(_composerModes, recordType)
+}
+
+/**
+ * Marks comments on these types as internal notes, for types whose timeline
+ * also holds messages to someone outside (feedback): the comment tab and each
+ * comment carry `label` and a lock, and comments are tinted.
+ */
+export interface RecordsInternalComments {
+  id: string
+  recordTypes?: string[]
+  label: string
+}
+
+const _internalComments: RecordsInternalComments[] = []
+
+export function registerRecordsInternalComments(entry: RecordsInternalComments): void {
+  upsert(_internalComments, entry)
+}
+
+export function getRecordsInternalComments(recordType: string): RecordsInternalComments | null {
+  return forType(_internalComments, recordType)[0] ?? null
+}
+
+/**
+ * Shows these types' timelines as a conversation: oldest first with "Load
+ * older" at the top, entries as cards on a vertical line, field changes as
+ * one quiet line each, and the composer at the end. For records that are a
+ * thread with someone (a feedback item); other types read newest first.
+ */
+export interface RecordsConversation {
+  id: string
+  recordTypes?: string[]
+  /** The timeline's heading ('Conversation'). */
+  heading: string
+  /** Leaves out the "created this record" row, when a timeline source shows how it began. */
+  hideCreated?: boolean
+}
+
+const _conversations: RecordsConversation[] = []
+
+export function registerRecordsConversation(entry: RecordsConversation): void {
+  upsert(_conversations, entry)
+}
+
+export function getRecordsConversation(recordType: string): RecordsConversation | null {
+  return forType(_conversations, recordType)[0] ?? null
 }
 
 /**

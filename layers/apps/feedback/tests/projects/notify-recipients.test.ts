@@ -78,8 +78,8 @@ describe('feedback notify recipients', () => {
 
     const res = await submit(project.id)
 
-    const [card] = await sql`SELECT id FROM cards WHERE id = ${res.id}`
-    expect(card).toBeTruthy()
+    const [item] = await sql`SELECT record_id FROM feedback_items WHERE record_id = ${res.id}`
+    expect(item).toBeTruthy()
     expect(await noticeCount(user.id)).toBe(1)
   })
 

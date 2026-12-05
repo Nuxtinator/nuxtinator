@@ -85,7 +85,21 @@ async function add(field: RecordsFieldSetting) {
   pending.value = field.key
   await nextTick()
   const row = rowEl(field.key)
-  if (row) openEditor(row)
+  if (!row) return
+  if (field.kind === 'rich_text') {
+    // The rich text editor mounts a moment after its row; focus its text,
+    // never a toolbar button.
+    for (let i = 0; i < 20; i++) {
+      const box = row.querySelector<HTMLElement>('[contenteditable="true"]')
+      if (box) {
+        box.focus()
+        return
+      }
+      await new Promise(resolve => requestAnimationFrame(resolve))
+    }
+    return
+  }
+  openEditor(row)
 }
 
 // Menus and pickers render outside the row, in a popper layer.

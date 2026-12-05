@@ -41,7 +41,9 @@ export default defineEventHandler(async (event) => {
         multiple: f.multiple ?? false,
         column: f.column ?? null,
         default: f.default ?? null,
-        due: f.due ?? false
+        due: f.due ?? false,
+        readOnly: f.readOnly ?? false,
+        emptyAsButton: f.emptyAsButton ?? false
       }))
     return {
       sections: type.sections,

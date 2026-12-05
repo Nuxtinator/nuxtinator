@@ -38,6 +38,8 @@ const props = withDefaults(defineProps<{
   placeholder?: string
   /** Puts the cursor at the end of the text once it shows. */
   autofocus?: boolean
+  /** 'warning' frames the box in amber, for an internal note. */
+  tone?: 'warning'
 }>(), {
   field: undefined,
   readonly: false,
@@ -45,7 +47,8 @@ const props = withDefaults(defineProps<{
   imageUploadUrl: undefined,
   composer: false,
   placeholder: 'Write something, or type / for headings, lists and more…',
-  autofocus: false
+  autofocus: false,
+  tone: undefined
 })
 
 const emit = defineEmits<{
@@ -457,7 +460,9 @@ defineExpose({
   <div
     ref="root"
     class="records-rich-text rounded-md"
-    :class="readonly ? '' : 'ring ring-(--ui-border-accented) focus-within:ring-2 focus-within:ring-(--ui-primary) bg-(--ui-bg)'"
+    :class="readonly ? '' : tone === 'warning'
+      ? 'ring ring-amber-300 dark:ring-amber-700 focus-within:ring-2 focus-within:ring-amber-500 bg-(--ui-bg)'
+      : 'ring ring-(--ui-border-accented) focus-within:ring-2 focus-within:ring-(--ui-primary) bg-(--ui-bg)'"
     @focusin="focused = true"
     @focusout="onFocusOut"
   >
