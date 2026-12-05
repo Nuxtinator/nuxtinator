@@ -96,6 +96,9 @@ export default defineNuxtConfig({
     public: {
       // Prepended to session and active-org cookie names
       // (NUXT_PUBLIC_COOKIE_PREFIX) so apps on the same hostname don't share them.
+      // A prefix starting `__Host-` also keeps other hosts on the domain from
+      // setting them: browsers accept such a cookie only when it is Secure, has
+      // Path=/ and no Domain, which every cookie that takes the prefix must be.
       cookiePrefix: '',
       tenancy: false,
       // The page that holds the user's account settings. Email-change and

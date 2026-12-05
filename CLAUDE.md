@@ -213,6 +213,13 @@ Mail has five more, all in [mail.ts](layers/core/server/utils/mail.ts). Core's m
 
 The host bridges these to the client via auth-gated, permission-filtered endpoints (`/api/_apps`, `/api/_nav`, `/api/_admin-sections`) consumed by composables (`useApps`, `useAppNav`, `useAdminSections`). Core's own admin sections are registered the same way — see [layers/core/server/plugins/register-host-admin.ts](layers/core/server/plugins/register-host-admin.ts). Rail items ride along in the app feeds (`rail` on each app entry). A host changes how an installed app is presented with `configureApp(id, { title, icon, order, category, defaultStatus })`, and sets the rail's behaviour under `rail` in its `app.config.ts` (see [documentation/layers.md](documentation/layers.md#the-app-rail)). Org apps are grouped under categories (`registerApp({ category })`; core ships `people`, `work`, `tools`, plus `more`), which an org rearranges on its Apps settings page (see [documentation/layers.md](documentation/layers.md#app-categories)).
 
+Two more core registries act on requests rather than the launcher:
+
+| Registry | File | Function |
+|---|---|---|
+| Cross-origin writes | [cross-origin-registry.ts](layers/core/server/utils/cross-origin-registry.ts) | `registerCrossOriginWrite(...patterns)`: paths the [origin check](#other-notable-bits) lets through |
+| Org slug and name rules | [org-rules-registry.ts](layers/core/server/utils/org-rules-registry.ts) | `registerOrgSlugRule(rule)`, `registerOrgNameRule(rule)`: a host's extra rules, run by the tenancy routes that create or rename an org |
+
 ### Permissions: compile-time + runtime
 
 Two parallel permission stores you must keep in sync:
@@ -317,6 +324,8 @@ Database is Postgres via Kysely + `kysely-postgres-js`. Schema composed: core ta
 - **SSR is off** (`ssr: false`) — this is a SPA.
 - The default layout (in core) renders launcher rail + per-app sidebar around all authenticated pages. App-layer pages render their own content.
 - Auth is JWT-based; `requireAuth(event)`, `requireOperatorAdmin(event)`, and `defineTenantHandler` from `#tenant/server` are the gatekeepers for server routes.
+- **Origin check.** Core's [02.origin-check.ts](layers/core/server/middleware/02.origin-check.ts) answers 403 to any request other than GET, HEAD or OPTIONS that the browser reports as coming from another origin (`Sec-Fetch-Site` other than `same-origin` / `none`; without that header, an `Origin` that isn't `NUXT_PUBLIC_SITE_URL`'s). Requests with neither header and `Authorization: Bearer` requests pass. A route that takes writes from other origins (a webhook, a widget's public API, an OAuth endpoint) is registered from its layer's Nitro plugin with `registerCrossOriginWrite('/path', '/prefix/**')`; register only routes that don't act on the session cookie alone.
+- **Security headers.** Core's [01.security-headers.ts](layers/core/server/middleware/01.security-headers.ts) sends `X-Content-Type-Options: nosniff` and `Content-Security-Policy: frame-ancestors 'none'`, plus `Strict-Transport-Security` when the site URL is https. A header a route sets itself wins, so a page meant to be embedded sets its own `Content-Security-Policy` in `routeRules` or in its handler.
 - App-id prefix everything — paths, tables, migration names, permissions, components, composables.
 
 ## Conventions for cross-layer imports

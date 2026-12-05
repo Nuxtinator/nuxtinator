@@ -34,9 +34,8 @@ export function useTeams(appId: string) {
 // "Show all teams" for `appId`, kept in a cookie the server reads. Honoured
 // only for holders of the app's `all_teams` permission.
 export function useShowAllTeams(appId: string) {
-  const prefix = useRuntimeConfig().public.cookiePrefix || ''
-  const cookie = useCookie<string | null>(`${prefix}all-teams-${appId}`, {
-    path: '/',
+  const cookie = useCookie<string | null>(cookieName(`all-teams-${appId}`), {
+    ...prefixedCookieOptions(),
     sameSite: 'lax',
     maxAge: 60 * 60 * 24 * 365
   })

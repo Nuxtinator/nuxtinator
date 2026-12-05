@@ -182,7 +182,9 @@ async function runWithOrgContext<T>(
         maxAge: 60 * 60 * 24 * 30,
         sameSite: 'lax',
         path: '/',
-        httpOnly: false
+        httpOnly: false,
+        // Secure like the session cookies, which a `__Host-` prefix requires.
+        secure: process.env.NODE_ENV === 'production'
       })
     }
 

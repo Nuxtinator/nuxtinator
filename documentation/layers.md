@@ -638,6 +638,35 @@ layers/apps/tasks/server/routes/api/tasks/
 
 All wrapped in `defineTenantHandler({ appId: 'tasks' }, ...)`.
 
+#### Requests from other origins
+
+Core answers 403 to any request other than GET, HEAD or OPTIONS that a browser reports as coming from another origin, so a page on another site can't act through a signed-in person's session cookie ([02.origin-check.ts](../layers/core/server/middleware/02.origin-check.ts)). It goes by `Sec-Fetch-Site` (`same-origin` and `none` pass) and, where the browser doesn't send that header (older browsers, plain http off localhost), by `Origin`, which must be the origin of `NUXT_PUBLIC_SITE_URL`. Requests with neither header (servers, native apps, tests) pass, and so do requests with an `Authorization: Bearer` header.
+
+A route that is meant to take writes from elsewhere is registered from its layer's Nitro plugin:
+
+```ts
+import { registerCrossOriginWrite } from '#core/server/utils/cross-origin-registry'
+
+export default defineNitroPlugin(() => {
+  registerCrossOriginWrite('/api/hooks/billing', '/api/v1/widget/**')
+})
+```
+
+A pattern names one path, or everything under it when it ends in `/**`. Register only routes that don't act on the session cookie alone: a webhook that checks a signature, a widget API that takes its own token. Registered in this repo: mail provider webhooks (core), the feedback widget's submit and token routes, the helpinator widget API, the OAuth token and client-registration endpoints, `/mcp`, Apple's sign-in callback and the inbox's contact-form intake.
+
+#### Security headers
+
+Responses from pages and server routes carry `X-Content-Type-Options: nosniff` and `Content-Security-Policy: frame-ancestors 'none'`, plus `Strict-Transport-Security: max-age=31536000` when `NUXT_PUBLIC_SITE_URL` is https ([01.security-headers.ts](../layers/core/server/middleware/01.security-headers.ts)). A header the route sets itself wins. A host or layer whose page is meant to be embedded on other sites gives it its own framing rule:
+
+```ts
+// nuxt.config.ts
+routeRules: {
+  '/embed/**': { headers: { 'Content-Security-Policy': 'frame-ancestors https://partner.example' } }
+}
+```
+
+or sets the header in the route's handler, as the files layer does for shared sites.
+
 ### Hook reference (multi-mode only)
 
 The tenancy layer emits Nitro hooks layers can subscribe to. In single mode these hooks never fire — subscribing to them is harmless (no-op).
@@ -697,6 +726,8 @@ App-static role key:  tasks-admin (kebab-case, app-id prefix)
 ```
 
 Permission strings use `.` (one namespace shared with OAuth/MCP scopes). DB tables use `_`. Avoid generic names — `/api/items`, `useItems.ts`, `001_create_items.ts` will collide the moment a second app ships.
+
+**Cookies.** A cookie that belongs to the app takes the host's cookie prefix (`NUXT_PUBLIC_COOKIE_PREFIX`): name it with `cookieName('…')`, auto-imported on the client and on the server. A host may set a prefix starting `__Host-`, and browsers then keep, and clear, such a cookie only when it is Secure, has Path=/ and no Domain. So every prefixed cookie is written and deleted with `path: '/'`, no `domain`, and `secure` outside development: `useCookie(cookieName('…'), { ...prefixedCookieOptions(), … })` on the client, and `secure: process.env.NODE_ENV === 'production'` with `path: '/'` in `setCookie` and `deleteCookie` on the server. A cookie that has to be scoped to one path can't carry a `__Host-` name; core's verification proof, sent only to the sign-in route, leaves that marker out of its prefix.
 
 ---
 
