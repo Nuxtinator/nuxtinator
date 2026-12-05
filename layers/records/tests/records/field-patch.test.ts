@@ -284,4 +284,60 @@ describe('activity rows', () => {
     `
     expect(rows).toHaveLength(0)
   })
+
+  async function setNickname(opts: ReturnType<typeof withOrgHeader>, id: string, nickname: string) {
+    await $fetch(`/api/records/entries/contacts/${id}`, { method: 'PATCH', body: { fields: { nickname } }, ...opts })
+  }
+
+  async function nicknameChanges(id: string) {
+    return await sql<{ old_value: unknown, new_value: unknown }[]>`
+      SELECT old_value, new_value FROM records_activity
+      WHERE record_id = ${id} AND action = 'field_changed' AND field_key = 'nickname'
+      ORDER BY created_at ASC
+    `
+  }
+
+  it('folds quick repeated changes to one field into one row', async () => {
+    const { org, auth } = await createRecordsOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const rec = await createContact(opts, { name: 'test-records Merge', nickname: 'A' })
+
+    await setNickname(opts, rec.id, 'B')
+    await setNickname(opts, rec.id, 'C')
+    await setNickname(opts, rec.id, 'D')
+
+    expect(await nicknameChanges(rec.id)).toEqual([{ old_value: 'A', new_value: 'D' }])
+  })
+
+  it('drops the row when quick changes put the field back', async () => {
+    const { org, auth } = await createRecordsOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const rec = await createContact(opts, { name: 'test-records Revert', nickname: 'A' })
+
+    await setNickname(opts, rec.id, 'B')
+    await setNickname(opts, rec.id, 'A')
+
+    expect(await nicknameChanges(rec.id)).toEqual([])
+  })
+
+  it('keeps changes apart when a comment or another person comes between them', async () => {
+    const { org, auth } = await createRecordsOrgWith(sql, ['admin'])
+    const other = await addRecordsMember(sql, org.id, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const otherOpts = withOrgHeader(other.auth, org.slug)
+    const rec = await createContact(opts, { name: 'test-records Apart', nickname: 'A' })
+
+    await setNickname(opts, rec.id, 'B')
+    await $fetch(`/api/records/entries/contacts/${rec.id}/comments`, { method: 'POST', body: { body: 'Hm.' }, ...opts })
+    await setNickname(opts, rec.id, 'C')
+    await setNickname(otherOpts, rec.id, 'D')
+    await setNickname(opts, rec.id, 'E')
+
+    expect(await nicknameChanges(rec.id)).toEqual([
+      { old_value: 'A', new_value: 'B' },
+      { old_value: 'B', new_value: 'C' },
+      { old_value: 'C', new_value: 'D' },
+      { old_value: 'D', new_value: 'E' }
+    ])
+  })
 })
