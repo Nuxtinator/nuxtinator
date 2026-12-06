@@ -1,6 +1,6 @@
 {
   "name": "@nuxtinator/feedback",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -26,7 +26,7 @@
   },
   "nuxtinator": {
     "requires": {
-      "@nuxtinator/core": ">=5.0.1",
+      "@nuxtinator/core": ">=5.1.0",
       "@nuxtinator/records": ">=0.11.0",
       "@nuxtinator/views": ">=0.9.1"
     }
