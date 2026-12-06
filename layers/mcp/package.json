@@ -1,6 +1,6 @@
 {
   "name": "@nuxtinator/mcp",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "Reusable Nuxt layer that turns a project into an MCP server (Streamable HTTP, stateless).",
@@ -22,7 +22,7 @@
   },
   "nuxtinator": {
     "requires": {
-      "@nuxtinator/core": ">=3.1.0"
+      "@nuxtinator/core": ">=5.1.0"
     }
   },
   "peerDependencies": {
