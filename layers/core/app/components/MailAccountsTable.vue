@@ -22,7 +22,8 @@ const base = computed(() => mailApiBase(props.scope, props.orgSlug))
 const PROVIDER_ICONS: Record<string, string> = {
   mailgun: 'i-lucide-mail',
   ses: 'i-lucide-cloud',
-  sendgrid: 'i-lucide-send'
+  sendgrid: 'i-lucide-send',
+  cloudflare: 'i-lucide-cloud-cog'
 }
 
 function statusOf(a: MailAccount): { color: string, label: string } {

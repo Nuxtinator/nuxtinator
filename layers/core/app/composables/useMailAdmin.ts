@@ -107,7 +107,7 @@ export interface MailDomain {
   dkimSelector: string | null
   probeAddress: string | null
   dnsRecords: MailDnsRecord[]
-  webhooks: { state: 'connected' | 'needs_update' | 'not_configured', required: string[], configured: string[] | null, urls: MailWebhookUrls | null }
+  webhooks: { state: 'connected' | 'needs_update' | 'not_configured' | 'none', required: string[], configured: string[] | null, urls: MailWebhookUrls | null }
   requiredEvents: string[]
   manualSteps: { send: MailManualStep[], receive: MailManualStep[] }
   lastCheckedAt: string | null
@@ -212,7 +212,8 @@ export const MAIL_SUPPRESSION_SCOPES: Record<MailSuppression['scope'], string> =
 export const MAIL_WEBHOOK_STATES: Record<MailDomain['webhooks']['state'], { label: string, color: 'success' | 'warning' | 'neutral' }> = {
   connected: { label: 'Connected', color: 'success' },
   needs_update: { label: 'Need updating', color: 'warning' },
-  not_configured: { label: 'Not set up', color: 'neutral' }
+  not_configured: { label: 'Not set up', color: 'neutral' },
+  none: { label: 'Not offered', color: 'neutral' }
 }
 
 export function mailErrorMessage(err: unknown, fallback = 'Something went wrong'): string {

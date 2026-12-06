@@ -142,8 +142,10 @@ async function domainPayload(mail: Mail, domain: MailDomainRow, accounts: Map<st
   const webhooks = await mail.admin.webhookStatus(domain)
   const eventsAccount = send ?? receive
   const visible = (a: MailAccountRow | null) => !!a && (domain.org_id === null || a.org_id === domain.org_id)
-  const urls = eventsAccount && visible(eventsAccount) ? mail.webhookUrls(eventsAccount, mailBaseUrl()) : null
   const provider = (a: MailAccountRow | null) => a?.provider ? mail.providers.find(p => p.id === a.provider) ?? null : null
+  // A provider that posts no events (Cloudflare) has no webhooks to set up; its inbound URL is in its receiving steps.
+  const postsEvents = !eventsAccount?.provider || !!provider(eventsAccount)?.supports.events
+  const urls = eventsAccount && visible(eventsAccount) && postsEvents ? mail.webhookUrls(eventsAccount, mailBaseUrl()) : null
   const steps = (a: MailAccountRow | null, role: 'send' | 'receive'): ManualStep[] => {
     if (!a) return []
     const accountUrls = mail.webhookUrls(a, mailBaseUrl())
@@ -192,7 +194,7 @@ async function domainPayload(mail: Mail, domain: MailDomainRow, accounts: Map<st
     dkimSelector: domain.dkim_selector,
     probeAddress: domain.probe_token ? probeAddress(domain) : null,
     dnsRecords: domain.dns_records,
-    webhooks: { ...webhooks, configured: domain.webhook_events, urls: urls ?? null },
+    webhooks: { ...webhooks, state: postsEvents ? webhooks.state : 'none' as const, configured: domain.webhook_events, urls: urls ?? null },
     requiredEvents: events,
     manualSteps: {
       send: steps(send, 'send'),

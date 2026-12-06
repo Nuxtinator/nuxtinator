@@ -113,7 +113,7 @@ This repo is **a host shell + a stack of layers** wired through Nuxt's `extends:
 |---|---|---|
 | `core` | Auth, admin, profile pages; 6 runtime registries; #tenant single-mode kernel; RBAC; activity logger; rate limiter; secret crypto; storage; slug; migrations runner; bootstrap-admin script; launcher chrome (AppRail, AppSidebar, layouts, composables). | yes |
 | `tenancy` | Multi-tenant: orgs, memberships, org_apps, org_role_overrides, RLS, BYPASSRLS adminDb, OrgSwitcher, /admin/orgs UI, multi-mode #tenant kernel that overrides core's. | optional |
-| `mail` | The mail kernel package: streams, sending-domain resolution, outbox, suppressions, inbound dispatch, provider events, and the Mailgun/SES/SendGrid adapters. Framework-free; core wraps it. | yes |
+| `mail` | The mail kernel package: streams, sending-domain resolution, outbox, suppressions, inbound dispatch, provider events, and the Mailgun/SES/SendGrid/Cloudflare adapters. Framework-free; core wraps it. | yes |
 | `oauth` | OAuth 2.1 issuer (token, consent, admin endpoints). | optional |
 | `mcp` | MCP server transport (depends on oauth). | optional |
 | `dev` | UI sandboxes (e.g. `/kitchen`). | optional |
@@ -209,7 +209,7 @@ Mail has five more, all in [mail.ts](layers/core/server/utils/mail.ts). Core's m
 | Inbound handlers | `registerInboundHandler({ id, order, match, handle })` |
 | Provider event handlers | `registerMailEventHandler({ id, stream?, types?, handle })` |
 | Send guards | `registerSendGuard({ id, check })` |
-| Mail providers | `registerMailProvider(provider)`; core registers Mailgun, SES and SendGrid itself |
+| Mail providers | `registerMailProvider(provider)`; core registers Mailgun, SES, SendGrid and Cloudflare itself |
 
 The host bridges these to the client via auth-gated, permission-filtered endpoints (`/api/_apps`, `/api/_nav`, `/api/_admin-sections`) consumed by composables (`useApps`, `useAppNav`, `useAdminSections`). Core's own admin sections are registered the same way — see [layers/core/server/plugins/register-host-admin.ts](layers/core/server/plugins/register-host-admin.ts). Rail items ride along in the app feeds (`rail` on each app entry). A host changes how an installed app is presented with `configureApp(id, { title, icon, order, category, defaultStatus })`, and sets the rail's behaviour under `rail` in its `app.config.ts` (see [documentation/layers.md](documentation/layers.md#the-app-rail)). Org apps are grouped under categories (`registerApp({ category })`; core ships `people`, `work`, `tools`, plus `more`), which an org rearranges on its Apps settings page (see [documentation/layers.md](documentation/layers.md#app-categories)).
 
