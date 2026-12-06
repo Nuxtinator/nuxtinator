@@ -185,6 +185,11 @@ export default defineEventHandler(async (event) => {
       .where('id', '=', user.userId)
       .execute()
 
-    return requested
+    // Only an address with no account reaches the send, so this answer can
+    // single one out only while mail is failing, for a signed-in, rate-limited caller.
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'Failed to send verification email. Try again later.'
+    })
   }
 })
