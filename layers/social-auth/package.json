@@ -1,6 +1,6 @@
 {
   "name": "@nuxtinator/social-auth",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Sign in with Google and Sign in with Apple, for web and native apps",
@@ -18,7 +18,7 @@
   },
   "nuxtinator": {
     "requires": {
-      "@nuxtinator/core": ">=3.0.0"
+      "@nuxtinator/core": ">=5.1.0"
     }
   },
   "peerDependencies": {
