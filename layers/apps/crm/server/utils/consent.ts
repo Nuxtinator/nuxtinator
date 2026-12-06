@@ -100,7 +100,7 @@ async function setConsent(
 
   const channel = await tx
     .selectFrom('crm_channels')
-    .select(['id', 'channel_type', 'value', 'normalized_value'])
+    .select(['id', 'channel_type', 'value', 'normalized_value', 'verified'])
     .where('id', '=', input.channelId)
     .executeTakeFirst()
   if (!channel) {
@@ -119,8 +119,10 @@ async function setConsent(
   }
 
   // An opt-out the person or a mail provider made stands until the person
-  // opts back in: an opt-in from staff, or one that names no source, is refused.
-  const ownOptIn = !!input.source && !isStaffConsentSource(input.source)
+  // opts back in: an opt-in from staff, or one that names no source, is
+  // refused. A person-facing flow counts as the person only on a verified
+  // address, since anyone can type someone else's into a public form.
+  const ownOptIn = !!input.source && !isStaffConsentSource(input.source) && channel.verified
   if (status === 'opt_in' && existing?.status === 'opt_out' && !ownOptIn && !isStaffConsentSource(existing.source)) {
     throw createError({
       statusCode: 409,

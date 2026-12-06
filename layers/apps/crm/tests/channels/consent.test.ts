@@ -2,7 +2,7 @@
 // append-only compliance log with fingerprint + value snapshot, a person's
 // own opt-out standing against staff, and the canSend delivery gate including
 // its suppression interplay.
-import { describe, it, expect, afterEach, afterAll } from 'vitest'
+import { describe, it, expect, afterEach, afterAll, vi } from 'vitest'
 import { $fetch } from '@nuxt/test-utils/e2e'
 import { randomUUID } from 'node:crypto'
 import {
@@ -14,6 +14,7 @@ import {
   type TestOrg
 } from '../helpers'
 import { sql as ksql } from 'kysely'
+import { createError } from 'h3'
 import { canSend, grantConsent, revokeConsent, type ConsentChangeResult } from '../../server/utils/consent'
 import { registerCrmConsentPurpose } from '../../server/utils/crm-registry'
 import { channelFingerprint } from '@nuxtinator/records/normalize'
@@ -145,6 +146,8 @@ describe('compliance events', () => {
 describe('a person\'s own opt-out', () => {
   // The direct calls below run in this process, whose registry starts empty.
   registerCrmConsentPurpose('marketing', { title: 'Marketing' })
+  // Nitro's auto-imported createError, for a refusal thrown in this process.
+  vi.stubGlobal('createError', createError)
 
   // The layer's consent functions as a host's person-facing flow calls them:
   // inside the org's scope, with no acting user and the flow's own source.
@@ -192,10 +195,22 @@ describe('a person\'s own opt-out', () => {
     expect(await marketingState(ctx.channelId)).toMatchObject({ status: 'opt_out' })
   })
 
-  it('lets the person opt back in themselves, after which staff can opt them out and in', async () => {
+  it('refuses a person-facing opt-in from an unverified address', async () => {
+    const ctx = await setupContactWithEmail(`unverified-${randomUUID().slice(0, 8)}@example.com`)
+    await asPerson(ctx.org.id, 'opt_in', ctx.channelId, 'signup_form')
+    await asPerson(ctx.org.id, 'opt_out', ctx.channelId, 'unsubscribe_page')
+
+    const refused = await asPerson(ctx.org.id, 'opt_in', ctx.channelId, 'signup_form').catch(e => e)
+    expect(refused.statusCode).toBe(409)
+    expect(refused.data).toMatchObject({ code: 'consent_withdrawn' })
+    expect(await marketingState(ctx.channelId)).toMatchObject({ status: 'opt_out', source: 'unsubscribe_page' })
+  })
+
+  it('lets the person opt back in themselves from a verified address, after which staff can opt them out and in', async () => {
     const ctx = await setupContactWithEmail(`back-${randomUUID().slice(0, 8)}@example.com`)
     await asPerson(ctx.org.id, 'opt_in', ctx.channelId, 'signup_form')
     await asPerson(ctx.org.id, 'opt_out', ctx.channelId, 'unsubscribe_page')
+    await sql`UPDATE crm_channels SET verified = true WHERE id = ${ctx.channelId}`
 
     expect((await asPerson(ctx.org.id, 'opt_in', ctx.channelId, 'signup_form')).changed).toBe(true)
     expect(await marketingState(ctx.channelId)).toMatchObject({ status: 'opt_in', source: 'signup_form' })

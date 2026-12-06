@@ -51,7 +51,8 @@ flow or a provider. Hosts that write consent rows themselves use their own sourc
 site's hostname), which is why the rule is "not a staff source" and not a list of
 person sources. `setConsent` reads the current state row, which every writer updates
 with the event, so it carries the latest event's status and source without ordering
-events that share a transaction timestamp.
+events that share a transaction timestamp. A person-facing source proves nothing about who
+typed the address, so it overturns the person's opt-out only on a verified channel.
 
 **One address per field is a code-declared option (`single`), enforced in `linkChannel`.**
 Every write path ends there, so the channels route, the storage driver and the MCP

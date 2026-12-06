@@ -120,6 +120,35 @@ describe('contact form', () => {
     expect(event!.source).toBe('contact_form')
   })
 
+  it('keeps the person\'s own opt-out against a submission from an unverified address, and still takes the message', async () => {
+    const { org } = await createInboxOrgWith(sql)
+    const apiKey = `test-inbox-key-${randomUUID()}`
+    await setInboxOrgSetting(sql, org.id, 'contact_form_api_key', apiKey)
+    const email = `test-inbox-optout-${randomUUID().slice(0, 8)}@example.com`
+    const submit = () => $fetch<{ status: string }>('/api/inbox/contact', {
+      method: 'POST',
+      headers: { 'x-api-key': apiKey },
+      body: { email, message: 'Sign me up', consent: true }
+    })
+    const marketing = async () => (await sql`
+      SELECT cc.status, cc.source FROM crm_channel_consents cc
+      JOIN crm_channels ch ON ch.id = cc.channel_id WHERE ch.value = ${email} AND cc.purpose = 'marketing'
+    `)[0]
+
+    await submit()
+    await sql`
+      UPDATE crm_channel_consents SET status = 'opt_out', source = 'unsubscribe_page'
+      WHERE channel_id = (SELECT id FROM crm_channels WHERE value = ${email}) AND purpose = 'marketing'
+    `
+
+    expect((await submit()).status).toBe('received')
+    expect(await marketing()).toMatchObject({ status: 'opt_out', source: 'unsubscribe_page' })
+
+    await sql`UPDATE crm_channels SET verified = true WHERE value = ${email}`
+    await submit()
+    expect(await marketing()).toMatchObject({ status: 'opt_in', source: 'contact_form' })
+  })
+
   it('asks an unverified sender to confirm their address in the auto-ack; the link verifies once', async () => {
     const { org } = await createInboxOrgWith(sql)
     const apiKey = `test-inbox-key-${randomUUID()}`
