@@ -1,6 +1,6 @@
 {
   "name": "@nuxtinator/crm",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -13,7 +13,7 @@
   "nuxtinator": {
     "requires": {
       "@nuxtinator/core": ">=4.1.0",
-      "@nuxtinator/records": ">=0.1.0"
+      "@nuxtinator/records": ">=0.12.0"
     }
   },
   "peerDependencies": {
