@@ -3,9 +3,9 @@
 // this once per receiving recipient on a domain whose receiving account the
 // webhook arrived on.
 //
-// The *sender* is never trusted from the From header alone — DKIM/DMARC
-// alignment gates side effects (verification, courtesy replies) and
-// channel-matching gates threading.
+// The *sender* is never trusted from the From header alone — the mail
+// kernel's authentication verdict gates side effects (verification, courtesy
+// replies) and channel-matching gates threading.
 //
 // Org routing (no session, no X-Active-Org):
 //   1. Reply-token mail — the token names exactly one conversation globally,
@@ -33,7 +33,7 @@
 import { createHash } from 'node:crypto'
 import { sql } from 'kysely'
 import type { H3Event } from 'h3'
-import type { InboundContext, InboundMail, InboundOutcome } from '@nuxtinator/mail/kernel'
+import { isAuthenticated, type InboundContext, type InboundMail, type InboundOutcome } from '@nuxtinator/mail/kernel'
 import { withRecordOrgContext } from '#tenant/server'
 import { uploadToS3 } from '#core/server/utils/storage'
 import { claimChannel, findChannel, markChannelVerified } from '#crm/server'
@@ -77,7 +77,7 @@ export async function inboxHandleInbound(mail: InboundMail, ctx: InboundContext)
   const messageId = headers.get('message-id') || mail.messageId || null
   const inReplyTo = headers.get('in-reply-to') || null
   const references = headers.get('references') || null
-  const auth = inboxParseAuthentication(headers, fromEmail)
+  const auth = { authenticated: isAuthenticated(mail), authResult: inboxDescribeAuthentication(mail.authentication) }
   const spamScore = mail.spamScore ?? null
 
   const parsedRecipient = inboxParseRecipient(recipient)

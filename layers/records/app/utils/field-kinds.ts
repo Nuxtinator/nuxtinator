@@ -22,6 +22,8 @@ export interface RecordsFieldSetting {
   custom: boolean
   orphan: boolean
   channelType: string | null
+  /** communication_channel: the field holds at most one address. */
+  single?: boolean
   target: string | null
   /** connection: the parent or children side of a hierarchy the type takes part in. */
   hierarchy?: 'parent' | 'children' | null

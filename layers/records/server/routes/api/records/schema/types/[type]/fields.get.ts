@@ -4,7 +4,7 @@
 // { sections: Record<key, { label, order? }>, statusField, closedReasonField
 // (null unless the type can be closed with a reason), dueField (null unless
 // the type has a due date), fields: [{ key, kind, label, icon, section,
-//   required, hidden, order, options, custom, orphan, channelType, target,
+//   required, hidden, order, options, custom, orphan, channelType, single, target,
 //   hierarchy, reverseKey, source, multiple, column, due }] } sorted by order. `column` and
 // `statusField` carry the promoted-column flags so clients never infer them
 // from key conventions. Hidden and stale (orphan) fields only appear for
@@ -34,6 +34,7 @@ export default defineEventHandler(async (event) => {
         custom: f.custom,
         orphan: f.orphan,
         channelType: f.channelType ?? null,
+        single: f.single ?? false,
         target: f.target ?? null,
         hierarchy: f.hierarchy ?? null,
         reverseKey: f.reverseKey ?? null,

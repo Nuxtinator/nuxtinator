@@ -3,6 +3,7 @@ import { db, sql } from '../../utils/database'
 import { sendTemplateEmail } from '#email'
 import { consumeRateLimit, logRateLimitExceeded } from '../../utils/rate-limit'
 import { getSiteUrl } from '../../utils/site-url'
+import { isPlainEmailAddress } from '../../utils/email-address'
 import { readBody, getHeader } from 'h3'
 import { createError } from '#imports'
 
@@ -15,8 +16,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Validate email format
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  if (!emailRegex.test(email)) {
+  if (!isPlainEmailAddress(email)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid email format' })
   }
 

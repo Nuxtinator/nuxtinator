@@ -27,6 +27,25 @@ Contacts carry their own slugs (`crm.contacts.*`, plus `crm.access` for the app)
 
 An address (`email`, `phone`, custom types) is a **shared identity**: one `crm_channels` row per normalized value, linked to any number of records. Editing a value on a record claims the new address and relinks — identity rows are never mutated, because consent and suppression state hang off them. Consent is keyed to the channel, not the record: one opt-out covers every record holding that address. State changes are idempotent (re-asserting writes no event) and each real change appends one compliance event carrying the literal value snapshot and a `sha256(kind:normalized)` fingerprint, so the proof outlives erasure. Suppressions are first-write-wins per channel; only `manual` ones are clearable. Senders never check any of this piecemeal — they call `canSend`.
 
+**Stored values are plain.** An email typed as `Name <address>` or `mailto:address` is stored as the address alone (254 characters at most), and a phone number as its canonical digits; `normalizeChannelValue` returns that form as `plain`.
+
+**One address per field.** A `communication_channel` field declared with `single: true` holds at most one address: `linkChannel`, and so the channels route, record create and patch and the MCP tools, refuse a second with a 409 (`data.code: 'single_channel'`), changing the existing address still works, and the channel widget hides its add row once the field has one. The contacts type ships without it. A host turns it on by registering the type again from a Nitro plugin that runs after this layer's (a plugin in a layer listed after `crm` in `extends`; the host's own `server/plugins` run first):
+
+```ts
+import { getRegisteredRecordType, registerRecordType } from '#records/server'
+
+export default defineNitroPlugin(() => {
+  const contacts = getRegisteredRecordType('contacts')
+  if (!contacts) return
+  registerRecordType({
+    ...contacts,
+    fields: { ...contacts.fields, contact_email: { ...contacts.fields.contact_email!, single: true } }
+  })
+})
+```
+
+**A person's own opt-out stands.** `verbal`, `form` and `other` (`CRM_STAFF_CONSENT_SOURCES`) are the sources staff record consent under, and the only ones the consent route and `crm_set_consent` accept. A change under any other source is the person's own or a mail provider's: the inbox contact form's `contact_form`, a provider's unsubscribe (`mail`, `mail:<stream>`), a host's signup or unsubscribe page under a source of its choosing. While a (channel, purpose) is opted out under such a source, `grantConsent` refuses an opt-in that names a staff source or none (409, `data.code: 'consent_withdrawn'`); an opt-in under a person-facing source goes through only when the channel is verified, since anyone can type another person's address into a public form. The inbox contact form leaves such an opt-out in place and still takes the message. Staff can record an opt-out at any time. A host's person-facing flow must therefore pass its own source, never one of the three staff ones.
+
 ## Development
 
 Host wiring, tests, and seeds follow the monorepo conventions: `bun run test -- --project crm` from `dev/` runs the layer's vitest project; `bun run seed` seeds eight demo contacts with channels, consents, a shared address, a relation pair, and comments.

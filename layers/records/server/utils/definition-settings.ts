@@ -227,6 +227,8 @@ export interface RecordsFieldSetting {
   /** connection: the parent or children side of a hierarchy the type takes part in. */
   hierarchy?: 'parent' | 'children'
   channelType?: string
+  /** communication_channel: the field holds at most one address (code-declared only). */
+  single?: boolean
   /** ref: the registered ref source (code-declared only). */
   source?: string
   /** Set only by system writes (code-declared only). */
@@ -303,6 +305,7 @@ function mergeManifestField(key: string, def: RecordsFieldDef, row: RecordFieldR
     reverseKey: def.reverseKey,
     hierarchy: def.kind === 'connection' ? def.hierarchy : undefined,
     channelType: def.channelType,
+    single: def.kind === 'communication_channel' && def.single === true ? true : undefined,
     source: def.kind === 'ref' ? def.source : undefined,
     readOnly: def.readOnly === true ? true : undefined,
     emptyAsButton: def.emptyAsButton === true ? true : undefined,

@@ -31,6 +31,8 @@ function page(status: number, body: string): string {
       --primary-text: #fff;
       --neutral-bg: #fff;
       --neutral-border: #d4d4d8;
+      --caution-bg: #fffbeb;
+      --caution-border: #d97706;
     }
     @media (prefers-color-scheme: dark) {
       :root {
@@ -41,6 +43,8 @@ function page(status: number, body: string): string {
         --border: #27272a;
         --neutral-bg: #27272a;
         --neutral-border: #3f3f46;
+        --caution-bg: #292012;
+        --caution-border: #f59e0b;
       }
     }
     body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 2rem 1rem; }
@@ -49,6 +53,10 @@ function page(status: number, body: string): string {
     h1 { margin: 0 0 0.5rem; font-size: 1.5rem; }
     p { color: var(--text-muted); line-height: 1.5; }
     .muted { color: var(--text-muted); font-size: 0.875rem; }
+    .destination { border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.75rem; margin: 1rem 0; }
+    .destination-label { display: block; color: var(--text-muted); font-size: 0.875rem; }
+    .destination-host { display: block; color: var(--text); font-size: 1.125rem; font-weight: 600; word-break: break-all; }
+    .caution { background: var(--caution-bg); border-left: 4px solid var(--caution-border); border-radius: 0.25rem; color: var(--text); padding: 0.75rem; }
     ul { list-style: none; padding: 0; }
     li { padding: 0.75rem; border: 1px solid var(--border); border-radius: 0.5rem; margin-bottom: 0.5rem; }
     li li { border: 0; padding: 0.5rem 0 0 1.75rem; margin: 0; }
@@ -128,6 +136,25 @@ export default defineEventHandler(async (event) => {
     ? 'This app was registered automatically via Dynamic Client Registration.'
     : 'This app was registered by an administrator.'
 
+  // The client's name is its own choice; the redirect address is where the
+  // access really goes, so it is shown beside the name.
+  const destination = vm.destination
+  const destinationNote = destination?.kind === 'loopback'
+    ? 'A program on this device.'
+    : destination?.kind === 'app' ? 'An app on this device.' : ''
+  const destinationBlock = destination
+    ? `
+      <div class="destination">
+        <span class="destination-label">Access will be sent to</span>
+        <span class="destination-host">${escapeHtml(destination.host)}</span>
+        ${destinationNote ? `<span class="destination-label">${escapeHtml(destinationNote)}</span>` : ''}
+      </div>`
+    : ''
+  const trusted = destination ? `<strong>${escapeHtml(destination.host)}</strong>` : 'where it sends the access'
+  const caution = vm.clientDynamic && destination?.kind !== 'loopback'
+    ? `<p class="caution">Anyone can register an app under any name. Approve only if you started this yourself and trust ${trusted}.</p>`
+    : ''
+
   const declined = new Set(vm.declined ?? [])
   const scopeRow = (item: OauthScopeLabel, group: string) => `
       <label>
@@ -158,7 +185,9 @@ export default defineEventHandler(async (event) => {
     <div class="card">
       <h1>Authorize access</h1>
       <p><strong>${escapeHtml(vm.clientName!)}</strong> wants to access your account.</p>
+      ${destinationBlock}
       <p class="muted">${escapeHtml(registeredLabel)}</p>
+      ${caution}
 
       <form method="POST" action="/oauth/authorize">
         <p style="margin-top:1.5rem;font-weight:600;color:var(--text)">The app is requesting permission to:</p>

@@ -11,7 +11,7 @@ import {
   type InboxInboundHeaders,
   inboxExtractEmailAddress,
   inboxExtractDisplayName,
-  inboxParseAuthentication,
+  inboxDescribeAuthentication,
   inboxIsAutoResponderOrBounce,
   inboxIsVacationAutoReply
 } from '../../server/utils/inbox-inbound-parse'
@@ -55,13 +55,11 @@ describe('inbound parsing', () => {
     expect(inboxExtractDisplayName('jane@x.test')).toBeNull()
   })
 
-  it('authenticates on dmarc pass or aligned dkim, never on misaligned dkim', () => {
-    const h = (ar: string) => headers([['Authentication-Results', ar]])
-    expect(inboxParseAuthentication(h('mx; dmarc=pass'), 'a@gmail.com').authenticated).toBe(true)
-    expect(inboxParseAuthentication(h('mx; dkim=pass header.d=gmail.com'), 'a@gmail.com').authenticated).toBe(true)
-    expect(inboxParseAuthentication(h('mx; dkim=pass header.d=evil.example'), 'a@gmail.com').authenticated).toBe(false)
-    expect(inboxParseAuthentication(h('mx; dkim=fail; dmarc=fail'), 'a@gmail.com').authenticated).toBe(false)
-    expect(inboxParseAuthentication(headers([]), 'a@gmail.com').authenticated).toBe(false)
+  it('records what the kernel\'s verdict rested on, and nothing when nobody checked', () => {
+    expect(inboxDescribeAuthentication({ source: 'provider', dmarc: 'pass', dkim: [], spf: 'pass' })).toBe('source=provider; dmarc=pass; spf=pass')
+    expect(inboxDescribeAuthentication({ source: 'dkim', dmarc: 'none', dkim: [{ domain: 'gmail.com', result: 'pass' }], spf: 'none' }))
+      .toBe('source=dkim; dmarc=none; dkim=pass header.d=gmail.com; spf=none')
+    expect(inboxDescribeAuthentication({ source: 'none', dmarc: 'none', dkim: [], spf: 'none' })).toBeNull()
   })
 
   it('detects auto-responders and the vacation subset', () => {

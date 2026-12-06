@@ -97,6 +97,21 @@ The host itself ships **no** permissions or roles — operator-admin is the `use
 
 The `admin` role gets every registered permission. A host keeps a layer's permission from admins with `withholdFromAdmin` from a Nitro plugin, e.g. `withholdFromAdmin(['records.schema.manage'])` to keep the records schema builder from org admins; users then hold it only through another role or a per-user grant.
 
+### Organization slug and name rules
+
+An org's slug must pass core's `validateSlug` and its name must be at least 2 characters. A host that needs more (slugs it reserves, a slug that is also a subdomain, names it won't allow) registers rules from a Nitro plugin with core's [org-rules-registry.ts](../layers/core/server/utils/org-rules-registry.ts). A rule gets the new value and `{ orgId }` (null while the org is being created) and returns an error message or null; it may be async:
+
+```ts
+import { registerOrgSlugRule, registerOrgNameRule } from '#core/server/utils/org-rules-registry'
+
+export default defineNitroPlugin(() => {
+  registerOrgSlugRule(slug => RESERVED.has(slug) ? `"${slug}" is not available.` : null)
+  registerOrgNameRule(async (name, { orgId }) => (await nameTaken(name, orgId)) ? 'Another organization has that name.' : null)
+})
+```
+
+The tenancy routes that create an org or change its slug or name (`POST /api/admin/orgs`, `PATCH /api/admin/orgs/:id`, `PATCH /api/o/:slug`) run the rules after the built-in ones and answer 400 with the first message. A value the org already has isn't checked again, so an org made before a rule existed can still be edited. After a name or slug change the routes fire [`org.updated`](#hook-reference-multi-mode-only), which a host uses to keep its own tables in step. Without the tenancy layer there are no orgs and the rules never run.
+
 ### A host's own account page
 
 Core's `/account` page is a few `<SettingsGroup title="…">` cards, each stacking row components: `AccountAvatar`, `AccountDisplayName`, `AccountMemberSince`, `AccountEmail`, `AccountPassword`, `AccountSignInMethods` (one row per provider), `AccountSessions`, `AccountAppearance`, `AccountSignOut` and `AccountDelete`. Rows that edit something open their form under the row when clicked, one at a time. `AccountSections` renders the cards other layers register, such as OAuth's Connected apps, and goes between groups. A host that wants an account page in its own layout writes a page that groups the rows it wants, plus `<ReauthModal />`. It then points core at that page so the email-change and provider-link flows return there:
@@ -638,6 +653,35 @@ layers/apps/tasks/server/routes/api/tasks/
 
 All wrapped in `defineTenantHandler({ appId: 'tasks' }, ...)`.
 
+#### Requests from other origins
+
+Core answers 403 to any request other than GET, HEAD or OPTIONS that a browser reports as coming from another origin, so a page on another site can't act through a signed-in person's session cookie ([02.origin-check.ts](../layers/core/server/middleware/02.origin-check.ts)). It goes by `Sec-Fetch-Site` (`same-origin` and `none` pass) and, where the browser doesn't send that header (older browsers, plain http off localhost), by `Origin`, which must be the origin of `NUXT_PUBLIC_SITE_URL`. Requests with neither header (servers, native apps, tests) pass, and so do requests with an `Authorization: Bearer` header.
+
+A route that is meant to take writes from elsewhere is registered from its layer's Nitro plugin:
+
+```ts
+import { registerCrossOriginWrite } from '#core/server/utils/cross-origin-registry'
+
+export default defineNitroPlugin(() => {
+  registerCrossOriginWrite('/api/hooks/billing', '/api/v1/widget/**')
+})
+```
+
+A pattern names one path, or everything under it when it ends in `/**`. Register only routes that don't act on the session cookie alone: a webhook that checks a signature, a widget API that takes its own token. Registered in this repo: mail provider webhooks (core), the feedback widget's submit and token routes, the helpinator widget API, the OAuth token and client-registration endpoints, `/mcp`, Apple's sign-in callback and the inbox's contact-form intake.
+
+#### Security headers
+
+Responses from pages and server routes carry `X-Content-Type-Options: nosniff` and `Content-Security-Policy: frame-ancestors 'none'`, plus `Strict-Transport-Security: max-age=31536000` when `NUXT_PUBLIC_SITE_URL` is https ([01.security-headers.ts](../layers/core/server/middleware/01.security-headers.ts)). A header the route sets itself wins. A host or layer whose page is meant to be embedded on other sites gives it its own framing rule:
+
+```ts
+// nuxt.config.ts
+routeRules: {
+  '/embed/**': { headers: { 'Content-Security-Policy': 'frame-ancestors https://partner.example' } }
+}
+```
+
+or sets the header in the route's handler, as the files layer does for shared sites.
+
 ### Hook reference (multi-mode only)
 
 The tenancy layer emits Nitro hooks layers can subscribe to. In single mode these hooks never fire — subscribing to them is harmless (no-op).
@@ -646,14 +690,17 @@ The tenancy layer emits Nitro hooks layers can subscribe to. In single mode thes
 |---|---|---|
 | `org.created` | `{ orgId, slug, createdByUserId }` | New org row inserted. |
 | `org.deleted` | `{ orgId, slug }` | Org is being deleted. Fires before the row cascade so subscribers can still read the org's rows (e.g. to collect S3 keys the cascade would strand). |
+| `org.updated` | `{ orgId, name, slug, previousName, previousSlug }` | An org's name or slug changed, after the write committed. For a host that keeps either in its own tables. |
 | `user.created` | `{ userId, email, viaInvite }` | New user row inserted. (Fires in both modes.) |
 | `user.deleting` | `{ userId }` | Just before a user row is deleted, while everything tied to it still exists. (Both modes.) |
 | `user.deleted` | `{ userId, avatar }` | After a user's deletion has committed. (Both modes.) |
 | `user.verified` | `{ userId, email }` | User accepts invite or verifies email. (Both modes.) |
 | `user.updated` | `{ userId, fields }` | The user's `display_name` or `email` changed, from their profile or an operator's edit. (Both modes.) |
+| `user.password.reset` | `{ userId }` | The user set a new password through an emailed reset link; every session they had is already revoked. (Both modes.) |
+| `user.sessions.revoked` | `{ userId }` | The user signed out every device except the one they asked from. (Both modes.) |
 | `membership.created` | `{ membershipId, userId, orgId, roles, createdByUserId }` | Membership row inserted. |
 | `membership.updated` | `{ membershipId, userId, orgId, oldRoles, newRoles }` | Roles changed. |
-| `membership.deleted` | `{ membershipId, userId, orgId }` | Membership removed. |
+| `membership.deleted` | `{ membershipId, userId, orgId }` | Membership removed. The oauth layer then revokes what the person connected in that org. |
 | `app.enabled` | `{ orgId, appId }` | App turned on for an org. |
 | `app.disabled` | `{ orgId, appId }` | App turned off for an org. |
 
@@ -696,6 +743,8 @@ App-static role key:  tasks-admin (kebab-case, app-id prefix)
 
 Permission strings use `.` (one namespace shared with OAuth/MCP scopes). DB tables use `_`. Avoid generic names — `/api/items`, `useItems.ts`, `001_create_items.ts` will collide the moment a second app ships.
 
+**Cookies.** A cookie that belongs to the app takes the host's cookie prefix (`NUXT_PUBLIC_COOKIE_PREFIX`): name it with `cookieName('…')`, auto-imported on the client and on the server. A host may set a prefix starting `__Host-`, and browsers then keep, and clear, such a cookie only when it is Secure, has Path=/ and no Domain. So every prefixed cookie is written and deleted with `path: '/'`, no `domain`, and `secure` outside development: `useCookie(cookieName('…'), { ...prefixedCookieOptions(), … })` on the client, and `secure: process.env.NODE_ENV === 'production'` with `path: '/'` in `setCookie` and `deleteCookie` on the server. A cookie that has to be scoped to one path can't carry a `__Host-` name; core's verification proof, sent only to the sign-in route, leaves that marker out of its prefix.
+
 ---
 
 ## Install / uninstall
@@ -722,13 +771,13 @@ All mail goes through one kernel, `@nuxtinator/mail` ([layers/mail/](../layers/m
 
 | Export | Holds |
 |---|---|
-| `@nuxtinator/mail/kernel` | `createMail`, the types, `addressHash`, `notSuppressed`, `parseInbound`, the crypto helpers |
+| `@nuxtinator/mail/kernel` | `createMail`, the types, `isPlainAddress`, `addressHash`, `notSuppressed`, `parseInbound`, `isAuthenticated`, the crypto helpers |
 | `@nuxtinator/mail/adapters` | `mailgunProvider`, `sesProvider`, `sendgridProvider` |
-| `@nuxtinator/mail/test` | `createFakeProvider` (delivers to Mailpit, takes HMAC-signed JSON events and raw-MIME inbound) |
+| `@nuxtinator/mail/test` | `createFakeProvider` (delivers to Mailpit, takes HMAC-signed JSON events and raw-MIME inbound, with the sender's verdict in request headers) |
 
 ### Streams
 
-A stream is a kind of mail, defined in code. Core registers `account` (password resets, verification: `userInitiated`, `queued`) and `system` (everything else core sends: `queued`). A layer adds its own from its Nitro plugin:
+A stream is a kind of mail, defined in code. Core registers `account` (password resets, verification, the notice to the old address when an account's email changes: `userInitiated`, `queued`) and `system` (everything else core sends: `queued`). A layer adds its own from its Nitro plugin:
 
 ```ts
 import { registerMailStream } from '#core/server/utils/mail'
@@ -771,6 +820,8 @@ await enqueueMail(tx, { stream: 'newsletter', orgId, to, subject, html })
 
 `ref` (letters, digits, `-`, `_`, up to 64) comes back on every provider event for that message. Match events by `ref`, never by a provider id.
 
+**One plain recipient.** `to` is exactly one bare address of at most 254 characters: no display name, no list, no spaces, double quotes, brackets or control characters (`isPlainAddress` from `@nuxtinator/mail/kernel`). `sendMail` and `enqueueMail` throw on anything else, and `enqueueMail` throws inside the caller's transaction, so check an address where it is taken in, not where it is mailed: a route answers 400 with core's `isPlainEmailAddress` ([email-address.ts](../layers/core/server/utils/email-address.ts)), which is the same rule plus a dot in the domain. Core's sign-up, invite, share, email-change and password-reset routes, tenancy's org invite, the feedback widget and the records `email` format all take addresses in by it. `fromLocal` must be a plain local part and a header's name printable characters without a colon, or the send throws too. `subject`, `fromName`, `replyTo` and header values are put on one line: control characters, line breaks included, become a space.
+
 `#email` (`sendEmail`, `sendTemplateEmail`) stays for simple mail: it picks `account` or `system` from the template and returns a boolean.
 
 ### Inbound handlers, event handlers, send guards
@@ -797,6 +848,8 @@ registerSendGuard({
 ```
 
 Inbound mail is dispatched once per receiving recipient, only for an ownership-verified domain whose receiving account is the one the webhook arrived on, so handlers must be idempotent. A guard that counts (throttling) keeps its counters in the database, since several processes send.
+
+**Is the sender genuine?** Ask `isAuthenticated(mail)` before acting on who a message claims to be from (verifying an address, sending an automatic reply). It reads `mail.authentication`, whose `source` says who vouched for the sender: `provider` (the receiving provider's verdict, taken from outside the message), `dkim` (the kernel's own check of the raw message, done when no provider vouched: `dkim` then lists the signatures aligned with the From domain) or `none` (nothing checked it; never authenticated). It is true on a DMARC pass, or a DKIM pass aligned with the From domain, and only for a message with one From header naming one address. No header of the message decides it, `Authentication-Results` included, since a sender can write any of them: the kernel has no `parseAuthenticationResults`, and a handler shouldn't read those headers either.
 
 ### Suppressions and trust
 
@@ -837,9 +890,9 @@ registerMailProvider(postmarkProvider)
 | `send(creds, msg)` | one attempt; returns `sent` (with the provider's id), `failed` (`retryable`, and `keyRejected` when the key itself was refused) or `unknown` |
 | `provisionDomain?`, `checkDomain?`, `configureWebhooks?`, `deprovisionDomain?` | automatic setup. Throw `ProviderPermissionError(capability)` when the key isn't allowed: the kernel records the capability as false and falls back to the manual steps |
 | `providerSuppression` | `mode(capabilities)` (`disabled`, `mirrored`, `unmanaged`) and an optional `release(creds, domain, address, list)` |
-| `handleWebhook(creds, req)` | verifies the signature and returns `handshake`, `events` (mapped to `MailEvent`s, with `stream`, `orgId` and `ref` from the message's correlation) or `inbound` (a parsed message), or `rejected` |
+| `handleWebhook(creds, req)` | verifies the signature and returns `handshake`, `events` (mapped to `MailEvent`s, with `stream`, `orgId` and `ref` from the message's correlation) or `inbound` (a parsed message), or `rejected`. For inbound mail it hands `parseInbound(raw, { to, from, authentication })` the provider's own verdict on the sender when the provider reports one outside the message (SES's DMARC verdict in the signed notification, SendGrid's `dkim` form field), and leaves `authentication` out otherwise (Mailgun), so the kernel verifies DKIM itself |
 
-Capabilities are recorded one by one from calls the kernel needs, and a refusal never fails an add, a check or a send. `@nuxtinator/mail/test` has a fake provider whose capabilities and suppression mode are configurable; adapter tests run against a local fake HTTP server.
+Capabilities are recorded one by one from calls the kernel needs, and a refusal never fails an add, a check or a send. `@nuxtinator/mail/test` has a fake provider whose capabilities and suppression mode are configurable; adapter tests run against a local fake HTTP server. Its inbound webhook takes the sender's verdict in request headers: `x-fake-dmarc` (`pass` or `fail`), `x-fake-dkim` (`example.org=pass, other.test=fail`) and `x-fake-spf`. With neither of the first two there is no verdict, and the kernel verifies DKIM itself.
 
 ### Organizations' own domains
 

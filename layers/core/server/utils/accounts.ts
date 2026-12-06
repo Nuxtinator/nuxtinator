@@ -1,8 +1,9 @@
-import { randomUUID } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import type { H3Event } from 'h3'
 import type { Transaction } from 'kysely'
 import { db, sql } from './database'
 import { logEvent } from './activity-logger'
+import { cookieName } from './cookie-names'
 import { normalizeEmail } from './email-address'
 import { isSelfRegistrationEnabled } from './registration'
 import type { Database } from '#core/server/database/schema'
@@ -11,6 +12,63 @@ import { launcherPath } from '#core/app/utils/launcher'
 // Advisory-lock key used to serialize concurrent account creation so the
 // first-user count check and insert can't interleave (ASCII 'reg1').
 const REGISTRATION_LOCK_KEY = 1919248689
+
+export const DISPLAY_NAME_MAX_LENGTH = 100
+
+// Display names are shown in pages and written into mail, so they hold no
+// control characters (line breaks included).
+export function hasControlCharacters(value: string): boolean {
+  return /\p{Cc}/u.test(value)
+}
+
+// The `users` columns of a pending email change, emptied.
+export const NO_PENDING_EMAIL_CHANGE = {
+  pending_email: null,
+  email_change_token: null,
+  email_change_expires_at: null
+} as const
+
+// A verification link's token, left in the browser that opened it and sent
+// only to the sign-in route, which verifies the account on the right password.
+const VERIFY_PROOF_COOKIE = 'verify-proof'
+const VERIFY_PROOF_TTL_SECONDS = 60 * 60
+
+const verifyProofCookie = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'strict' as const,
+  path: '/api/auth/login'
+})
+
+// Browsers accept a `__Host-` cookie only with Path=/, so this path-scoped
+// cookie's name leaves that marker out of the prefix.
+const verifyProofName = () => cookieName(VERIFY_PROOF_COOKIE).replace(/^__Host-/i, '')
+
+export function setVerifyProof(event: H3Event, token: string): void {
+  setCookie(event, verifyProofName(), token, { ...verifyProofCookie(), maxAge: VERIFY_PROOF_TTL_SECONDS })
+}
+
+// Marks the account verified when the request carries the proof for its own
+// unexpired verification link. Call only once its password has been checked.
+export async function completeVerification(
+  event: H3Event,
+  user: { id: string, token_key: string, token_expires_at: Date | string | null }
+): Promise<boolean> {
+  const proof = Buffer.from(getCookie(event, verifyProofName()) || '')
+  const token = Buffer.from(user.token_key)
+  if (proof.length !== token.length || !timingSafeEqual(proof, token)) return false
+
+  const expires = user.token_expires_at ? new Date(user.token_expires_at) : null
+  if (expires && expires.getTime() <= Date.now()) return false
+
+  await db
+    .updateTable('users')
+    .set({ verified: true, token_expires_at: null, updated: new Date().toISOString() })
+    .where('id', '=', user.id)
+    .execute()
+  setCookie(event, verifyProofName(), '', { ...verifyProofCookie(), maxAge: 0 })
+  return true
+}
 
 export interface NewAccount {
   email: string

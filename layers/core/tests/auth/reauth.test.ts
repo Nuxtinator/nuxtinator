@@ -58,6 +58,34 @@ describe('step-up re-authentication', () => {
     expect(sessions.map(s => s.id)).toEqual([fresh.sessionId])
   })
 
+  it('the profile routes that take the current password share the step-up limit of five wrong ones', async () => {
+    const user = await createTestUser(sql, { password: 'secretpw1' })
+    const { auth } = await createTestSession(sql, user, { authenticatedAgoMs: TEN_MINUTES })
+    const newEmail = `test-core-new-${Date.now()}@example.com`
+
+    const wrong = [
+      await $fetch('/api/profile/email', { method: 'POST', body: { new_email: newEmail, current_password: 'nope' }, ...auth }).catch(e => e),
+      await $fetch('/api/profile/password', { method: 'PATCH', body: { current_password: 'nope', new_password: 'brandnewpw' }, ...auth }).catch(e => e),
+      await $fetch('/api/profile/account', { method: 'DELETE', body: { password: 'nope' }, ...auth }).catch(e => e),
+      await $fetch('/api/auth/reauth', { method: 'POST', body: { password: 'nope' }, ...auth }).catch(e => e),
+      await $fetch('/api/profile/email', { method: 'POST', body: { new_email: newEmail, current_password: 'nope' }, ...auth }).catch(e => e)
+    ]
+    expect(wrong.map(e => e.statusCode)).toEqual([401, 401, 401, 401, 401])
+
+    // The right password is refused on every one of them until the window passes.
+    const locked = [
+      await $fetch('/api/profile/email', { method: 'POST', body: { new_email: newEmail, current_password: 'secretpw1' }, ...auth }).catch(e => e),
+      await $fetch('/api/profile/password', { method: 'PATCH', body: { current_password: 'secretpw1', new_password: 'brandnewpw' }, ...auth }).catch(e => e),
+      await $fetch('/api/profile/account', { method: 'DELETE', body: { password: 'secretpw1' }, ...auth }).catch(e => e),
+      await $fetch('/api/auth/reauth', { method: 'POST', body: { password: 'secretpw1' }, ...auth }).catch(e => e)
+    ]
+    expect(locked.map(e => e.statusCode)).toEqual([429, 429, 429, 429])
+
+    const rows = await sql<{ password: string, pending_email: string | null }[]>`SELECT password, pending_email FROM users WHERE id = ${user.id}`
+    expect(await bcrypt.compare('secretpw1', rows[0]!.password)).toBe(true)
+    expect(rows[0]!.pending_email).toBeNull()
+  })
+
   it('lists sign-in methods', async () => {
     const user = await createTestUser(sql)
     const { auth } = await createTestSession(sql, user)

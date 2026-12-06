@@ -40,6 +40,20 @@ describe('POST /api/admin/users/invite (host-admin multi-org)', () => {
     expect(err.statusCode).toBe(400)
   })
 
+  it('returns 400 for an address mail can\'t be sent to, and invites nobody', async () => {
+    const { auth } = await createOperatorAdmin(sql)
+    const org = await createTestOrg(sql)
+    for (const email of ['test-tenancy-odd@example.com,evil.example', '<test-tenancy-odd@example.com>', 'test-tenancy-odd(x)@example.com']) {
+      const err = await $fetch('/api/admin/users/invite', {
+        method: 'POST',
+        body: { email, display_name: 'X', attachments: [{ orgId: org.id, roles: ['member'] }] },
+        ...auth
+      }).catch(e => e)
+      expect(err.statusCode, email).toBe(400)
+    }
+    expect(await sql`SELECT 1 FROM invites WHERE email LIKE '%test-tenancy-odd%'`).toHaveLength(0)
+  })
+
   it('returns 400 when attachments is empty', async () => {
     const { auth } = await createOperatorAdmin(sql)
     const err = await $fetch('/api/admin/users/invite', {

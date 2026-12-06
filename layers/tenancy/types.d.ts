@@ -1,4 +1,5 @@
 /// <reference path="./server/database/schema.d.ts" />
+/// <reference path="./server/types.d.ts" />
 
 // Page-meta flag honored by the tenancy route guard
 // (app/middleware/tenant-route-guard.global.ts): a page that sets

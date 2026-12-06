@@ -51,10 +51,11 @@ export default defineEventHandler(async (event) => {
     const hashedPassword = await bcrypt.hash(password, 12)
 
     await db.transaction().execute(async (trx) => {
-      // Update user's password
+      // Update user's password. The emailed link proves the mailbox, so the
+      // account is verified too, and a pending email change is dropped.
       await trx
         .updateTable('users')
-        .set({ password: hashedPassword })
+        .set({ password: hashedPassword, verified: true, token_expires_at: null, ...NO_PENDING_EMAIL_CHANGE })
         .where('id', '=', resetRequest.user_id)
         .execute()
 
@@ -81,6 +82,13 @@ export default defineEventHandler(async (event) => {
     // A reset means the old password may be known to someone else; sign out
     // every device that used it.
     await revokeUserSessions(resetRequest.user_id)
+
+    // Layers that issued their own credentials for the user revoke them.
+    try {
+      await useNitroApp().hooks.callHook('user.password.reset', { userId: resetRequest.user_id })
+    } catch (err) {
+      console.warn('[hook user.password.reset] handler threw:', err)
+    }
 
     // Log the password reset
     const userAgent = getHeader(event, 'user-agent') || undefined

@@ -2,6 +2,7 @@ import { readBody, getRouterParam, getHeader } from 'h3'
 import { db } from '#core/server/utils/database'
 import { requireOperatorAdmin } from '#tenant/server'
 import { logEvent } from '../../../utils/activity-logger'
+import { DISPLAY_NAME_MAX_LENGTH, hasControlCharacters } from '../../../utils/accounts'
 
 export default defineEventHandler(async (event) => {
   const admin = await requireOperatorAdmin(event)
@@ -17,6 +18,12 @@ export default defineEventHandler(async (event) => {
 
   if (next.length < 2) {
     throw createError({ statusCode: 400, statusMessage: 'Display name must be at least 2 characters' })
+  }
+  if (next.length > DISPLAY_NAME_MAX_LENGTH) {
+    throw createError({ statusCode: 400, statusMessage: `Display name is too long (max ${DISPLAY_NAME_MAX_LENGTH} characters)` })
+  }
+  if (hasControlCharacters(next)) {
+    throw createError({ statusCode: 400, statusMessage: 'Display name contains characters that are not allowed' })
   }
 
   const existing = await db

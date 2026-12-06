@@ -41,7 +41,9 @@ the row id as `ref`; `no_sender` returns the row to the queue on hold, `suppress
 
 **CRM plumbing activated here.** DKIM/DMARC-authenticated inbound ⇒
 `markChannelVerified` (the ONLY thing that ever verifies a channel — delivery events
-never do). Bounces and complaints land on the mail kernel's suppression list (CRM's
+never do). "Authenticated" is the mail kernel's `isAuthenticated(mail)`: the receiving
+provider's verdict, or the kernel's own DKIM check of the raw message. The inbox reads
+no authentication header itself. Bounces and complaints land on the mail kernel's suppression list (CRM's
 `isSuppressed` includes it); CRM's own event handler turns `unsubscribed` into
 `revokeConsent({userId: null}, purpose 'marketing')`. The inbox's event handler
 (`inbox:delivery`, [inbox-delivery.ts](server/utils/inbox-delivery.ts)) only flips
@@ -140,7 +142,8 @@ locally with `MAIL_FAKE_PROVIDER=1`: POST raw MIME to a fake account's inbound U
 `x-fake-signature` (HMAC-SHA256 of the body with its signing key) and
 `x-fake-envelope-to` — the fixture builder in
 [tests/helpers/index.ts](tests/helpers/index.ts) is the reference (an
-`Authentication-Results` header for the authenticated path). Tests: `bun run test -- --project inbox`. The app seeds into the catalog as
+`x-fake-dmarc: pass` request header, the fake provider's own verdict, for the
+authenticated path; a header inside the message never authenticates it). Tests: `bun run test -- --project inbox`. The app seeds into the catalog as
 `available` — enable it per org (host admin UI or an `org_apps` row).
 
 **Small deliberate choices.** Replies stamp a normalized `Re: ` subject prefix

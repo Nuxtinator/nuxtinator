@@ -6,10 +6,11 @@
 // DB delete; the S3 delete runs post-commit and is best-effort, so a storage
 // hiccup can't un-delete the DB rows.
 import { withOrgPermission } from '#tenant/server'
+import { sessionOnly } from '#core/server/utils/bearer-auth'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
-  const keys = await withOrgPermission(event, { appId: 'inbox' }, 'inbox.send', async (tx, ctx) => {
+  const keys = await withOrgPermission(sessionOnly(event), { appId: 'inbox' }, 'inbox.send', async (tx, ctx) => {
     if (!ctx.roles.includes('admin')) {
       throw createError({ statusCode: 403, statusMessage: 'Only an admin can purge a conversation' })
     }

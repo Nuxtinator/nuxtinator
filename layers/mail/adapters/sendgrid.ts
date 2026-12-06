@@ -1,7 +1,7 @@
 // SendGrid over its v3 HTTP API (no SDK). Events arrive from the account's
 // signed event webhook (ECDSA); inbound arrives from Inbound Parse in raw mode.
 import { createHash, createPublicKey, verify as verifySignatureBytes, type KeyObject } from 'node:crypto'
-import { parseInbound } from '../kernel/inbound-parse'
+import { parseInbound, type Envelope } from '../kernel/inbound-parse'
 import { systemDns } from '../kernel/dns'
 import {
   ProviderPermissionError, type Capabilities, type CapabilityKey, type CheckResult, type Credentials, type DnsRecord,
@@ -246,6 +246,16 @@ async function fetchedPublicKey(creds: Credentials): Promise<string | undefined>
   const key = res.ok ? (res.json() as { public_key?: string }).public_key : undefined
   if (key) publicKeyCache.set(cacheKey, { key, at: Date.now() })
   return key
+}
+
+// SendGrid's own checks, posted beside the raw message: `dkim` as
+// `{@example.com : pass}`, one entry per signing domain, and `SPF`. Without a
+// `dkim` field there is no verdict and the kernel verifies DKIM itself.
+function inboundVerdict(form: Map<string, string | File>): Envelope['authentication'] {
+  if (typeof form.get('dkim') !== 'string') return undefined
+  const dkim = [...formString(form, 'dkim').matchAll(/@([a-z0-9.-]+)\s*:\s*([a-z]+)/gi)]
+    .map(m => ({ domain: m[1]!.toLowerCase(), result: m[2]!.toLowerCase() }))
+  return { dmarc: 'none', dkim, spf: formString(form, 'SPF').trim().toLowerCase() || 'none' }
 }
 
 export const sendgridProvider: MailProvider = {
@@ -511,7 +521,11 @@ export const sendgridProvider: MailProvider = {
       envelope = {}
     }
     const to = Array.isArray(envelope.to) ? envelope.to.map(String) : []
-    const mail = await parseInbound(raw, { to, from: typeof envelope.from === 'string' ? envelope.from : null })
+    const mail = await parseInbound(raw, {
+      to,
+      from: typeof envelope.from === 'string' ? envelope.from : null,
+      authentication: inboundVerdict(form)
+    })
     const score = Number.parseFloat(formString(form, 'spam_score'))
     mail.spamScore = Number.isNaN(score) ? null : score
     return { type: 'inbound', mail }

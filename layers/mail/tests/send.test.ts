@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sql } from 'kysely'
 import { __setEndpointCheck } from '../adapters/http'
 import { mailgunProvider } from '../adapters/mailgun'
-import { createMail, decryptJson, encryptJson, notSuppressed, addressHash } from '../kernel'
+import { buildMime, createMail, decryptJson, encryptJson, notSuppressed, addressHash } from '../kernel'
 import { createFakeProvider } from '../test'
 import {
   db, ENV, harness, insertAccount, insertDomain, mailFor, orgId, OTHER_SECRET, queries, resetTables, route, SECRET, STREAMS
@@ -484,6 +484,20 @@ describe('suppressions and guards', () => {
     }
   })
 
+  it('every spelling of an address matches its suppression', async () => {
+    const { mail } = harness()
+    await mail.syncEnvAccount()
+    await suppress('Jane <Bounced@X.test>', 'global', 'hard_bounce')
+    expect(await mail.send(mailFor('bounced@x.test'))).toEqual({ status: 'suppressed', reason: 'hard_bounce' })
+    expect(await mail.send(mailFor('BOUNCED@X.TEST'))).toEqual({ status: 'suppressed', reason: 'hard_bounce' })
+    for (const spelling of ['bounced@x.test', '<bounced@x.test>', '"B" <BOUNCED@x.test> ', '\tbounced@x.test\n']) {
+      expect(await mail.isSuppressed(spelling), spelling).toEqual({ reason: 'hard_bounce', scope: 'global' })
+    }
+    expect(await mail.suppressedAmong(['Bounced@x.test', 'B <bounced@x.test>', 'other@x.test'])).toEqual(new Set(['Bounced@x.test', 'B <bounced@x.test>']))
+    const fn = await sql<{ s: boolean }>`select mail_is_suppressed('Bounced@x.test', null::uuid) as s`.execute(db())
+    expect(fn.rows[0]!.s).toBe(true)
+  })
+
   it('asks the provider to bypass its list only on a mirrored domain', async () => {
     await suppress('hb@x.test', 'global', 'hard_bounce')
     for (const mode of ['mirrored', 'unmanaged', 'disabled'] as const) {
@@ -555,6 +569,72 @@ describe('validation and keys', () => {
     await expect(mail.send(mailFor('a@x.test', { ref: 'x'.repeat(65) }))).rejects.toThrow(/ref/)
     await expect(db().transaction().execute(tx => mail.enqueue(mailFor('a@x.test', { ref: 'a.b' }), { tx }))).rejects.toThrow(/ref/)
     expect((await mail.send(mailFor('a@x.test', { ref: 'msg_1-ok' }))).status).toBe('sent')
+  })
+
+  it('takes exactly one plain recipient address', async () => {
+    const { mail, fake } = harness()
+    await mail.syncEnvAccount()
+    const refused = [
+      'Jane <jane@x.test>', '<jane@x.test>', 'a@x.test, b@x.test', 'a@x.test;b@x.test', 'a@x.test b@x.test', ' a@x.test', 'a@x.test\n',
+      'a@x.test\r\nBcc: b@x.test', 'a@x.test\u0000', '"a b"@x.test', 'a(comment)@x.test', 'a@b@x.test', 'no-at.x.test', '@x.test', 'a@',
+      `${'a'.repeat(250)}@x.test`
+    ]
+    for (const to of refused) {
+      await expect(mail.send(mailFor(to)), JSON.stringify(to)).rejects.toThrow(/plain recipient address/)
+      await expect(db().transaction().execute(tx => mail.enqueue(mailFor(to), { tx })), JSON.stringify(to)).rejects.toThrow(/plain recipient address/)
+    }
+    expect(fake.sent).toHaveLength(0)
+    expect(await db().selectFrom('mail_outbox').select('id').execute()).toEqual([])
+    for (const to of ['a@x.test', 'First.Last+tag@Sub.X.test', 'o\'brien@x.test', 'jörg@exämple.test', `${'a'.repeat(247)}@x.test`]) {
+      expect((await mail.send(mailFor(to))).status, to).toBe('sent')
+    }
+    expect(fake.sent.map(m => m.to)).toContain('First.Last+tag@Sub.X.test')
+  })
+
+  it('refuses a fromLocal that is not a plain local part, and a header name that could start another header', async () => {
+    const { mail, fake } = harness()
+    await mail.syncEnvAccount()
+    for (const fromLocal of ['a b', 'a@evil.test', 'Name <a', 'a\r\nBcc: b@x.test', '"quoted"', 'a,b', 'a\u0000', 'x'.repeat(65)]) {
+      await expect(mail.send(mailFor('a@x.test', { fromLocal })), JSON.stringify(fromLocal)).rejects.toThrow(/fromLocal/)
+    }
+    for (const name of ['X-A: b\r\nBcc', 'X A', 'X-A:', '']) {
+      await expect(mail.send(mailFor('a@x.test', { headers: { [name]: 'v' } })), JSON.stringify(name)).rejects.toThrow(/header name/)
+    }
+    expect(fake.sent).toHaveLength(0)
+    expect((await mail.send(mailFor('a@x.test', { fromLocal: 'team.one+x' }))).status).toBe('sent')
+    expect(fake.sent[0]!.from.address).toBe('team.one+x@example.org')
+  })
+
+  it('keeps the From name, subject, Reply-To and header values on one line', async () => {
+    const { mail, fake } = harness()
+    await mail.syncEnvAccount()
+    const injected = '\r\nBcc: thief@evil.test\r\n\r\n<p>injected body</p>'
+    const mailWith = mailFor('a@x.test', {
+      fromName: `Team${injected}`,
+      subject: `Hello${injected}`,
+      replyTo: `reply@x.test${injected}`,
+      inReplyTo: `<one@x.test>${injected}`,
+      references: '<one@x.test>\r\n <two@x.test>',
+      unsubscribeUrl: `https://x.test/u${injected}`,
+      headers: { 'X-Campaign': `spring${injected}` }
+    })
+    expect((await mail.send(mailWith)).status).toBe('sent')
+    const { outboxId } = await db().transaction().execute(tx => mail.enqueue({ ...mailWith, stream: 'queued' }, { tx }))
+    await mail.flush([outboxId])
+    expect(fake.sent).toHaveLength(2)
+    for (const sent of fake.sent) {
+      const values = [sent.from.name!, sent.subject, sent.replyTo!, ...Object.values(sent.headers)]
+      for (const value of values) expect(value).not.toMatch(/[\r\n]/)
+      expect(sent.from.name).toBe('Team Bcc: thief@evil.test <p>injected body</p>')
+      expect(sent.subject).toBe('Hello Bcc: thief@evil.test <p>injected body</p>')
+      expect(sent.headers['References']).toBe('<one@x.test>  <two@x.test>')
+      expect(sent.headers['X-Campaign']).toBe('spring Bcc: thief@evil.test <p>injected body</p>')
+      expect(Object.keys(sent.headers).sort()).toEqual(['In-Reply-To', 'List-Unsubscribe', 'List-Unsubscribe-Post', 'Message-Id', 'References', 'X-Campaign'])
+      const raw = (await buildMime({ ...sent, signal: new AbortController().signal })).toString('utf8')
+      const head = raw.slice(0, raw.indexOf('\r\n\r\n'))
+      expect(head).not.toMatch(/^Bcc:/mi)
+      expect(head.match(/^Subject:/gmi)).toHaveLength(1)
+    }
   })
 
   it('reads values encrypted by core\'s secret-crypto, and core reads the kernel\'s', async () => {

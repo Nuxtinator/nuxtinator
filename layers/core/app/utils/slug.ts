@@ -8,6 +8,9 @@
 // org's mailbox on a shared inbound domain (inbox slug addresses). The DB also
 // enforces shape via the `orgs_slug_shape` CHECK constraint; this validator
 // exists for friendlier errors than a raw constraint violation.
+//
+// A host adds its own rules on the server with `registerOrgSlugRule`
+// (server/utils/org-rules-registry.ts); they run after this one.
 
 export const SLUG_RE = /^[a-z][a-z0-9-]{1,39}$/
 

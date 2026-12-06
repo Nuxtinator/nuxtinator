@@ -1,7 +1,8 @@
 // The consent state machine: idempotent grant/revoke (no event spam), the
-// append-only compliance log with fingerprint + value snapshot, and the
-// canSend delivery gate including its suppression interplay.
-import { describe, it, expect, afterEach, afterAll } from 'vitest'
+// append-only compliance log with fingerprint + value snapshot, a person's
+// own opt-out standing against staff, and the canSend delivery gate including
+// its suppression interplay.
+import { describe, it, expect, afterEach, afterAll, vi } from 'vitest'
 import { $fetch } from '@nuxt/test-utils/e2e'
 import { randomUUID } from 'node:crypto'
 import {
@@ -12,7 +13,10 @@ import {
   type AuthHeaders,
   type TestOrg
 } from '../helpers'
-import { canSend } from '../../server/utils/consent'
+import { sql as ksql } from 'kysely'
+import { createError } from 'h3'
+import { canSend, grantConsent, revokeConsent, type ConsentChangeResult } from '../../server/utils/consent'
+import { registerCrmConsentPurpose } from '../../server/utils/crm-registry'
 import { channelFingerprint } from '@nuxtinator/records/normalize'
 import { createKyselyDb } from '../../../../core/server/utils/db-connection'
 
@@ -136,6 +140,95 @@ describe('compliance events', () => {
       ...ctx.opts
     }).catch(e => e)
     expect(unlinked.statusCode).toBe(400)
+  })
+})
+
+describe('a person\'s own opt-out', () => {
+  // The direct calls below run in this process, whose registry starts empty.
+  registerCrmConsentPurpose('marketing', { title: 'Marketing' })
+  // Nitro's auto-imported createError, for a refusal thrown in this process.
+  vi.stubGlobal('createError', createError)
+
+  // The layer's consent functions as a host's person-facing flow calls them:
+  // inside the org's scope, with no acting user and the flow's own source.
+  function asPerson(orgId: string, change: 'opt_in' | 'opt_out', channelId: string, source: string): Promise<ConsentChangeResult> {
+    return kdb.transaction().execute(async (tx) => {
+      await ksql`select set_config('app.current_org', ${orgId}, true)`.execute(tx)
+      const input = { channelId, purpose: 'marketing', source }
+      return change === 'opt_in'
+        ? await grantConsent(tx as unknown as CanSendTx, { userId: null }, input)
+        : await revokeConsent(tx as unknown as CanSendTx, { userId: null }, input)
+    })
+  }
+
+  async function marketingState(channelId: string) {
+    const rows = await sql`
+      SELECT status, source FROM crm_channel_consents WHERE channel_id = ${channelId} AND purpose = 'marketing'
+    `
+    return rows[0]
+  }
+
+  it('refuses a staff opt-in and writes nothing', async () => {
+    const ctx = await setupContactWithEmail(`own-${randomUUID().slice(0, 8)}@example.com`)
+    await postConsent(ctx, 'opt_in')
+    expect((await asPerson(ctx.org.id, 'opt_out', ctx.channelId, 'unsubscribe_page')).changed).toBe(true)
+
+    const refused = await postConsent(ctx, 'opt_in').catch(e => e)
+    expect(refused.statusCode).toBe(409)
+    expect(refused.data.data).toMatchObject({ code: 'consent_withdrawn' })
+
+    expect(await marketingState(ctx.channelId)).toMatchObject({ status: 'opt_out', source: 'unsubscribe_page' })
+    const events = await sql`SELECT event FROM crm_consent_events WHERE channel_id = ${ctx.channelId}`
+    expect(events).toHaveLength(2)
+
+    // Other purposes on the address are staff's to record as before.
+    expect((await postConsent(ctx, 'opt_in', 'transactional')).changed).toBe(true)
+  })
+
+  it('refuses a staff opt-in after a mail provider reported the unsubscribe', async () => {
+    const ctx = await setupContactWithEmail(`provider-${randomUUID().slice(0, 8)}@example.com`)
+    await postConsent(ctx, 'opt_in')
+    await asPerson(ctx.org.id, 'opt_out', ctx.channelId, 'mail:marketing')
+
+    const refused = await postConsent(ctx, 'opt_in').catch(e => e)
+    expect(refused.statusCode).toBe(409)
+    expect(await marketingState(ctx.channelId)).toMatchObject({ status: 'opt_out' })
+  })
+
+  it('refuses a person-facing opt-in from an unverified address', async () => {
+    const ctx = await setupContactWithEmail(`unverified-${randomUUID().slice(0, 8)}@example.com`)
+    await asPerson(ctx.org.id, 'opt_in', ctx.channelId, 'signup_form')
+    await asPerson(ctx.org.id, 'opt_out', ctx.channelId, 'unsubscribe_page')
+
+    const refused = await asPerson(ctx.org.id, 'opt_in', ctx.channelId, 'signup_form').catch(e => e)
+    expect(refused.statusCode).toBe(409)
+    expect(refused.data).toMatchObject({ code: 'consent_withdrawn' })
+    expect(await marketingState(ctx.channelId)).toMatchObject({ status: 'opt_out', source: 'unsubscribe_page' })
+  })
+
+  it('lets the person opt back in themselves from a verified address, after which staff can opt them out and in', async () => {
+    const ctx = await setupContactWithEmail(`back-${randomUUID().slice(0, 8)}@example.com`)
+    await asPerson(ctx.org.id, 'opt_in', ctx.channelId, 'signup_form')
+    await asPerson(ctx.org.id, 'opt_out', ctx.channelId, 'unsubscribe_page')
+    await sql`UPDATE crm_channels SET verified = true WHERE id = ${ctx.channelId}`
+
+    expect((await asPerson(ctx.org.id, 'opt_in', ctx.channelId, 'signup_form')).changed).toBe(true)
+    expect(await marketingState(ctx.channelId)).toMatchObject({ status: 'opt_in', source: 'signup_form' })
+
+    expect((await postConsent(ctx, 'opt_out')).changed).toBe(true)
+    expect((await postConsent(ctx, 'opt_in')).changed).toBe(true)
+  })
+
+  it('lets staff record an opt-in when there is no withdrawal, or only one staff recorded', async () => {
+    const ctx = await setupContactWithEmail(`paper-${randomUUID().slice(0, 8)}@example.com`)
+    expect((await postConsent(ctx, 'opt_in')).changed).toBe(true)
+    expect((await postConsent(ctx, 'opt_out')).changed).toBe(true)
+    expect((await postConsent(ctx, 'opt_in')).changed).toBe(true)
+
+    // Staff can record an opt-out over the person's own opt-in at any time.
+    const other = await setupContactWithEmail(`staffout-${randomUUID().slice(0, 8)}@example.com`)
+    await asPerson(other.org.id, 'opt_in', other.channelId, 'signup_form')
+    expect((await postConsent(other, 'opt_out')).changed).toBe(true)
   })
 })
 

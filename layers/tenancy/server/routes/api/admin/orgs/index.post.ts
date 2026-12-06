@@ -4,6 +4,7 @@ import { requireHostAdmin } from '#tenant/server'
 import { logEvent } from '#core/server/utils/activity-logger'
 import { validateSlug } from '#core/app/utils/slug'
 import { getApps } from '#core/server/utils/app-settings'
+import { assertHostOrgRules } from '../../../../utils/org-identity'
 
 // Host-admin org creation. Creates the `orgs` row, the initial admin
 // `memberships` row, and seeds default-status apps as `org_apps` rows with
@@ -27,6 +28,7 @@ export default defineEventHandler(async (event) => {
   if (slugError) {
     throw createError({ statusCode: 400, statusMessage: slugError })
   }
+  await assertHostOrgRules({ name, slug }, null)
 
   const initialAdmin = await adminDb
     .selectFrom('users')

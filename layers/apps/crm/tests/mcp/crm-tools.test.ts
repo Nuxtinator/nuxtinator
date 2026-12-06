@@ -1,6 +1,7 @@
 // The crm MCP tools over the real /mcp transport with issued bearers: adding
-// and removing addresses, consent recorded only with evidence, and consent
-// revoked when a contact is closed as "asked to be removed".
+// and removing addresses, consent recorded only with evidence, a person's own
+// opt-out left standing, and consent revoked when a contact is closed as
+// "asked to be removed".
 import { describe, it, expect, afterEach } from 'vitest'
 import { $fetch } from '@nuxt/test-utils/e2e'
 import { randomUUID } from 'node:crypto'
@@ -77,6 +78,37 @@ describe('crm MCP tools', () => {
     ok(await callMcpTool(token, 'crm_unlink_channel', { org: org.slug, type: 'contacts', id: rec.id, address }))
     const after = data(await callMcpTool(token, 'crm_get_addresses', { org: org.slug, type: 'contacts', id: rec.id }))
     expect(after.channels).toEqual([])
+  })
+
+  it('refuses to opt a person back in after their own opt-out', async () => {
+    const { org, user, auth } = await createCrmOrgWith(sql, ['admin'])
+    const address = email('optout')
+    const rec = await createContact(withOrgHeader(auth, org.slug), { name: 'test-crm Opted Out', contact_email: [address] })
+    const { token } = await issueMcpBearer(sql, user.id, ALL_SCOPES)
+
+    // The opt-out as a host's own unsubscribe page writes it: state and event, under the site's source.
+    const [channel] = await sql`SELECT id FROM crm_channels WHERE org_id = ${org.id} AND normalized_value = ${address}`
+    await sql`
+      INSERT INTO crm_channel_consents (channel_id, purpose, status, revoked_at, source, org_id)
+      VALUES (${channel!.id}, 'marketing', 'opt_out', now(), 'site.example.org', ${org.id})
+    `
+    await sql`
+      INSERT INTO crm_consent_events (channel_id, channel_value, address_fingerprint, purpose, event, source, org_id)
+      VALUES (${channel!.id}, ${address}, 'test', 'marketing', 'revoke', 'site.example.org', ${org.id})
+    `
+
+    const base = { org: org.slug, type: 'contacts', id: rec.id, address, purpose: 'marketing' }
+    const refused = await callMcpTool(token, 'crm_set_consent', {
+      ...base, status: 'opt_in', source: 'verbal', evidence: 'Said they want the newsletter again.'
+    })
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0]!.text).toContain('opted out')
+
+    const after = data(await callMcpTool(token, 'crm_get_addresses', { org: org.slug, type: 'contacts', id: rec.id }))
+    const consents = (after.channels as Array<{ consents: Array<{ purpose: string, status: string }> }>)[0]!.consents
+    expect(consents).toEqual([expect.objectContaining({ purpose: 'marketing', status: 'opt_out' })])
+    const events = await sql`SELECT id FROM crm_consent_events WHERE channel_id = ${channel!.id}`
+    expect(events).toHaveLength(1)
   })
 
   it('requires a reason, revokes consent for "asked to be removed", and clears the reason on reopen', async () => {

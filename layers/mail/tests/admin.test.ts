@@ -594,7 +594,7 @@ describe('domain checks and the daily job', () => {
     const a = await orgId()
     const b = await orgId()
     const old = await insertDomain({ org_id: a, domain: 'moved.test', ownership_status: 'lapsed', send_account_id: acct.id, receive_account_id: acct.id, receive_status: 'verified' })
-    const mail = { envelopeTo: ['hello@moved.test'] } as unknown as InboundMail
+    const mail = { envelopeTo: ['hello@moved.test'], authentication: { source: 'provider', dmarc: 'none', dkim: [], spf: 'none' } } as unknown as InboundMail
     expect((await h.mail.dispatchInbound(acct, mail)).outcome).toBe('dropped')
 
     const { domain: claim } = await h.mail.admin.addDomain({ orgId: b }, { domain: 'moved.test', sendAccountId: acct.id, receiveAccountId: acct.id }, BASE)

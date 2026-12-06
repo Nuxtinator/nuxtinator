@@ -10,10 +10,10 @@ import { type Kysely, sql } from 'kysely'
 // has its old name here. A foreign key follows its table through a rename.
 export async function up(db: Kysely<unknown>): Promise<void> {
   const found = await sql<{ name: string | null }>`
-    select coalesce(to_regclass('records_entries')::text, to_regclass('crm_entries')::text) as name
+    select coalesce(to_regclass('records_entries')::text, to_regclass('crm_records')::text) as name
   `.execute(db)
   const entries = found.rows[0]?.name
-  if (!entries) throw new Error('feedback_013 needs the records layer: no records_entries (or crm_entries) table')
+  if (!entries) throw new Error('feedback_013 needs the records layer: no records_entries (or crm_records) table')
 
   await sql`
     CREATE TABLE feedback_submitters (

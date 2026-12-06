@@ -25,10 +25,17 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (trimmedName.length > 100) {
+  if (trimmedName.length > DISPLAY_NAME_MAX_LENGTH) {
     throw createError({
       statusCode: 400,
-      statusMessage: 'Display name is too long (max 100 characters)'
+      statusMessage: `Display name is too long (max ${DISPLAY_NAME_MAX_LENGTH} characters)`
+    })
+  }
+
+  if (hasControlCharacters(trimmedName)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Display name contains characters that are not allowed'
     })
   }
 

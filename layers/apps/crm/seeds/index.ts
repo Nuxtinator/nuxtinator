@@ -215,7 +215,7 @@ async function ensureChannel(
   type: 'email' | 'phone',
   value: string
 ): Promise<string> {
-  const { normalized } = normalizeChannelValue(type, value)
+  const { normalized, plain } = normalizeChannelValue(type, value)
   const existing = await db
     .selectFrom('crm_channels')
     .select('id')
@@ -225,7 +225,7 @@ async function ensureChannel(
   if (existing) return existing.id
   const inserted = await db
     .insertInto('crm_channels')
-    .values({ channel_type: type, value: value.trim(), normalized_value: normalized })
+    .values({ channel_type: type, value: plain, normalized_value: normalized })
     .returning('id')
     .executeTakeFirstOrThrow()
   return inserted.id
@@ -257,12 +257,12 @@ async function ensureConsent(
     .returning('id')
     .executeTakeFirst()
   if (!inserted) return false
-  const { normalized } = normalizeChannelValue(channel.type as 'email' | 'phone', channel.value)
+  const { normalized, plain } = normalizeChannelValue(channel.type as 'email' | 'phone', channel.value)
   await db
     .insertInto('crm_consent_events')
     .values({
       channel_id: channelId,
-      channel_value: channel.value,
+      channel_value: plain,
       address_fingerprint: channelFingerprint(channel.type, normalized),
       purpose: consent.purpose,
       event: consent.status === 'opt_in' ? 'grant' : 'revoke',

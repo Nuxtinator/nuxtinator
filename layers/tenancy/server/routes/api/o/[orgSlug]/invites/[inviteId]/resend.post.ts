@@ -1,10 +1,16 @@
-import { getRouterParam, getHeader } from 'h3'
+import { getRouterParam, getHeader, setResponseHeader } from 'h3'
 import { withOrgPermission } from '#tenant/server'
 import { logEvent } from '#core/server/utils/activity-logger'
 import { renewInvite } from '#core/server/utils/invites'
 import { assertInviteWithinCaller } from '../../../../../../utils/org-invites'
 import { sendTemplateEmail } from '#email'
 import { assertMailable } from '#core/server/utils/mail'
+import { consumeRateLimit } from '#core/server/utils/rate-limit'
+
+const HOUR_MS = 60 * 60 * 1000
+// Resends one person may ask for per hour, and one invite may get per day.
+const RESENDS_PER_SENDER_PER_HOUR = 20
+const RESENDS_PER_INVITE_PER_DAY = 3
 
 // Issues a fresh link for an unaccepted invite into the active org. An email
 // invite is re-sent; a link invite returns the new URL to share. The old link
@@ -26,6 +32,20 @@ export default defineEventHandler(async (event) => {
     await assertInviteWithinCaller(tx, ctx, invite.id, { onlyThisOrg: true })
 
     if (invite.email) await assertMailable(invite.email, 'invite')
+
+    const bySender = await consumeRateLimit('ORG_INVITE_RESEND', 'userId', ctx.userId, HOUR_MS, RESENDS_PER_SENDER_PER_HOUR)
+    const limit = bySender.allowed
+      ? await consumeRateLimit('ORG_INVITE_RESEND', 'inviteId', invite.id, 24 * HOUR_MS, RESENDS_PER_INVITE_PER_DAY)
+      : bySender
+    if (!limit.allowed) {
+      setResponseHeader(event, 'Retry-After', limit.retryAfterSeconds!)
+      throw createError({
+        statusCode: 429,
+        statusMessage: bySender.allowed
+          ? 'This invite has been resent too many times today. Try again tomorrow.'
+          : 'Too many invites resent. Try again later.'
+      })
+    }
 
     const renewed = await renewInvite(tx, invite.id)
 

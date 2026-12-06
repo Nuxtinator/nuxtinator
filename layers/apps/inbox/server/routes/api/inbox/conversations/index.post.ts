@@ -8,6 +8,7 @@
 import { z } from 'zod'
 import { sql } from 'kysely'
 import { withOrgPermission } from '#tenant/server'
+import { sessionOnly } from '#core/server/utils/bearer-auth'
 import { claimChannel } from '#crm/server'
 
 const Body = z.object({
@@ -19,7 +20,7 @@ const Body = z.object({
 }).refine(b => b.toEmail || b.channelId, { message: 'toEmail or channelId is required' })
 
 export default defineEventHandler(async (event) => {
-  return await withOrgPermission(event, { appId: 'inbox' }, 'inbox.send', async (tx, ctx) => {
+  return await withOrgPermission(sessionOnly(event), { appId: 'inbox' }, 'inbox.send', async (tx, ctx) => {
     const parsed = Body.safeParse(await readBody(event))
     if (!parsed.success) {
       throw createError({ statusCode: 400, statusMessage: 'Invalid body', data: parsed.error.flatten() })

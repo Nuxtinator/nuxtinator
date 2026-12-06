@@ -1,8 +1,8 @@
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
-  const token = query.token as string
+  const token = query.token
 
-  if (!token) {
+  if (!token || typeof token !== 'string') {
     throw createError({ statusCode: 400, statusMessage: 'Verification token is required' })
   }
 
@@ -27,12 +27,8 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, '/login?verified=expired')
   }
 
-  // Mark user as verified
-  await db
-    .updateTable('users')
-    .set({ verified: true, token_expires_at: null, updated: new Date().toISOString() })
-    .where('id', '=', user.id)
-    .execute()
+  // The account is verified when this browser signs in with its password.
+  setVerifyProof(event, token)
 
   // Redirect to login with success message
   return sendRedirect(event, '/login?verified=success')

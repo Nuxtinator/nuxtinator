@@ -10,8 +10,7 @@ import { createInvite, emitInviteAttached, findPendingInvite } from '../../../ut
 import { getApps } from '../../../utils/app-settings'
 import { setUserAppGrant } from '../../../utils/personal-apps'
 import { assertMailable } from '../../../utils/mail'
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+import { isPlainEmailAddress } from '../../../utils/email-address'
 
 interface Attachment {
   orgId: string
@@ -52,7 +51,7 @@ export default defineEventHandler(async (event) => {
   const link = body?.link === true
   const appsRaw: unknown[] = Array.isArray(body?.apps) ? body.apps : []
 
-  if (!link && !EMAIL_RE.test(email)) {
+  if (!link && !isPlainEmailAddress(email)) {
     throw createError({ statusCode: 400, statusMessage: 'A valid email is required' })
   }
 

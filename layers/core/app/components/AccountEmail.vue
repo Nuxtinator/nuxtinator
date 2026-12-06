@@ -35,6 +35,12 @@ onMounted(() => {
       case 'email_taken':
         emailNotice.value = { color: 'error', title: 'The new email address is already in use' }
         break
+      case 'expired':
+        emailNotice.value = { color: 'error', title: 'That verification link has expired. Request the email change again.' }
+        break
+      case 'wrong_account':
+        emailNotice.value = { color: 'error', title: 'That verification link is for a different account. Sign in to that account, then open the link again.' }
+        break
     }
     clearQueryParam('email_change')
   }

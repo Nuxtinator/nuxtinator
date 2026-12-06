@@ -142,4 +142,26 @@ describe('sessions', () => {
     const rows = await sql<{ id: string }[]>`SELECT id FROM sessions WHERE user_id = ${user.id}`
     expect(rows.map(r => r.id)).toEqual([current.sessionId])
   })
+
+  it('signing out the other devices drops a pending email change and fires user.sessions.revoked', async () => {
+    const user = await createTestUser(sql)
+    const current = await createTestSession(sql, user)
+    await sql`
+      UPDATE users
+      SET pending_email = ${`test-core-pending-${Date.now()}@example.com`},
+          email_change_token = ${`test-core-token-${Date.now()}`},
+          email_change_expires_at = now() + interval '1 hour'
+      WHERE id = ${user.id}
+    `
+
+    await $fetch('/api/auth/sessions', { method: 'DELETE', ...current.auth })
+
+    const pending = await sql`SELECT pending_email, email_change_token, email_change_expires_at FROM users WHERE id = ${user.id}`
+    expect(pending[0]).toEqual({ pending_email: null, email_change_token: null, email_change_expires_at: null })
+
+    const hooks = await sql<{ hook: string }[]>`
+      SELECT metadata->>'hook' AS hook FROM activity_logs WHERE event_type = 'TEST_CORE_HOOK' AND user_id = ${user.id}
+    `
+    expect(hooks.map(h => h.hook)).toEqual(['user.sessions.revoked'])
+  })
 })

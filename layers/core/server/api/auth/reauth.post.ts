@@ -1,6 +1,6 @@
 import bcrypt from 'bcrypt'
 import { db } from '../../utils/database'
-import { checkRateLimit, consumeRateLimit, logRateLimitExceeded } from '../../utils/rate-limit'
+import { enforceReauthRateLimit, logReauthFailed } from '../../utils/password-sign-in'
 import { markReauthenticated } from '../../utils/sessions'
 
 // Step-up with the account password: marks this session as recently
@@ -16,20 +16,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Password is required' })
   }
 
-  // 5 failures, plus 10 attempts reserved atomically so concurrent requests
-  // can't all pass before their failures are logged.
-  const attempts = await consumeRateLimit('REAUTH_ATTEMPT', 'user', user.userId, 15 * 60 * 1000, 10)
-  const rateCheck = attempts.allowed ? await checkRateLimit('REAUTH_FAILED', 'user', user.userId, 15 * 60 * 1000, 5) : attempts
-  if (!rateCheck.allowed) {
-    logRateLimitExceeded(user.userId, '/api/auth/reauth', userAgent)
-    setResponseHeader(event, 'Retry-After', rateCheck.retryAfterSeconds!)
-    throw createError({ statusCode: 429, statusMessage: 'Too many attempts. Try again later.' })
-  }
+  await enforceReauthRateLimit(event, user.userId, '/api/auth/reauth')
 
   const row = await db.selectFrom('users').select('password').where('id', '=', user.userId).executeTakeFirst()
   const ok = row?.password ? await bcrypt.compare(password, row.password) : false
   if (!ok) {
-    logEvent({ eventType: 'REAUTH_FAILED', userId: user.userId, userAgent, metadata: { user: user.userId } })
+    await logReauthFailed(user.userId, userAgent)
     throw createError({ statusCode: 401, statusMessage: 'Password is incorrect' })
   }
 

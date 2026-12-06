@@ -114,7 +114,7 @@ function renderAppSections(rows: NotificationEmailRow[], orgSlug: string | null)
       .map((r) => {
         const text = r.body ? `${r.title} — ${r.body}` : r.title
         const link = orgSlug ? `/@${orgSlug}${r.link.startsWith('/') ? r.link : `/${r.link}`}` : r.link
-        return `<li><a href="${absoluteLink(link)}" style="color:#000000">${escapeHtml(text)}</a></li>`
+        return `<li><a href="${escapeHtml(absoluteLink(link))}" style="color:#000000">${escapeHtml(text)}</a></li>`
       })
       .join('')
     return `<div style="margin:12px 0 0;font-weight:600;color:#333">${escapeHtml(app.title)} (${appRows.length})</div>`

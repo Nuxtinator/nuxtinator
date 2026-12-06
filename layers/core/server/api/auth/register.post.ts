@@ -5,24 +5,68 @@ import { consumeRateLimit, logRateLimitExceeded } from '../../utils/rate-limit'
 import { getClientIp } from '../../utils/client-ip'
 import { readBody, getHeader, setResponseHeader } from 'h3'
 import { getSiteUrl } from '../../utils/site-url'
-import { createUserAccount } from '../../utils/accounts'
-import { normalizeEmail } from '../../utils/email-address'
+import { createUserAccount, DISPLAY_NAME_MAX_LENGTH, hasControlCharacters, type CreatedAccount } from '../../utils/accounts'
+import { isPlainEmailAddress, normalizeEmail } from '../../utils/email-address'
 import { isSelfRegistrationOpen } from '../../utils/registration'
 import { startSession, nativeTokenFields } from '../../utils/sessions'
 import { useRuntimeConfig, createError } from '#imports'
 import { launcherPath } from '#core/app/utils/launcher'
 
+// What every registration that isn't the first user's gets back, whether or
+// not the address already had an account.
+const CHECK_YOUR_EMAIL = {
+  success: true,
+  autoLoggedIn: false,
+  requiresVerification: true,
+  message: 'Registration successful! Please check your email to verify your account.'
+}
+
+// Tells an address that already has an account that someone tried to register
+// it. At most 3 a day per address, so it can't be used to flood a mailbox.
+async function sendAccountExistsNote(email: string): Promise<void> {
+  const rateCheck = await consumeRateLimit('REGISTER_EXISTS_NOTE', 'email', email, 24 * 60 * 60 * 1000, 3)
+  if (!rateCheck.allowed) return
+
+  try {
+    const siteUrl = getSiteUrl()
+    const emailSent = await sendTemplateEmail({
+      to: email,
+      template: 'accountExists',
+      data: { loginUrl: `${siteUrl}/login`, resetUrl: `${siteUrl}/login?view=reset` }
+    })
+
+    if (!emailSent) {
+      console.error('Failed to send account-exists email to:', email)
+    }
+  } catch (err) {
+    console.error('Error sending account-exists email:', err)
+  }
+}
+
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
-  const { password, display_name } = body ?? {}
+  const password = body?.password
+  const display_name = typeof body?.display_name === 'string' ? body.display_name.trim() : ''
   const email = normalizeEmail(body?.email)
 
-  if (!email || !password || !display_name) {
+  if (!email || !password || typeof password !== 'string' || !display_name) {
     throw createError({ statusCode: 400, statusMessage: 'Email, password, and display name are required' })
+  }
+
+  if (!isPlainEmailAddress(email)) {
+    throw createError({ statusCode: 400, statusMessage: 'Please enter a valid email address' })
   }
 
   if (display_name.length < 2) {
     throw createError({ statusCode: 400, statusMessage: 'Display name must be at least 2 characters long' })
+  }
+
+  if (display_name.length > DISPLAY_NAME_MAX_LENGTH) {
+    throw createError({ statusCode: 400, statusMessage: `Display name is too long (max ${DISPLAY_NAME_MAX_LENGTH} characters)` })
+  }
+
+  if (hasControlCharacters(display_name)) {
+    throw createError({ statusCode: 400, statusMessage: 'Display name contains characters that are not allowed' })
   }
 
   if (!(await isSelfRegistrationOpen(db))) {
@@ -50,9 +94,19 @@ export default defineEventHandler(async (event) => {
   // createUserAccount). The activity-log insert also rides on this
   // transaction so the "who got the admin role" audit row commits with the
   // user row.
-  const { userId, tokenKey, isFirstUser } = await db.transaction().execute(trx =>
-    createUserAccount(trx, { email, display_name, passwordHash: hashedPassword, verified: false, selfSignup: true }, userAgent)
-  )
+  let account: CreatedAccount
+  try {
+    account = await db.transaction().execute(trx =>
+      createUserAccount(trx, { email, display_name, passwordHash: hashedPassword, verified: false, selfSignup: true }, userAgent)
+    )
+  } catch (err) {
+    // The address already has an account: nothing is created, and the caller
+    // can't tell. The account's owner hears about it by email instead.
+    if ((err as { statusCode?: number } | null)?.statusCode !== 409) throw err
+    await sendAccountExistsNote(email)
+    return CHECK_YOUR_EMAIL
+  }
+  const { userId, tokenKey, isFirstUser } = account
 
   // First user gets auto-logged-in — no verification email, session started directly.
   if (isFirstUser) {
@@ -101,10 +155,5 @@ export default defineEventHandler(async (event) => {
     console.error('Error sending verification email:', err)
   }
 
-  return {
-    success: true,
-    autoLoggedIn: false,
-    requiresVerification: true,
-    message: 'Registration successful! Please check your email to verify your account.'
-  }
+  return CHECK_YOUR_EMAIL
 })

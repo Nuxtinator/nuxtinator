@@ -3,7 +3,7 @@
 // events and inbound mail arrive as signed SNS notifications.
 import { createHash, createHmac, createVerify } from 'node:crypto'
 import { resolveMx } from 'node:dns/promises'
-import { parseInbound } from '../kernel/inbound-parse'
+import { parseInbound, type Envelope } from '../kernel/inbound-parse'
 import { buildMime } from '../kernel/mime'
 import {
   ProviderPermissionError, type Capabilities, type CheckResult, type Correlation, type Credentials, type DnsRecord,
@@ -517,6 +517,16 @@ async function topicProblem(creds: Credentials, topicArn: unknown, kind: 'events
   return null
 }
 
+// SES's DMARC verdict from the signed notification. Its DKIM and SPF verdicts
+// name no domain, so without a DMARC pass or fail the kernel verifies DKIM.
+function receiptVerdict(receipt: Record<string, unknown>): Envelope['authentication'] {
+  const status = (verdict: unknown) => String((verdict as { status?: unknown } | null | undefined)?.status ?? '').toUpperCase()
+  const dmarc = status(receipt.dmarcVerdict)
+  if (dmarc !== 'PASS' && dmarc !== 'FAIL') return undefined
+  const spf = status(receipt.spfVerdict)
+  return { dmarc: dmarc === 'PASS' ? 'pass' : 'fail', dkim: [], spf: spf === 'PASS' ? 'pass' : spf === 'FAIL' ? 'fail' : 'none' }
+}
+
 async function inboundMail(creds: Credentials, n: Record<string, any>): Promise<WebhookResult> {
   const receipt = (n.receipt ?? {}) as Record<string, any>
   const action = (receipt.action ?? {}) as Record<string, any>
@@ -536,7 +546,7 @@ async function inboundMail(creds: Credentials, n: Record<string, any>): Promise<
     raw = Buffer.from(n.content, action.encoding === 'BASE64' ? 'base64' : 'utf8')
   }
   if (!raw) return { type: 'rejected', reason: 'The receipt rule must store mail in S3 or include it in the SNS notification' }
-  return { type: 'inbound', mail: await parseInbound(raw, { to: recipients, from }) }
+  return { type: 'inbound', mail: await parseInbound(raw, { to: recipients, from, authentication: receiptVerdict(receipt) }) }
 }
 
 // ---------- Provisioning helpers ----------

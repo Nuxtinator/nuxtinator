@@ -18,7 +18,7 @@ const error = ref('')
 const successMessage = ref('')
 
 // Forgot password state
-const view = ref<'login' | 'reset'>('login')
+const view = ref<'login' | 'reset'>(route.query.view === 'reset' ? 'reset' : 'login')
 const resetEmail = ref('')
 const resetLoading = ref(false)
 const resetError = ref('')
@@ -33,7 +33,7 @@ onMounted(() => {
 
   const verified = route.query.verified as string
   if (verified === 'success') {
-    successMessage.value = 'Email verified successfully! You can now sign in.'
+    successMessage.value = 'Almost done. Sign in to finish verifying your email.'
   } else if (verified === 'already') {
     successMessage.value = 'Your email is already verified. Please sign in.'
   }

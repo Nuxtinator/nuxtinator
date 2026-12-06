@@ -1,5 +1,5 @@
 import { db, sql } from '#core/server/utils/database'
-import { createUserAccount } from '#core/server/utils/accounts'
+import { createUserAccount, DISPLAY_NAME_MAX_LENGTH, hasControlCharacters } from '#core/server/utils/accounts'
 import { isSelfRegistrationOpen } from '#core/server/utils/registration'
 import { acceptInvite, emitAcceptedMemberships, emitInviteAccepted, findInviteByToken, inviteState } from '#core/server/utils/invites'
 import { encryptSecret } from '#core/server/utils/secret-crypto'
@@ -164,8 +164,11 @@ export async function completeSocialSignIn(input: SignInInput): Promise<SignInOu
     return { kind: 'error', code: input.invite ? 'invite_invalid' : 'registration_closed' }
   }
 
+  // A name core's registration would refuse, as a provider's may be, is asked for instead.
   const displayName = (input.displayName ?? profile.name ?? '').trim()
-  if (displayName.length < 2) return { kind: 'needs_name' }
+  if (displayName.length < 2 || displayName.length > DISPLAY_NAME_MAX_LENGTH || hasControlCharacters(displayName)) {
+    return { kind: 'needs_name' }
+  }
 
   // createUserAccount re-checks the setting under its lock, so registration can
   // still close between the check above and the insert.

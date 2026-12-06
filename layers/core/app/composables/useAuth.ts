@@ -51,7 +51,9 @@ export const useAuth = () => {
         const route = useRoute()
         const redirectTo = route.query.redirect as string
 
-        if (redirectTo && redirectTo.startsWith('/')) {
+        if (redirectTo && isServerSignInRedirect(redirectTo)) {
+          await navigateTo(redirectTo, { external: true })
+        } else if (redirectTo && redirectTo.startsWith('/')) {
           await navigateTo(redirectTo)
         } else if (response.redirect && response.redirect.startsWith('/')) {
           await navigateTo(response.redirect)

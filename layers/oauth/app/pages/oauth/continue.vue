@@ -35,7 +35,7 @@ function resume() {
 }
 
 function choose(slug: string) {
-  useCookie(`${useRuntimeConfig().public.cookiePrefix || ''}active-org-slug`, { maxAge: 60 * 60 * 24 * 30, sameSite: 'lax', path: '/' }).value = slug
+  useCookie(cookieName('active-org-slug'), { ...prefixedCookieOptions(), maxAge: 60 * 60 * 24 * 30, sameSite: 'lax' }).value = slug
   resume()
 }
 

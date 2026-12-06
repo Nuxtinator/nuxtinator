@@ -4,6 +4,7 @@ import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { mapSendgridEvent, sendgridProvider, verifySendgridSignature } from '../adapters/sendgrid'
 import { __setEndpointCheck } from '../adapters/http'
+import { isAuthenticated } from '../kernel/inbound-parse'
 import type { MailAccountRow, MailEventType, ProviderMessage, WebhookRequest } from '../kernel/types'
 
 interface Seen { method: string, path: string, headers: IncomingMessage['headers'], body: string }
@@ -376,6 +377,44 @@ describe('Inbound Parse (raw mode)', () => {
       spamScore: 1.5
     })
     expect(res.mail.text?.trim()).toBe('Body text')
+  })
+
+  it('takes SendGrid\'s DKIM verdict from the post\'s own fields, never from the message', async () => {
+    const mime = [
+      'From: Sender <sender@outside.test>',
+      'To: hello@mail.example.org',
+      'Subject: Raw hello',
+      'Authentication-Results: mx.sendgrid.net; dkim=pass header.d=outside.test; dmarc=pass',
+      '',
+      'Body text'
+    ].join('\r\n')
+    const deliver = async (fields: Record<string, string>) => {
+      const form = new FormData()
+      form.append('email', mime)
+      form.append('envelope', JSON.stringify({ to: ['hello@mail.example.org'], from: 'bounce@outside.test' }))
+      for (const [key, value] of Object.entries(fields)) form.append(key, value)
+      const encoded = new Response(form)
+      const res = await sendgridProvider.handleWebhook({}, { kind: 'inbound', headers: { 'content-type': encoded.headers.get('content-type')! }, rawBody: Buffer.from(await encoded.arrayBuffer()), account })
+      if (res.type !== 'inbound') throw new Error(`expected inbound, got ${res.type}`)
+      return res.mail
+    }
+
+    const aligned = await deliver({ dkim: '{@outside.test : pass}', SPF: 'pass' })
+    expect(aligned.authentication).toEqual({ source: 'provider', dmarc: 'none', dkim: [{ domain: 'outside.test', result: 'pass' }], spf: 'pass' })
+    expect(isAuthenticated(aligned)).toBe(true)
+
+    const other = await deliver({ dkim: '{@sendgrid.net : pass, @outside.test : fail}', SPF: 'softfail' })
+    expect(other.authentication.dkim).toEqual([{ domain: 'sendgrid.net', result: 'pass' }, { domain: 'outside.test', result: 'fail' }])
+    expect(isAuthenticated(other)).toBe(false)
+
+    const unsigned = await deliver({ dkim: 'none', SPF: 'pass' })
+    expect(unsigned.authentication).toEqual({ source: 'provider', dmarc: 'none', dkim: [], spf: 'pass' })
+    expect(isAuthenticated(unsigned)).toBe(false)
+
+    // No dkim field at all: no verdict, so the kernel verifies DKIM itself.
+    const silent = await deliver({})
+    expect(silent.authentication).toEqual({ source: 'none', dmarc: 'none', dkim: [], spf: 'none' })
+    expect(isAuthenticated(silent)).toBe(false)
   })
 
   it('rejects a post without the raw message', async () => {

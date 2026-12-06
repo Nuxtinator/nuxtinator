@@ -196,7 +196,19 @@ export function createFakeProvider(id = 'fake'): FakeProvider {
       }
       if (req.kind === 'inbound') {
         const to = (req.headers['x-fake-envelope-to'] ?? '').split(',').map(s => s.trim()).filter(Boolean)
-        return { type: 'inbound', mail: await parseInbound(req.rawBody, { to, from: req.headers['x-fake-envelope-from'] ?? null }) }
+        // The provider's verdict travels in request headers: `x-fake-dmarc`
+        // (pass or fail) and `x-fake-dkim` (`example.org=pass, other.test=fail`).
+        // With neither, the kernel verifies DKIM itself.
+        const dmarc = req.headers['x-fake-dmarc']
+        const dkim = req.headers['x-fake-dkim']
+        const authentication = dmarc === undefined && dkim === undefined
+          ? undefined
+          : {
+              dmarc: dmarc === 'pass' ? 'pass' as const : dmarc === 'fail' ? 'fail' as const : 'none' as const,
+              dkim: (dkim ?? '').split(',').map(s => s.trim().split('=')).filter(p => p.length === 2).map(([domain, result]) => ({ domain: domain!, result: result! })),
+              spf: req.headers['x-fake-spf'] ?? 'none'
+            }
+        return { type: 'inbound', mail: await parseInbound(req.rawBody, { to, from: req.headers['x-fake-envelope-from'] ?? null, authentication }) }
       }
       const body = JSON.parse(req.rawBody.toString('utf8')) as { events?: (Partial<Omit<MailEvent, 'occurredAt'>> & Pick<MailEvent, 'type' | 'recipient'> & { occurredAt: string })[], handshake?: boolean }
       if (body.handshake) return { type: 'handshake', response: { confirmed: true } }

@@ -71,16 +71,21 @@ export async function inboxRecordIntake(tx: Tx, input: InboxIntakeInput): Promis
   const channel = await claimChannel(tx, { channelType: 'email', value: email })
   // Explicit consent checkbox → a marketing opt-in on the channel, through the
   // CRM consent kernel (compliance log with the submission's origin as evidence;
-  // no session, so the actor is null).
+  // no session, so the actor is null). An opt-out the person made stands
+  // against a submission from an unverified address; the message still lands.
   if (input.consent === true) {
-    await grantConsent(tx, { userId: null }, {
-      channelId: channel.id,
-      purpose: 'marketing',
-      source,
-      captureMeta: country ? { country } : {},
-      ip: input.ip ?? null,
-      userAgent: input.userAgent ?? null
-    })
+    try {
+      await grantConsent(tx, { userId: null }, {
+        channelId: channel.id,
+        purpose: 'marketing',
+        source,
+        captureMeta: country ? { country } : {},
+        ip: input.ip ?? null,
+        userAgent: input.userAgent ?? null
+      })
+    } catch (err) {
+      if ((err as { data?: { code?: string } }).data?.code !== 'consent_withdrawn') throw err
+    }
   }
   // Reissued on every unverified submission so the freshest ack always carries
   // a live link; the token is redeemed at /api/inbox/verify/:token.

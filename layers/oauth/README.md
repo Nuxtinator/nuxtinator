@@ -33,10 +33,14 @@ Components (auto-imported):
 
 App-layer routes accept this layer's access tokens with no extra code: the layer registers itself with core's bearer-auth registry, so `defineTenantHandler` / `withOrgContext` / `withOrgPermission` and the personal-app handlers sign a token request in as its user. A token only reaches routes gated on a permission it carries, `ctx.perms` holds only the permissions it was granted, `ctx.clientId` names the client, and the activity log records the client on everything the request logs. The org comes from `X-Active-Org`, else the user's only org.
 
+A route can refuse tokens altogether, even ones that carry its permission: it wraps its event in `sessionOnly` from `#core/server/utils/bearer-auth`, as in `withOrgPermission(sessionOnly(event), { appId }, perm, fn)`. A token then gets the 403 a route with no permission gives; a session passes, a native-login one included. Use it for actions a connected app should never take for a person (the inbox does, for starting an outbound conversation, purging a conversation and clearing a suppression).
+
 Server utilities (auto-imported as Nitro server utils):
 - `requireBearerScope(event, scope)` — guard an endpoint outside the standard handlers with a required scope
 - `revokeFamily(familyId, reason)` — kill all tokens in a family
 - `revokeConsentAndFamilies(userId, clientId, reason)` — wipe everything for one user × client
+- `revokeAllConnectedApps(userId, reason)` — disconnect every connected app of one user: all their token families, tokens and consents, in every org they belong to, suspended ones included. Also importable as `#oauth/revoke`. The layer calls it itself when core fires `user.password.reset` (a password reset) or `user.sessions.revoked` ("sign out everywhere"), so a host only calls it for its own account-recovery paths.
+- `revokeOrgConnectedApps(userId, orgId, reason)` — end what one user connected in one org: their consents there, and the token families of each client they consented to there. A user holds one consent per client, in the org they approved it in; a client approved in another org keeps its tokens, and the membership check keeps them out of this one. The layer calls it when tenancy fires `membership.deleted`, so removing a person from an org disconnects what they connected in it.
 - `issueCode(...)` — internal use by routes; not typically called directly
 
 ## Hooks

@@ -2,11 +2,26 @@ import crypto from 'node:crypto'
 import { sql, type Expression, type ExpressionBuilder, type SqlBool } from 'kysely'
 import type { ParsedAddress } from './types'
 
-// Must equal `encode(sha256(convert_to(lower(btrim(addr)), 'UTF8')), 'hex')`
-// byte for byte. btrim trims spaces only, so this does too.
+const ADDRESS_PART = '[^\\s\\p{Cc}@,;:<>()\\[\\]"\\\\]+'
+const PLAIN_ADDRESS = new RegExp(`^${ADDRESS_PART}@${ADDRESS_PART}$`, 'u')
+
+// True for exactly one bare address: nothing a mail header would read as a
+// list, a display name, a comment or a second header.
+export function isPlainAddress(value: string): boolean {
+  return value.length <= 254 && PLAIN_ADDRESS.test(value)
+}
+
+// The address a recipient string names, lower-cased: the part in angle
+// brackets when it carries a display name.
+export function canonicalAddress(address: string): string {
+  return (address.match(/<([^<>]*)>\s*$/)?.[1] ?? address).trim().toLowerCase()
+}
+
+// Hashes the canonical address, so every spelling of it has one hash. For a
+// bare address this equals the SQL side's
+// `encode(sha256(convert_to(lower(btrim(addr)), 'UTF8')), 'hex')`.
 export function addressHash(address: string): string {
-  const normalized = address.replace(/^ +| +$/g, '').toLowerCase()
-  return crypto.createHash('sha256').update(normalized, 'utf8').digest('hex')
+  return crypto.createHash('sha256').update(canonicalAddress(address), 'utf8').digest('hex')
 }
 
 export function parseAddress(address: string): ParsedAddress | null {

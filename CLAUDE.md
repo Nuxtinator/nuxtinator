@@ -153,7 +153,7 @@ Auth/notification code imports email helpers from `#email`:
 import { sendTemplateEmail } from '#email'
 ```
 
-Core points `#email` at [layers/core/email-kernel/email.ts](layers/core/email-kernel/email.ts), which renders core's templates and sends through the mail kernel: password reset and verification mail on the `account` stream (skips suppressions), everything else on `system`. It returns true when the mail was sent or queued. Code that needs more (Reply-To, threading, attachments, its own stream, the send result) uses `sendMail` / `enqueueMail` from `#core/server/utils/mail` directly.
+Core points `#email` at [layers/core/email-kernel/email.ts](layers/core/email-kernel/email.ts), which renders core's templates and sends through the mail kernel: password reset and verification mail, and the notice that an account's email changed, on the `account` stream (skips suppressions), everything else on `system`. It returns true when the mail was sent or queued. Code that needs more (Reply-To, threading, attachments, its own stream, the send result) uses `sendMail` / `enqueueMail` from `#core/server/utils/mail` directly.
 
 ### Mail
 
@@ -212,6 +212,13 @@ Mail has five more, all in [mail.ts](layers/core/server/utils/mail.ts). Core's m
 | Mail providers | `registerMailProvider(provider)`; core registers Mailgun, SES and SendGrid itself |
 
 The host bridges these to the client via auth-gated, permission-filtered endpoints (`/api/_apps`, `/api/_nav`, `/api/_admin-sections`) consumed by composables (`useApps`, `useAppNav`, `useAdminSections`). Core's own admin sections are registered the same way — see [layers/core/server/plugins/register-host-admin.ts](layers/core/server/plugins/register-host-admin.ts). Rail items ride along in the app feeds (`rail` on each app entry). A host changes how an installed app is presented with `configureApp(id, { title, icon, order, category, defaultStatus })`, and sets the rail's behaviour under `rail` in its `app.config.ts` (see [documentation/layers.md](documentation/layers.md#the-app-rail)). Org apps are grouped under categories (`registerApp({ category })`; core ships `people`, `work`, `tools`, plus `more`), which an org rearranges on its Apps settings page (see [documentation/layers.md](documentation/layers.md#app-categories)).
+
+Two more core registries act on requests rather than the launcher:
+
+| Registry | File | Function |
+|---|---|---|
+| Cross-origin writes | [cross-origin-registry.ts](layers/core/server/utils/cross-origin-registry.ts) | `registerCrossOriginWrite(...patterns)`: paths the [origin check](#other-notable-bits) lets through |
+| Org slug and name rules | [org-rules-registry.ts](layers/core/server/utils/org-rules-registry.ts) | `registerOrgSlugRule(rule)`, `registerOrgNameRule(rule)`: a host's extra rules, run by the tenancy routes that create or rename an org |
 
 ### Permissions: compile-time + runtime
 
@@ -277,6 +284,7 @@ An org's groups are managed on `/@<slug>/settings/groups` (`org.groups.manage`) 
 `defineTenantHandler` / `withOrgContext` / `withOrgPermission` (both kernels) and the personal-app handlers accept an OAuth access token in `Authorization: Bearer` as well as the session, so one route serves the web and OAuth clients (native apps, MCP clients). Core holds the hook in [bearer-auth.ts](layers/core/server/utils/bearer-auth.ts); the oauth layer registers the token check, and without it a token isn't a sign-in. A native-login session token in the same header stays a session.
 
 - The route must name a permission (`withOrgPermission` / `withUserPermission`) and the token must carry it as a scope; routes that name none refuse tokens with 403.
+- A route that names a permission but must never run for a connected app wraps its event in `sessionOnly` from `#core/server/utils/bearer-auth`: `withOrgPermission(sessionOnly(event), { appId }, perm, fn)`. Tokens get the same 403 there; a session, including a native-login one, passes. The inbox uses it for starting an outbound conversation, purging a conversation and clearing a suppression.
 - `ctx.perms` is the user's permissions narrowed to the token's scopes, so checks inside a handler respect what the user granted. `ctx.clientId` is the client (null for a session), and the activity log stores it as `client_id`.
 - Multi mode takes the org from `X-Active-Org` (or an `/api/o/<slug>/` path), else the user's only org, with the same 404 / 423 / 410 checks; the tenancy middleware skips token requests and the active-org cookie isn't set. Personal apps ignore the org.
 - `requireOperatorAdmin` never accepts a token.
@@ -316,6 +324,8 @@ Database is Postgres via Kysely + `kysely-postgres-js`. Schema composed: core ta
 - **SSR is off** (`ssr: false`) — this is a SPA.
 - The default layout (in core) renders launcher rail + per-app sidebar around all authenticated pages. App-layer pages render their own content.
 - Auth is JWT-based; `requireAuth(event)`, `requireOperatorAdmin(event)`, and `defineTenantHandler` from `#tenant/server` are the gatekeepers for server routes.
+- **Origin check.** Core's [02.origin-check.ts](layers/core/server/middleware/02.origin-check.ts) answers 403 to any request other than GET, HEAD or OPTIONS that the browser reports as coming from another origin (`Sec-Fetch-Site` other than `same-origin` / `none`; without that header, an `Origin` that isn't `NUXT_PUBLIC_SITE_URL`'s). Requests with neither header and `Authorization: Bearer` requests pass. A route that takes writes from other origins (a webhook, a widget's public API, an OAuth endpoint) is registered from its layer's Nitro plugin with `registerCrossOriginWrite('/path', '/prefix/**')`; register only routes that don't act on the session cookie alone.
+- **Security headers.** Core's [01.security-headers.ts](layers/core/server/middleware/01.security-headers.ts) sends `X-Content-Type-Options: nosniff` and `Content-Security-Policy: frame-ancestors 'none'`, plus `Strict-Transport-Security` when the site URL is https. A header a route sets itself wins, so a page meant to be embedded sets its own `Content-Security-Policy` in `routeRules` or in its handler.
 - App-id prefix everything — paths, tables, migration names, permissions, components, composables.
 
 ## Conventions for cross-layer imports

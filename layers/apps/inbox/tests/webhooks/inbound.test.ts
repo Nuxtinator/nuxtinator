@@ -67,6 +67,40 @@ describe('inbound mail', () => {
     expect(convo!.verified).toBe(false)
   })
 
+  it('a sender\'s own Authentication-Results header proves nothing: the channel stays unverified', async () => {
+    const { domain } = await createInboxOrgWith(sql)
+    const sender = uniqueSender('forger')
+    const res = await postInbound({
+      recipient: `hello@${domain}`,
+      from: `Jane <${sender}>`,
+      authenticated: false,
+      headers: [
+        ['Authentication-Results', `mx.${domain}; dkim=pass header.d=sender.example; spf=pass; dmarc=pass header.from=sender.example`],
+        ['X-Mailgun-Dkim-Check-Result', 'Pass'],
+        ['DKIM-Signature', 'v=1; a=rsa-sha256; d=sender.example; s=k1; h=from:to:subject; bh=AAAA; b=AAAA']
+      ]
+    })
+    expect(res.body.status).toBe('contact')
+    const [row] = await sql`
+      SELECT m.authenticated, m.auth_result, ch.verified
+      FROM inbox_messages m
+      JOIN inbox_conversations c ON c.id = m.conversation_id
+      JOIN crm_channels ch ON ch.id = c.channel_id
+      WHERE m.id = ${res.body.message_id as string}
+    `
+    expect(row!.authenticated).toBe(false)
+    expect(row!.verified).toBe(false)
+    expect(row!.auth_result).toBe('source=dkim; dmarc=none; dkim=fail header.d=sender.example; spf=none')
+  })
+
+  it('stores the provider\'s verdict with an authenticated message', async () => {
+    const { domain } = await createInboxOrgWith(sql)
+    const res = await postInbound({ recipient: `hello@${domain}`, from: `Jane <${uniqueSender()}>` })
+    const [row] = await sql`SELECT authenticated, auth_result FROM inbox_messages WHERE id = ${res.body.message_id as string}`
+    expect(row!.authenticated).toBe(true)
+    expect(row!.auth_result).toBe('source=provider; dmarc=pass; spf=none')
+  })
+
   it('acknowledges mail for unknown domains without storing anything', async () => {
     await createInboxOrgWith(sql)
     const res = await postInbound({

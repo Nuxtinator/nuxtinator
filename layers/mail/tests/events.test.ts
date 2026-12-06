@@ -350,7 +350,7 @@ describe('webhooks and inbound', () => {
     expect((await post(h, 'events', body)).status).toBe(404)
   })
 
-  it('parses raw MIME with attachments, inline cids, envelope and DMARC', async () => {
+  it('parses raw MIME with attachments, inline cids and envelope', async () => {
     const seen: unknown[] = []
     const h = await setup({ inboundHandlers: [{ id: 'all', order: 1000, match: () => true, handle: async (m) => { seen.push(m); return 'handled' } }] })
     await insertDomain({ domain: 'in.example.net', receive_account_id: h.acct.id, receive_status: 'verified' })
@@ -360,7 +360,6 @@ describe('webhooks and inbound', () => {
     expect(m.envelopeTo).toEqual(['contact@in.example.net'])
     expect(m.from).toEqual({ address: 'sender@remote.test', name: 'Sender' })
     expect(m.messageId).toBe('<abc@remote.test>')
-    expect(m.authentication.dmarc).toBe('pass')
     expect(m.attachments[0]).toMatchObject({ filename: 'logo.png', cid: 'logo@x', inline: true })
   })
 

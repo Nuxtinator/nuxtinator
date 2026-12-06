@@ -64,10 +64,14 @@ export default defineEventHandler(async (event) => {
       })
     }
 
+    await enforceReauthRateLimit(event, user.userId, '/api/profile/password')
+
     // Verify current password
     const isCurrentPasswordValid = await bcrypt.compare(current_password, current.password)
 
     if (!isCurrentPasswordValid) {
+      await logReauthFailed(user.userId, getHeader(event, 'user-agent') || undefined)
+
       // Log failed password change attempt
       logEvent({
         eventType: 'PASSWORD_CHANGE_FAILED',
@@ -93,10 +97,11 @@ export default defineEventHandler(async (event) => {
   const saltRounds = 12
   const newPasswordHash = await bcrypt.hash(new_password, saltRounds)
 
-  // Update password in database
+  // Update password in database. An email change asked for under the old
+  // password is dropped with it.
   await db
     .updateTable('users')
-    .set({ password: newPasswordHash, updated: sql`now()` })
+    .set({ password: newPasswordHash, ...NO_PENDING_EMAIL_CHANGE, updated: sql`now()` })
     .where('id', '=', user.userId)
     .execute()
 

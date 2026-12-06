@@ -16,6 +16,7 @@ export default defineNuxtConfig({
   alias: {
     '#oauth/bearer': fileURLToPath(new URL('./server/utils/oauth-bearer.ts', import.meta.url)),
     '#oauth/config': fileURLToPath(new URL('./server/utils/oauth-config.ts', import.meta.url)),
+    '#oauth/revoke': fileURLToPath(new URL('./server/utils/oauth-revoke.ts', import.meta.url)),
     '#oauth/scopes': fileURLToPath(new URL('./server/utils/scopes-registry.ts', import.meta.url))
   },
 
@@ -26,6 +27,7 @@ export default defineNuxtConfig({
           paths: {
             '#oauth/bearer': [`${layerRoot}server/utils/oauth-bearer.ts`],
             '#oauth/config': [`${layerRoot}server/utils/oauth-config.ts`],
+            '#oauth/revoke': [`${layerRoot}server/utils/oauth-revoke.ts`],
             '#oauth/scopes': [`${layerRoot}server/utils/scopes-registry.ts`]
           }
         }

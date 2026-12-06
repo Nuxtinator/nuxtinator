@@ -28,6 +28,7 @@ import { sendTemplateEmail } from '#email'
 import { afterCommit, txScopeFor } from './after-commit'
 import { isAddressSuppressed } from './mail'
 import { requireAuth } from './auth'
+import { isPlainEmailAddress } from './email-address'
 import { getRegisteredApp } from './app-registry'
 import { createInvite, inviteState, renewInvite } from './invites'
 import { withUserPermission } from './personal-apps'
@@ -39,7 +40,6 @@ type Tx = Transaction<Database>
 export type ShareRole = 'viewer' | 'editor'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 // Share-invite emails a user may send per hour.
 export const SHARE_EMAILS_PER_HOUR = 20
@@ -167,6 +167,8 @@ export async function shareWithUser(
 
 // Creates a single-use share invite and its pending share. With `email`, the
 // invite is emailed after commit; without, the caller hands out the link.
+// `url` is returned only for a link share: an email invite's link opens a
+// verified account for that address, so it goes to that inbox alone.
 export async function shareByInvite(
   tx: Tx,
   input: {
@@ -180,10 +182,10 @@ export async function shareByInvite(
     itemLabel?: string | null
     appTitle?: string | null
   }
-): Promise<{ id: string, url: string, emailed?: boolean, emailSkipped?: 'hard_bounce' | 'complaint' }> {
+): Promise<{ id: string, url?: string, emailed?: boolean, emailSkipped?: 'hard_bounce' | 'complaint' }> {
   requireStandardTable(input.table)
   const email = input.email?.trim().toLowerCase() || null
-  if (email !== null && !EMAIL_RE.test(email)) {
+  if (email !== null && !isPlainEmailAddress(email)) {
     throw createError({ statusCode: 400, statusMessage: 'A valid email is required' })
   }
   if (email !== null) {
@@ -200,8 +202,8 @@ export async function shareByInvite(
     returning id
   `.execute(tx)
 
-  // An address the kernel won't mail still gets the share; the sharer is
-  // told to pass the link on themselves.
+  // An address the kernel won't mail still gets the pending share; the sharer
+  // is told it wasn't emailed and why.
   const suppressed = email !== null ? await isAddressSuppressed(email) : false
   if (email !== null && !suppressed) {
     await afterCommit(tx, async () => {
@@ -217,7 +219,7 @@ export async function shareByInvite(
     })
   }
   if (email === null) return { id: rows[0]!.id, url: invite.url }
-  return { id: rows[0]!.id, url: invite.url, emailed: !suppressed, ...(suppressed ? { emailSkipped: suppressed.reason } : {}) }
+  return { id: rows[0]!.id, emailed: !suppressed, ...(suppressed ? { emailSkipped: suppressed.reason } : {}) }
 }
 
 export async function setResourceShareRole(tx: Tx, input: { table: string, resourceId: string, shareId: string, role: ShareRole }): Promise<void> {
@@ -334,7 +336,7 @@ export function defineShareHandler(opts: ShareHandlerOptions): EventHandler<Even
           const itemLabel = opts.label ? await opts.label(tx, resourceId) : null
           const email = invite.email
           const suppressed = await isAddressSuppressed(email)
-          if (suppressed) return { id: share.id, url: renewed.url, emailed: false, emailSkipped: suppressed.reason }
+          if (suppressed) return { id: share.id, emailed: false, emailSkipped: suppressed.reason }
           await afterCommit(tx, async () => {
             try {
               await sendTemplateEmail({
@@ -346,6 +348,7 @@ export function defineShareHandler(opts: ShareHandlerOptions): EventHandler<Even
               console.error('[shares] share invite email failed:', err)
             }
           })
+          return { id: share.id, emailed: true }
         }
         return { id: share.id, url: renewed.url }
       }

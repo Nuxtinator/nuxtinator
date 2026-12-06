@@ -59,9 +59,11 @@ export async function closeTestDatabases(): Promise<void> {
 // keyed by email) get wiped too — otherwise the per-IP and per-email caps
 // would trip across test runs that hammer /register and /login. Every test
 // uses an x-forwarded-for of `test-<uuid>` so the IP rows are easy to find.
+// Sign-ins sent without that header count against the loopback address, which
+// every layer's tests share, so its rows go too.
 export async function cleanupCoreTestData(sql: ReturnType<typeof postgres>): Promise<void> {
   await sql`DELETE FROM activity_logs WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'test-core-%@example.com' OR email LIKE 'test-tenancy-%@example.com')`
-  await sql`DELETE FROM activity_logs WHERE event_type IN ('REGISTER_ATTEMPT', 'LOGIN_FAILED', 'LOGIN_ATTEMPT', 'PASSWORD_RESET_REQUEST', 'RATE_LIMIT_EXCEEDED') AND (metadata->>'ip' LIKE 'test-%' OR metadata->>'email' LIKE 'test-%@example.com')`
+  await sql`DELETE FROM activity_logs WHERE event_type IN ('REGISTER_ATTEMPT', 'REGISTER_EXISTS_NOTE', 'LOGIN_FAILED', 'LOGIN_ATTEMPT', 'PASSWORD_RESET_REQUEST', 'RATE_LIMIT_EXCEEDED') AND (metadata->>'ip' LIKE 'test-%' OR metadata->>'ip' IN ('127.0.0.1', '::1') OR metadata->>'email' LIKE 'test-%@example.com' OR metadata->>'email_ip' LIKE 'test-%')`
   await sql`DELETE FROM password_reset_requests WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'test-core-%@example.com')`
   await sql`DELETE FROM invites WHERE email LIKE 'test-core-%@example.com' OR (email IS NULL AND display_name LIKE 'test-core-%') OR accepted_by IN (SELECT id FROM users WHERE email LIKE 'test-core-%@example.com')`
   await sql`DELETE FROM groups WHERE name LIKE 'test-core-%'`

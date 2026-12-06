@@ -234,6 +234,7 @@ export interface UserOrgsFilter {
   permission?: Permission
   appId?: string
   orgIds?: string[]
+  includeSuspended?: boolean
 }
 
 // The user's orgs. Single mode has none.

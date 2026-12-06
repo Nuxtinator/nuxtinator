@@ -111,6 +111,8 @@ export interface RecordsFieldDef {
   hierarchy?: 'parent' | 'children'
   /** communication_channel: channel type key ('email', 'phone', ...). */
   channelType?: string
+  /** communication_channel: the field holds at most one address. */
+  single?: boolean
   /** ref: the registered ref source its ids belong to ('meetings'). */
   source?: string
   /**

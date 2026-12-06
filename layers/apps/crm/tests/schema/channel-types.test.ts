@@ -123,7 +123,7 @@ describe('admin communication_channel fields', () => {
       `/api/records/entries/contacts/${rec.id}`, opts
     )
     expect(detail.fields.whatsapp).toEqual([
-      expect.objectContaining({ channelType: 'whatsapp', value: '+1 (555) 010-9999' })
+      expect.objectContaining({ channelType: 'whatsapp', value: '+15550109999' })
     ])
 
     const rows = await sql`

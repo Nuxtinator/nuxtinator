@@ -44,6 +44,15 @@ interface CoreHookMap {
     userId: string
     fields: ('display_name' | 'email')[]
   }) => void | Promise<void>
+  // The user set a new password through an emailed reset link; every session
+  // they had is already revoked.
+  'user.password.reset': (p: {
+    userId: string
+  }) => void | Promise<void>
+  // The user signed out every device except the one they asked from.
+  'user.sessions.revoked': (p: {
+    userId: string
+  }) => void | Promise<void>
   'membership.created': (p: {
     membershipId: string
     userId: string

@@ -1,10 +1,9 @@
-import bcrypt from 'bcrypt'
 import { db, sql } from '../../utils/database'
 import { normalizeEmail } from '../../utils/email-address'
 import { logLoginFailed, logLogin } from '../../utils/activity-logger'
-import { enforceLoginRateLimit } from '../../utils/password-sign-in'
+import { comparePassword, enforceLoginRateLimit, releaseLoginAttempt } from '../../utils/password-sign-in'
 import { startSession, nativeTokenFields } from '../../utils/sessions'
-import { postSignInRedirect } from '../../utils/accounts'
+import { completeVerification, postSignInRedirect } from '../../utils/accounts'
 import { readBody, getHeader } from 'h3'
 import { createError } from '#imports'
 
@@ -13,12 +12,12 @@ export default defineEventHandler(async (event) => {
   const email = normalizeEmail(body?.email)
   const password = body?.password
 
-  if (!email || !password) {
+  if (!email || !password || typeof password !== 'string') {
     throw createError({ statusCode: 400, statusMessage: 'Email and password are required' })
   }
 
   const userAgent = getHeader(event, 'user-agent') || undefined
-  await enforceLoginRateLimit(event, email, '/api/auth/login')
+  const attempt = await enforceLoginRateLimit(event, email, '/api/auth/login')
 
   // Query existing user from database
   const user = await db
@@ -27,29 +26,26 @@ export default defineEventHandler(async (event) => {
     .where(sql`lower(email)`, '=', email)
     .executeTakeFirst()
 
-  if (!user) {
-    logLoginFailed(email, userAgent, { reason: 'user_not_found' })
+  // Verify password. An unknown email or a provider-only account (no password)
+  // gets a wrong password's answer after the same work, so neither is leaked.
+  const isValidPassword = await comparePassword(password, user?.password)
+  if (!user || !isValidPassword) {
+    const reason = !user ? 'user_not_found' : user.password === null ? 'no_password' : 'invalid_password'
+    logLoginFailed(email, userAgent, { reason })
     throw createError({ statusCode: 401, statusMessage: 'Invalid credentials' })
   }
 
-  // Accounts that sign in only through a provider have no password. Treat as
-  // generic invalid credentials so we don't leak how the account signs in.
-  if (user.password === null) {
-    logLoginFailed(email, userAgent, { reason: 'no_password' })
-    throw createError({ statusCode: 401, statusMessage: 'Invalid credentials' })
-  }
+  // The password was right, so this attempt isn't a guess.
+  await releaseLoginAttempt(attempt)
 
-  // Check if user is verified
-  if (!user.verified) {
+  // Check if user is verified. The right password from the browser that
+  // opened the account's verification link is what verifies it.
+  if (!user.verified && !(await completeVerification(event, user))) {
     logLoginFailed(email, userAgent, { reason: 'not_verified' })
-    throw createError({ statusCode: 401, statusMessage: 'Please verify your email address before logging in' })
-  }
-
-  // Verify password
-  const isValidPassword = await bcrypt.compare(password, user.password)
-  if (!isValidPassword) {
-    logLoginFailed(email, userAgent, { reason: 'invalid_password' })
-    throw createError({ statusCode: 401, statusMessage: 'Invalid credentials' })
+    throw createError({
+      statusCode: 401,
+      statusMessage: 'Please verify your email address before logging in. Open the link in the email we sent you, then sign in on the page it opens.'
+    })
   }
 
   const tokens = await startSession(event, user)
@@ -69,7 +65,7 @@ export default defineEventHandler(async (event) => {
       email: user.email,
       display_name: user.display_name,
       avatar: user.avatar,
-      verified: user.verified,
+      verified: true,
       is_admin: user.is_admin ?? false,
       // Permissions are now per-org. The login response intentionally omits
       // them; clients fetch them from `/api/o/:slug` on org enter.
