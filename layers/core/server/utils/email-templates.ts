@@ -211,20 +211,23 @@ export const accountExistsEmailTemplate: EmailTemplate = buildEmailTemplate(
       Someone tried to create a ${escapeHtml(data.appName || '')} account with this email address,
       but it already has one. You can sign in with it instead.
     </p>
+    <p style="color: #666; line-height: 1.6;">
+      If you can't sign in, because you forgot your password or never confirmed this address,
+      reset your password. That also confirms the address.
+    </p>
     <div style="text-align: center; margin-top: 30px;">
       <a href="${escapeHtml(data.loginUrl || '#')}" style="${baseStyles.button}">
         Sign In
       </a>
     </div>
     <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
-      Forgot your password?
-      <a href="${escapeHtml(data.resetUrl || '#')}" style="color: #000000; text-decoration: underline;">Reset it</a>.
+      <a href="${escapeHtml(data.resetUrl || '#')}" style="color: #000000; text-decoration: underline;">Reset your password</a>
     </p>
     <p style="color: #666; line-height: 1.6; margin-top: 20px; font-size: 14px;">
       If this wasn't you, you can safely ignore this email.
     </p>
   `,
-  data => `You Already Have an Account - ${data.appName || 'App'}\n\nSomeone tried to create an account with this email address, but it already has one.\n\nSign in: ${data.loginUrl || '#'}\n\nForgot your password? Reset it: ${data.resetUrl || '#'}\n\nIf this wasn't you, you can safely ignore this email.`
+  data => `You Already Have an Account - ${data.appName || 'App'}\n\nSomeone tried to create an account with this email address, but it already has one.\n\nSign in: ${data.loginUrl || '#'}\n\nIf you can't sign in, because you forgot your password or never confirmed this address, reset your password. That also confirms the address: ${data.resetUrl || '#'}\n\nIf this wasn't you, you can safely ignore this email.`
 )
 
 export const inviteEmailTemplate: EmailTemplate = buildEmailTemplate(
