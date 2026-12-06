@@ -1,6 +1,6 @@
 {
   "name": "@nuxtinator/oauth",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "OAuth 2.1 server layer for MCP-compatible token issuance",
@@ -12,7 +12,7 @@
   },
   "nuxtinator": {
     "requires": {
-      "@nuxtinator/core": ">=3.1.0"
+      "@nuxtinator/core": ">=5.1.0"
     }
   },
   "peerDependencies": {
