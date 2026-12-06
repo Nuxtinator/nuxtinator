@@ -14,9 +14,11 @@ const WINDOW_MS = 15 * 60 * 1000
 
 // Failed sign-ins per window: one address at one email (tight, so a guesser
 // locks out their own address, not the owner), one address, and one email.
+// The email cap bounds guesses spread over many addresses; a guesser needs
+// two addresses to reach it and lock the owner out for the window.
 const PAIR_LIMIT = 10
 const IP_LIMIT = 30
-const EMAIL_LIMIT = 100
+const EMAIL_LIMIT = 20
 
 // A sign-in attempt's place in each count, taken before the password check
 // and given back on success, so only failures use up the budget.

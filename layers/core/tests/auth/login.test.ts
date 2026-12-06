@@ -92,10 +92,10 @@ describe('POST /api/auth/login + GET /api/auth/me', () => {
     expect((await signIn(user.email, 'rightpw')).status).toBe(200)
   })
 
-  it('caps one email at 100 failures however many addresses they come from', async () => {
+  it('caps one email at 20 failures however many addresses they come from', async () => {
     const user = await createTestUser(sql, { password: 'rightpw' })
-    const results = await Promise.all(Array.from({ length: 100 }, (_, i) => signIn(user.email, `wrong-${i}`)))
-    expect(results.map(r => r.status)).toEqual(Array(100).fill(401))
+    const results = await Promise.all(Array.from({ length: 20 }, (_, i) => signIn(user.email, `wrong-${i}`)))
+    expect(results.map(r => r.status)).toEqual(Array(20).fill(401))
 
     expect((await signIn(user.email, 'rightpw')).status).toBe(429)
   })
