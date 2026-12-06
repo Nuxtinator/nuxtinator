@@ -1,9 +1,5 @@
 const CACHE_KEY = 'auth.user.cache'
 
-// The emailed email-change link sends a signed-out browser to sign in first.
-// It is a server route, so going back to it takes a full page load.
-const EMAIL_CHANGE_LINK = '/api/auth/verify-email-change?'
-
 const saveToCache = (userData: any) => {
   if (import.meta.client && userData) {
     try {
@@ -55,7 +51,7 @@ export const useAuth = () => {
         const route = useRoute()
         const redirectTo = route.query.redirect as string
 
-        if (redirectTo && redirectTo.startsWith(EMAIL_CHANGE_LINK)) {
+        if (redirectTo && isServerSignInRedirect(redirectTo)) {
           await navigateTo(redirectTo, { external: true })
         } else if (redirectTo && redirectTo.startsWith('/')) {
           await navigateTo(redirectTo)
