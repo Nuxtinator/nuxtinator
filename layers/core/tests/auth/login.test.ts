@@ -131,6 +131,19 @@ describe('POST /api/auth/login + GET /api/auth/me', () => {
     expect(rows[0]!.verified).toBe(false)
   })
 
+  it('does not count the right password on an unverified account as a failed guess', async () => {
+    const user = await createTestUser(sql, { verified: false, password: 'rightpw' })
+    const ip = testIp()
+    for (let i = 0; i < 12; i++) {
+      expect((await signIn(user.email, 'rightpw', ip)).status).toBe(401)
+    }
+
+    for (let i = 0; i < 10; i++) {
+      expect((await signIn(user.email, `wrong-${i}`, ip)).status).toBe(401)
+    }
+    expect((await signIn(user.email, 'rightpw', ip)).status).toBe(429)
+  })
+
   it('logs in a verified user and returns user payload + cookie', async () => {
     const user = await createTestUser(sql, { password: 'pw', display_name: 'Login User' })
 

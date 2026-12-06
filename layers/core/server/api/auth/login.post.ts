@@ -35,6 +35,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Invalid credentials' })
   }
 
+  // The password was right, so this attempt isn't a guess.
+  await releaseLoginAttempt(attempt)
+
   // Check if user is verified. The right password from the browser that
   // opened the account's verification link is what verifies it.
   if (!user.verified && !(await completeVerification(event, user))) {
@@ -45,7 +48,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  await releaseLoginAttempt(attempt)
   const tokens = await startSession(event, user)
 
   // Log successful login
