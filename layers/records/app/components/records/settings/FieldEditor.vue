@@ -92,8 +92,11 @@ const keyValid = computed(() => RECORDS_SLUG_CLIENT_RE.test(fieldKey.value))
 // Kinds needing a settings component appear only when one is registered.
 const KINDS_NEEDING_SETTINGS = new Set(['communication_channel', 'connection'])
 const kindOptions = computed(() =>
-  RECORDS_ADMIN_KIND_OPTIONS.filter(k =>
-    !KINDS_NEEDING_SETTINGS.has(k.value) || !!getRecordsFieldKindSettings(k.value)))
+  RECORDS_ADMIN_KIND_OPTIONS
+    .filter(k => !KINDS_NEEDING_SETTINGS.has(k.value) || !!getRecordsFieldKindSettings(k.value))
+    .map(k => ({ ...k, icon: recordsRendererFor(k.value).icon })))
+// The chosen kind's icon, shown in the picker and the locked badge.
+const kindIcon = computed(() => recordsRendererFor(kind.value).icon)
 
 // The intrinsic name field of a custom type is synthesized in code (see the
 // server's RECORDS_INTRINSIC_NAME_FIELD): not custom, not orphan, and — unlike a
@@ -275,6 +278,7 @@ const deleteLabel = computed(() => {
               v-if="!isEdit"
               v-model="kind"
               :items="kindOptions"
+              :icon="kindIcon"
               value-key="value"
               label-key="label"
               :search-input="false"
@@ -285,6 +289,7 @@ const deleteLabel = computed(() => {
               v-else
               variant="subtle"
               color="neutral"
+              :icon="kindIcon"
             >
               {{ recordsKindLabel(kind) }}
             </UBadge>
