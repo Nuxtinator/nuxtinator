@@ -1,3 +1,5 @@
+import { codeEmailLook, emailStyles, emailStylesFor, wrapSystemEmail, type EmailLook } from './email-layout'
+
 export interface EmailTemplateData {
   appName?: string
   userName?: string
@@ -9,18 +11,13 @@ export interface EmailTemplateData {
 
 export interface EmailTemplate {
   subject: string
-  html: (data: EmailTemplateData) => string
+  html: (data: EmailTemplateData, look?: EmailLook) => string
   text: (data: EmailTemplateData) => string
 }
 
-const baseStyles = {
-  container: 'font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;',
-  header: 'background: linear-gradient(135deg, #000000 0%, #374151 100%); color: white; padding: 30px; border-radius: 10px 10px 0 0; text-align: center;',
-  content: 'background: white; padding: 30px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 10px 10px;',
-  footer: 'text-align: center; margin-top: 20px; color: #9ca3af; font-size: 12px;',
-  infoBox: 'background: #f3f4f6; border-left: 4px solid #000000; padding: 15px; margin: 20px 0; border-radius: 0 5px 5px 0;',
-  button: 'background: #000000; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px; display: inline-block;'
-}
+// The styles the templates below read, in the look being rendered: set for the
+// length of one synchronous render, then put back.
+let baseStyles = emailStyles
 
 // Every value a template puts into its HTML goes through this, in text and in
 // attributes alike.
@@ -35,17 +32,14 @@ function buildEmailTemplate(
 ): EmailTemplate {
   return {
     subject,
-    html: (data: EmailTemplateData) => `
-      <div style="${baseStyles.container}">
-        <div style="${baseStyles.header}">
-          <h1 style="margin: 0; font-size: 24px;">${escapeHtml(data.appName || 'App')}</h1>
-          <p style="margin: 10px 0 0 0; opacity: 0.9;">${escapeHtml(subject)}</p>
-        </div>
-        <div style="${baseStyles.content}">
-          ${htmlContent(data)}
-        </div>
-      </div>
-    `,
+    html: (data: EmailTemplateData, look: EmailLook = codeEmailLook()) => {
+      baseStyles = emailStylesFor(look)
+      try {
+        return wrapSystemEmail(subject, htmlContent(data), look.name || data.appName, look)
+      } finally {
+        baseStyles = emailStyles
+      }
+    },
     text: textContent
   }
 }
@@ -333,7 +327,8 @@ export const emailTemplates = {
 
 export function renderEmailTemplate(
   templateName: keyof typeof emailTemplates,
-  data: EmailTemplateData
+  data: EmailTemplateData,
+  look?: EmailLook
 ): { subject: string, html: string, text: string } {
   const template = emailTemplates[templateName]
   if (!template) {
@@ -341,7 +336,7 @@ export function renderEmailTemplate(
   }
   return {
     subject: template.subject,
-    html: template.html(data),
+    html: template.html(data, look),
     text: template.text(data)
   }
 }

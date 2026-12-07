@@ -267,7 +267,8 @@ export default defineEventHandler(async (event) => {
         const linkUrl = send ? await submitterLink(tx, submitterId) : null
         if (linkUrl) {
           const appName = String(useRuntimeConfig().appName || '')
-          const mail = buildFeedbackReceivedEmail({
+          const mail = await buildFeedbackReceivedEmail({
+            orgId,
             name: authUser ? submitterName : '',
             appName,
             projectName: project.name,

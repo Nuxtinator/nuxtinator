@@ -15,9 +15,9 @@ export const AVATAR_TYPES = {
 
 export type AvatarType = keyof typeof AVATAR_TYPES
 
-// The accepted types as a phrase, e.g. "JPEG, PNG, GIF or WebP".
-export function avatarTypesText(): string {
-  const names = Object.values(AVATAR_TYPES).map(t => t.name)
+// The accepted types (all of them, or `types`) as a phrase, e.g. "JPEG, PNG, GIF or WebP".
+export function avatarTypesText(types: readonly AvatarType[] = Object.keys(AVATAR_TYPES) as AvatarType[]): string {
+  const names = types.map(t => AVATAR_TYPES[t].name)
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names.join('')
 }
 

@@ -2,17 +2,17 @@ import type { H3Event } from 'h3'
 import { sql } from 'kysely'
 import { db } from './database'
 import { deleteFromS3, getPublicUrl, isPublicStorageConfigured, uploadToS3 } from './storage'
-import { AVATAR_FOLDER, AVATAR_MAX_BYTES, AVATAR_MAX_MB, AVATAR_TYPES, avatarImageType, avatarTypesText, isAllowedAvatarUrl, isAvatarHostListed } from './avatar-image'
+import { AVATAR_FOLDER, AVATAR_MAX_BYTES, AVATAR_MAX_MB, AVATAR_TYPES, avatarImageType, avatarTypesText, isAllowedAvatarUrl, isAvatarHostListed, type AvatarType } from './avatar-image'
 import { readBodyWithLimit } from './request-body'
 
 export type AvatarUpload = { ok: true, url: string, key: string } | { ok: false, reason: 'too_large' | 'unsupported' }
 
 // Uploads avatar bytes to public storage, unless they are too large or not an
-// accepted image.
-export async function uploadAvatar(data: Uint8Array): Promise<AvatarUpload> {
+// accepted image (any avatar type, or one of `types`).
+export async function uploadAvatar(data: Uint8Array, types?: readonly AvatarType[]): Promise<AvatarUpload> {
   if (data.byteLength > AVATAR_MAX_BYTES) return { ok: false, reason: 'too_large' }
   const type = avatarImageType(data)
-  if (!type) return { ok: false, reason: 'unsupported' }
+  if (!type || (types && !types.includes(type))) return { ok: false, reason: 'unsupported' }
   const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data)
   const uploaded = await uploadToS3(buffer, `avatar.${AVATAR_TYPES[type].ext}`, type, 'public', AVATAR_FOLDER)
   return { ok: true, url: uploaded.url, key: uploaded.key }
@@ -24,8 +24,8 @@ const TOO_LARGE = `Image too large (max ${AVATAR_MAX_MB} MB)`
 
 // Uploads the image in a multipart request's `file` field to public storage.
 // Throws 501 without public storage, 400 without a file, 413/415 for a file
-// that is too large or not an accepted image.
-export async function uploadAvatarFromRequest(event: H3Event): Promise<{ url: string, key: string }> {
+// that is too large or not an accepted image (any avatar type, or one of `types`).
+export async function uploadAvatarFromRequest(event: H3Event, types?: readonly AvatarType[]): Promise<{ url: string, key: string }> {
   if (!isPublicStorageConfigured()) {
     throw createError({ statusCode: 501, statusMessage: 'Avatar uploads are not available' })
   }
@@ -40,11 +40,11 @@ export async function uploadAvatarFromRequest(event: H3Event): Promise<{ url: st
     throw createError({ statusCode: 400, statusMessage: 'No image provided' })
   }
 
-  const uploaded = await uploadAvatar(Buffer.from(await file.arrayBuffer()))
+  const uploaded = await uploadAvatar(Buffer.from(await file.arrayBuffer()), types)
   if (!uploaded.ok) {
     throw uploaded.reason === 'too_large'
       ? createError({ statusCode: 413, statusMessage: TOO_LARGE })
-      : createError({ statusCode: 415, statusMessage: `Use a ${avatarTypesText()} image` })
+      : createError({ statusCode: 415, statusMessage: `Use a ${avatarTypesText(types)} image` })
   }
   return { url: uploaded.url, key: uploaded.key }
 }

@@ -153,6 +153,11 @@ useHead({ title: 'Email' })
           </div>
         </UCard>
 
+        <MailLookForm
+          scope="org"
+          :org-slug="orgSlug"
+        />
+
         <UButton
           color="neutral"
           variant="ghost"

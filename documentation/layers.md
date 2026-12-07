@@ -824,6 +824,25 @@ await enqueueMail(tx, { stream: 'newsletter', orgId, to, subject, html })
 
 `#email` (`sendEmail`, `sendTemplateEmail`) stays for simple mail: it picks `account` or `system` from the template and returns a boolean.
 
+**The look of a system email.** Notices a layer sends (a receipt, an alert, a security notice) use core's layout, the one core's own templates use: a banner with the site's logo, its name and the email's title, a white card, then the site's footer. `renderSystemEmailFor(orgId, input)` from `#core/server/utils/email-look` builds `{ html, text }` from plain text, escaping all of it, in the look of the org the mail is for (null: the host's):
+
+```ts
+import { renderSystemEmailFor } from '#core/server/utils/email-look'
+
+const { html, text } = await renderSystemEmailFor(orgId, {
+  title: 'We got your feedback',
+  brand: project.name,                          // heads the banner in place of the look's name
+  greeting: `Hi ${name},`,
+  paragraphs: ['Thank you for your feedback.'],
+  details: [{ label: 'Problem', text: problem }],  // a grey box
+  action: { label: 'Open your feedback page', url },  // a button, with the link spelled out under it
+  footnote: 'This link expires in 7 days.'
+})
+await enqueueMail(tx, { stream: 'system', orgId, to, subject, html, text })
+```
+
+The look (name, logo, colour, footer) is the host's `app.config` `email` key, then what the host admin chose on `/admin/email` → Look (host setting `core:email_look`), then what the org chose on its email settings (org setting `core:email_look`, with tenancy). Each setting holds only the fields someone chose. `getEmailLook(orgId)` returns the merged look; `renderSystemEmail(input, look)` in `#core/server/utils/email-layout` renders with one you already have. For content of your own, `wrapSystemEmail(title, contentHtml, brand?, look?)` puts already-escaped HTML in the same frame, with `emailStylesFor(look)` and `escapeEmailHtml` to build it. Core's templates (`sendTemplateEmail`) take the host's look. Mail a person writes to someone (a reply from the team, an inbox message) doesn't use the layout: a banner makes it read as automated.
+
 ### Inbound handlers, event handlers, send guards
 
 ```ts

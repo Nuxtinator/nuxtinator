@@ -11,6 +11,7 @@
 // layer has set it.
 import { renderEmailTemplate, type EmailTemplateData, type emailTemplates } from '../server/utils/email-templates'
 import { sendMail } from '../server/utils/mail'
+import { getEmailLook } from '../server/utils/email-look'
 
 export interface EmailOptions {
   to: string | string[]
@@ -89,7 +90,7 @@ export async function sendEmail(options: EmailOptions): Promise<boolean> {
 
 export async function sendTemplateEmail(options: TemplateEmailOptions): Promise<boolean> {
   try {
-    const { subject, html, text } = renderEmailTemplate(options.template, { ...options.data, appName: appName() || 'App' })
+    const { subject, html, text } = renderEmailTemplate(options.template, { ...options.data, appName: appName() || 'App' }, await getEmailLook(null))
     return await sendEmail({
       to: options.to,
       subject: options.subject || subject,

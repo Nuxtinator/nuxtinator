@@ -153,7 +153,7 @@ Auth/notification code imports email helpers from `#email`:
 import { sendTemplateEmail } from '#email'
 ```
 
-Core points `#email` at [layers/core/email-kernel/email.ts](layers/core/email-kernel/email.ts), which renders core's templates and sends through the mail kernel: password reset and verification mail, and the notice that an account's email changed, on the `account` stream (skips suppressions), everything else on `system`. It returns true when the mail was sent or queued. Code that needs more (Reply-To, threading, attachments, its own stream, the send result) uses `sendMail` / `enqueueMail` from `#core/server/utils/mail` directly.
+Core points `#email` at [layers/core/email-kernel/email.ts](layers/core/email-kernel/email.ts), which renders core's templates and sends through the mail kernel: password reset and verification mail, and the notice that an account's email changed, on the `account` stream (skips suppressions), everything else on `system`. It returns true when the mail was sent or queued. Code that needs more (Reply-To, threading, attachments, its own stream, the send result) uses `sendMail` / `enqueueMail` from `#core/server/utils/mail` directly. A layer's own system notices get the site's or org's email look (`app.config` `email`, then host and org settings) from `renderSystemEmailFor(orgId, input)` in `#core/server/utils/email-look` (see [documentation/layers.md](documentation/layers.md#mail)).
 
 ### Mail
 

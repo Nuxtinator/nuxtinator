@@ -3,6 +3,7 @@
 // the way a mail client quotes a thread, and the note that their feedback
 // arrived. Both link to their own page, where they can follow and answer.
 
+import { renderSystemEmailFor } from '#core/server/utils/email-look'
 import type { FeedbackSubmission } from '../database/schema'
 
 export interface FeedbackReplyEmailInput {
@@ -109,6 +110,8 @@ export function buildFeedbackReplyEmail(input: FeedbackReplyEmailInput): { html:
 }
 
 export interface FeedbackReceivedEmailInput {
+  /** The org whose email look it takes; null for the host's. */
+  orgId: string | null
   name: string
   appName: string
   projectName: string
@@ -117,22 +120,16 @@ export interface FeedbackReceivedEmailInput {
   linkUrl: string
 }
 
-export function buildFeedbackReceivedEmail(input: FeedbackReceivedEmailInput): { subject: string, html: string, text: string } {
+export async function buildFeedbackReceivedEmail(input: FeedbackReceivedEmailInput): Promise<{ subject: string, html: string, text: string }> {
   const where = input.projectName || input.appName
   const subject = where ? `We got your feedback on ${where}` : 'We got your feedback'
-  const greeting = input.name ? `Hi ${input.name},` : 'Hi,'
-  const body = 'Thank you for your feedback. The team will read it, and if they write back you\'ll get an email. You can follow it and answer on your feedback page:'
-  const parts = originalFeedbackParts(input.type, input.submission)
-  const quoted = parts.length > 0
-    ? `<div style="margin-top: 24px; border-left: 4px solid #e5e7eb; padding: 4px 0 4px 16px; color: #4b5563;">${quoteHtml(parts)}</div>`
-    : ''
-  const html = `
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; color: #111827;">
-      <p style="margin: 0 0 12px 0;">${escapeHtml(greeting)}</p>
-      <p style="margin: 0 0 12px 0; line-height: 1.6;">${escapeHtml(body)}<br><a href="${escapeHtml(input.linkUrl)}" style="color: #007f45;">${escapeHtml(input.linkUrl)}</a></p>
-      ${quoted}
-    </div>
-  `
-  const text = `${greeting}\n\n${body}\n${input.linkUrl}\n${parts.length > 0 ? `\n${quoteText(parts)}\n` : ''}`
+  const { html, text } = await renderSystemEmailFor(input.orgId, {
+    title: 'We got your feedback',
+    brand: where || undefined,
+    greeting: input.name ? `Hi ${input.name},` : 'Hi,',
+    paragraphs: ['Thank you for your feedback. The team will read it, and if they write back you\'ll get an email. You can follow it and answer on your feedback page.'],
+    action: { label: 'Open your feedback page', url: input.linkUrl },
+    details: originalFeedbackParts(input.type, input.submission)
+  })
   return { subject, html, text }
 }

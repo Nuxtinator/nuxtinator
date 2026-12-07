@@ -16,7 +16,8 @@ const TABS = [
   { label: 'Domains', value: 'domains', icon: 'i-lucide-globe' },
   { label: 'Streams', value: 'streams', icon: 'i-lucide-git-fork' },
   { label: 'Suppressions', value: 'suppressions', icon: 'i-lucide-ban' },
-  { label: 'Accounts', value: 'accounts', icon: 'i-lucide-key-round' }
+  { label: 'Accounts', value: 'accounts', icon: 'i-lucide-key-round' },
+  { label: 'Look', value: 'look', icon: 'i-lucide-palette' }
 ]
 const tab = computed({
   get: () => TABS.some(t => t.value === route.query.tab) ? route.query.tab as string : 'domains',
@@ -235,6 +236,10 @@ useHead({ title: 'Email' })
     />
     <MailStreamsTable
       v-else-if="tab === 'streams'"
+      scope="host"
+    />
+    <MailLookForm
+      v-else-if="tab === 'look'"
       scope="host"
     />
     <MailSuppressionsTable
