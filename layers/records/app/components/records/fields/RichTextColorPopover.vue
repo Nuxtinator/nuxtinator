@@ -40,6 +40,7 @@ function setHighlight(color: RecordsEditorColor | null) {
   <UPopover
     v-model:open="open"
     :portal="false"
+    :content="{ onOpenAutoFocus: (e: Event) => e.preventDefault() }"
     :ui="{ content: 'z-10' }"
   >
     <UTooltip text="Color and highlight">
