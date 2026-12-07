@@ -59,8 +59,7 @@ function sectionLabel(field: RecordsFieldSetting): string | null {
       <div class="flex-1 min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
           <UIcon
-            v-if="field.icon"
-            :name="field.icon"
+            :name="recordsFieldIcon(field)"
             class="size-4 shrink-0 text-(--ui-text-muted)"
           />
           <span class="font-medium truncate">{{ field.label }}</span>
