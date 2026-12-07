@@ -51,6 +51,11 @@ function newToken(raw: string) {
 // what was sent and not as the team's notes.
 export const SUBMISSION_FILES_KEY = 'feedback:submission'
 
+// Where the pictures in a message the team sent are kept, apart from the
+// record's other files.
+export const MESSAGE_FILES_PREFIX = 'feedback:message:'
+export const messageFilesKey = (messageId: string) => `${MESSAGE_FILES_PREFIX}${messageId}`
+
 export const REPLY_TOKEN_RE = /^[a-z2-7]{26}$/
 export const LINK_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/
 
@@ -58,10 +63,21 @@ export function submitterLinkUrl(rawToken: string): string {
   return `${getSiteUrl()}/feedback/updates/${rawToken}`
 }
 
+// A file the team sent the person, opened through their link: the link in an
+// email outlives the storage's own signed links.
+export function submitterFileUrl(rawToken: string, fileId: string): string {
+  return `${getSiteUrl()}/api/feedback/public/${rawToken}/files/${fileId}`
+}
+
+export async function submitterToken(tx: Tx, submitterId: string): Promise<string | null> {
+  const row = await tx.selectFrom('feedback_submitters').select('link_ciphertext').where('id', '=', submitterId).executeTakeFirst()
+  return row ? decryptSecret(row.link_ciphertext) : null
+}
+
 // The submitter's page, for emails and for the team to copy.
 export async function submitterLink(tx: Tx, submitterId: string): Promise<string | null> {
-  const row = await tx.selectFrom('feedback_submitters').select('link_ciphertext').where('id', '=', submitterId).executeTakeFirst()
-  return row ? submitterLinkUrl(decryptSecret(row.link_ciphertext)) : null
+  const token = await submitterToken(tx, submitterId)
+  return token ? submitterLinkUrl(token) : null
 }
 
 // A new link for the submitter; the old one stops working.

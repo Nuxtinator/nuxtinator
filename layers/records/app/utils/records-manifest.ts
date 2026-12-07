@@ -463,12 +463,15 @@ export function getRecordsComposerModes(recordType: string): RecordsComposerMode
 /**
  * Marks comments on these types as internal notes, for types whose timeline
  * also holds messages to someone outside (feedback): the comment tab and each
- * comment carry `label` and a lock, and comments are tinted.
+ * comment carry `label` and a lock, and comments are tinted. `closeOption`
+ * adds a checkbox beside the note's button that also sets the record's status
+ * (feedback's "Mark as done"), with no closing reason asked.
  */
 export interface RecordsInternalComments {
   id: string
   recordTypes?: string[]
   label: string
+  closeOption?: { label: string, status: string }
 }
 
 const _internalComments: RecordsInternalComments[] = []

@@ -90,7 +90,7 @@ export default defineEventHandler(async (event) => {
     const thread = [
       ...messages.map(m => ({
         at: m.createdAt,
-        head: m.direction === 'out' ? `${m.authorName} → ${who || 'them'} (email)` : `${m.authorName} (${m.via === 'link' ? 'on their feedback page' : m.via === 'email' ? 'by email' : 'in the widget'})`,
+        head: m.direction === 'out' ? `${m.authorName} → ${who || 'them'} (${m.kind === 'resolution' ? 'email, marked it done' : 'email'})` : `${m.authorName} (${m.via === 'link' ? 'on their feedback page' : m.via === 'email' ? 'by email' : 'in the widget'})`,
         body: m.body
       })),
       ...comments.map(c => ({ at: new Date(c.createdAt).toISOString(), head: `${c.authorName} (internal note)`, body: c.body }))

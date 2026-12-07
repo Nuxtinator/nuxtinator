@@ -1,12 +1,18 @@
 // The conversation with the person who sent a feedback item.
 //
 // A team message is saved on the item and emailed to the person, with their
-// page's link. When the `feedback` mail stream has a domain that receives mail,
+// page's link. It is written as rich text: its Markdown is kept beside a plain
+// text `body`, and the pictures in it move from the writer's drafts to the
+// message's own files, which the email shows through the person's link. A
+// message can put the item in Pending (waiting on their answer) or mark it
+// done; the one that marks it done is of kind `resolution`, and keeps the
+// finished item on the person's page for a while (feedback-public.ts). When the `feedback` mail stream has a domain that receives mail,
 // it goes out from there with `feedback+<reply token>@<domain>` as Reply-To, so
 // answering the email lands on the item; otherwise it goes out on core's
 // system stream and the person answers on their page. Their answer, from
 // either, brings a Pending item back to New and marks it unread for the team.
 
+import { randomUUID } from 'node:crypto'
 import { sql, type Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
@@ -14,11 +20,13 @@ import { enqueueMail, resolveMailSender } from '#core/server/utils/mail'
 import { createNotification } from '#core/server/utils/notifications'
 import { filterRecipients } from '#core/server/utils/team-access'
 import { getSetting } from '#core/server/utils/settings-store'
-import { applyFieldPatch, getRecord } from '#records/server'
+import { applyFieldPatch, getRecord, listRecordAttachments, recordsImageDraftKey } from '#records/server'
+import type { RecordsAttachmentValue } from '#records'
 import { FEEDBACK_RECORD_TYPE } from '../../app/utils/manifests/feedback'
-import type { FeedbackMessageVia, FeedbackSubmission } from '../database/schema'
+import type { FeedbackMessageKind, FeedbackMessageVia, FeedbackSubmission } from '../database/schema'
 import { feedbackSystemContext } from './feedback-access'
-import { feedbackHeadline, itemReplyToken, submitterLink, touchFeedbackItem } from './feedback-items'
+import { feedbackHeadline, itemReplyToken, messageFilesKey, submitterFileUrl, submitterLinkUrl, submitterToken, touchFeedbackItem } from './feedback-items'
+import { noteImageFileIds, notePlainText, renderFeedbackNote } from './feedback-note'
 import { buildFeedbackReplyEmail } from './reply-email'
 import { DEFAULT_NOTIFY_SETTING_KEY, FEEDBACK_SETTINGS_NAMESPACE, feedbackItemLink, resolveFeedbackNotifyRecipientIds } from './notify-recipients'
 
@@ -34,8 +42,13 @@ export interface FeedbackMessageView {
   authorUserId: string | null
   authorName: string
   body: string
+  /** The message as written, when it is rich text. */
+  markdown: string | null
   via: FeedbackMessageVia
   sentTo: string | null
+  kind: FeedbackMessageKind
+  /** The images a rich text message shows. */
+  images: RecordsAttachmentValue[]
   createdAt: string
 }
 
@@ -43,24 +56,29 @@ export async function listFeedbackMessages(tx: Tx, recordId: string): Promise<Fe
   const rows = await tx
     .selectFrom('feedback_messages as m')
     .leftJoin('users as u', 'u.id', 'm.author_user_id')
-    .select(['m.id', 'm.direction', 'm.author_user_id', 'm.author_label', 'm.body', 'm.via', 'm.sent_to', 'm.created_at', 'u.display_name', 'u.email'])
+    .select(['m.id', 'm.direction', 'm.author_user_id', 'm.author_label', 'm.body', 'm.markdown', 'm.via', 'm.sent_to', 'm.kind', 'm.created_at', 'u.display_name', 'u.email'])
     .where('m.record_id', '=', recordId)
     .orderBy('m.created_at', 'desc')
     .limit(500)
     .execute()
+  const rich = rows.filter(r => r.markdown !== null).map(r => messageFilesKey(r.id))
+  const files = (await listRecordAttachments(tx, [recordId], rich)).get(recordId)
   return rows.map(r => ({
     id: r.id,
     direction: r.direction,
     authorUserId: r.author_user_id,
     authorName: r.author_label || r.display_name || r.email || (r.direction === 'in' ? 'Them' : 'The team'),
     body: r.body,
+    markdown: r.markdown,
     via: r.via,
     sentTo: r.sent_to,
+    kind: r.kind,
+    images: files?.get(messageFilesKey(r.id)) ?? [],
     createdAt: r.created_at.toISOString()
   }))
 }
 
-interface ItemForMail {
+export interface ItemForMail {
   recordId: string
   name: string
   type: string
@@ -71,7 +89,7 @@ interface ItemForMail {
   submitterName: string
 }
 
-async function itemForMail(tx: Tx, recordId: string): Promise<ItemForMail> {
+export async function itemForMail(tx: Tx, recordId: string): Promise<ItemForMail> {
   const row = await tx
     .selectFrom('feedback_items as fi')
     .innerJoin('records_entries as re', 're.id', 'fi.record_id')
@@ -92,8 +110,13 @@ async function itemForMail(tx: Tx, recordId: string): Promise<ItemForMail> {
   }
 }
 
+// Their own words, never the team's title for the item.
+export function feedbackReplySubject(item: ItemForMail): string {
+  return `Re: ${item.submission?.problem_description || item.submission?.suggested_fix ? feedbackHeadline(item.type, item.submission) : 'your feedback'}`
+}
+
 // Where an emailed answer should go, when the feedback stream can receive.
-async function replyAddress(tx: Tx, orgId: string | null, recordId: string): Promise<string | null> {
+export async function replyAddress(tx: Tx, orgId: string | null, recordId: string): Promise<string | null> {
   const sender = await resolveMailSender(FEEDBACK_MAIL_STREAM, orgId, { tx }).catch(() => null)
   if (!sender) return null
   return `${FEEDBACK_REPLY_LOCAL}+${await itemReplyToken(tx, recordId)}@${sender.domain}`
@@ -101,10 +124,13 @@ async function replyAddress(tx: Tx, orgId: string | null, recordId: string): Pro
 
 export interface SendFeedbackMessageInput {
   recordId: string
+  /** The message as Markdown (the records rich text editor's), pictures included. */
   body: string
-  /** Put the item in Pending, waiting on the person's answer. */
-  wait: boolean
+  /** Put the item in Pending, waiting on the person's answer, or mark it done. */
+  status?: 'pending' | 'done' | null
 }
+
+const CLOSED = new Set(['done', 'archive'])
 
 // Saves a team member's message to the person who sent the item and queues
 // the email (sent once the transaction commits).
@@ -113,34 +139,56 @@ export async function sendFeedbackMessage(tx: Tx, ctx: TenantContext, input: Sen
   if (!item.email || !item.submitterId) {
     throw createError({ statusCode: 400, statusMessage: 'This person left no email address, so they can\'t be written to.' })
   }
-  const linkUrl = await submitterLink(tx, item.submitterId)
-  if (!linkUrl) throw createError({ statusCode: 400, statusMessage: 'This person has no feedback page.' })
+  const token = await submitterToken(tx, item.submitterId)
+  if (!token) throw createError({ statusCode: 400, statusMessage: 'This person has no feedback page.' })
+
+  // The pictures the writer uploaded for this message become its own files.
+  const messageId = randomUUID()
+  const imageIds = noteImageFileIds(input.body)
+  const moved = imageIds.length > 0
+    ? await tx
+      .updateTable('records_attachments')
+      .set({ field_key: messageFilesKey(messageId) })
+      .where('record_id', '=', input.recordId)
+      .where('field_key', '=', recordsImageDraftKey(ctx.userId))
+      .where('id', 'in', imageIds)
+      .returning('id')
+      .execute()
+    : []
+  const shown = new Set(moved.map(f => f.id.toLowerCase()))
+  const note = renderFeedbackNote(input.body, id => shown.has(id) ? submitterFileUrl(token, id) : null)
+  const plain = notePlainText(input.body)
 
   const sender = await tx.selectFrom('users').select(['display_name', 'email']).where('id', '=', ctx.userId).executeTakeFirst()
   const senderName = sender?.display_name || sender?.email || 'The team'
   const replyTo = await replyAddress(tx, ctx.orgId, input.recordId)
   const appName = String(useRuntimeConfig().appName || '')
   const { html, text } = buildFeedbackReplyEmail({
-    message: input.body,
+    message: note.text,
+    messageHtml: note.html,
     senderName,
     appName,
     type: item.type,
     submission: item.submission,
     submittedAt: item.createdAt,
-    linkUrl,
+    linkUrl: submitterLinkUrl(token),
     replyByEmail: !!replyTo
   })
 
+  const kind = input.status === 'done' ? 'resolution' : 'message'
   const row = await tx
     .insertInto('feedback_messages')
     .values({
+      id: messageId,
       record_id: input.recordId,
       direction: 'out',
       author_user_id: ctx.userId,
       author_label: '',
-      body: input.body,
+      body: plain,
+      markdown: input.body,
       via: 'team',
-      sent_to: item.email
+      sent_to: item.email,
+      kind
     })
     .returning(['id', 'created_at'])
     .executeTakeFirstOrThrow()
@@ -151,16 +199,20 @@ export async function sendFeedbackMessage(tx: Tx, ctx: TenantContext, input: Sen
     fromName: appName ? `${senderName} (${appName})` : senderName,
     to: item.email,
     ...(replyTo ? { replyTo } : {}),
-    // Their own words, never the team's title for the item.
-    subject: `Re: ${item.submission?.problem_description || item.submission?.suggested_fix ? feedbackHeadline(item.type, item.submission) : 'your feedback'}`,
+    subject: feedbackReplySubject(item),
     html,
     text,
     ref: input.recordId
   })
 
   await touchFeedbackItem(tx, input.recordId)
-  if (input.wait) {
+  if (input.status === 'pending') {
     await applyFieldPatch(tx, ctx, FEEDBACK_RECORD_TYPE, input.recordId, { status: 'pending' }, { sharing: 'ask' })
+  } else if (input.status === 'done') {
+    const record = await getRecord(tx, ctx, FEEDBACK_RECORD_TYPE, input.recordId)
+    if (!CLOSED.has(record.status ?? '')) {
+      await applyFieldPatch(tx, ctx, FEEDBACK_RECORD_TYPE, input.recordId, { status: 'done' }, { sharing: 'ask' })
+    }
   }
 
   return {
@@ -168,9 +220,12 @@ export async function sendFeedbackMessage(tx: Tx, ctx: TenantContext, input: Sen
     direction: 'out',
     authorUserId: ctx.userId,
     authorName: senderName,
-    body: input.body,
+    body: plain,
+    markdown: input.body,
     via: 'team',
     sentTo: item.email,
+    kind,
+    images: [],
     createdAt: row.created_at.toISOString()
   }
 }

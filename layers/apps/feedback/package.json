@@ -11,6 +11,7 @@
     "./test-helpers": "./tests/helpers/index.ts"
   },
   "dependencies": {
+    "marked": "^18.1.1",
     "zod": "^4.1.8"
   },
   "optionalDependencies": {

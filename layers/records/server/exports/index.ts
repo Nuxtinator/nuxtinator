@@ -136,6 +136,7 @@ export {
   beginDraftImageUpload,
   completeDraftImageUpload,
   listRecordTextImages,
+  recordsImageDraftKey,
   RECORDS_IMAGE_TYPES
 } from '../utils/text-images'
 

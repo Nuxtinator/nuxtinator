@@ -7,7 +7,10 @@ import { renderSystemEmailFor } from '#core/server/utils/email-look'
 import type { FeedbackSubmission } from '../database/schema'
 
 export interface FeedbackReplyEmailInput {
+  /** The message as plain text, for the email's text part (and its HTML without `messageHtml`). */
   message: string
+  /** The message as safe HTML, when it is rich text. */
+  messageHtml?: string
   senderName: string
   appName: string
   /** The item's type key (`idea` orders the quote idea first). */
@@ -95,7 +98,7 @@ export function buildFeedbackReplyEmail(input: FeedbackReplyEmailInput): { html:
 
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; color: #111827;">
-      <div style="line-height: 1.6;">${htmlLines(input.message)}</div>
+      <div style="line-height: 1.6;">${input.messageHtml ?? htmlLines(input.message)}</div>
       ${link.html}
       <p style="margin: 24px 0 0 0; color: #6b7280; font-size: 12px;">${escapeHtml(footer)}</p>
       ${quoted}

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // One message in a feedback item's conversation, as a card on its line: from
 // the person who sent it (violet; by email, on their page, or in the widget)
-// or from the team to them (green, naming where it went).
+// or from the team to them (green, naming where it went). A team message
+// written as rich text shows with its pictures; the one that marked the item
+// done says so.
 import type { FeedbackMessage } from '../../utils/feedback-types'
 
 const props = defineProps<{
@@ -47,6 +49,15 @@ const via = computed(() => {
           : 'bg-(--ui-primary)/10 dark:bg-(--ui-primary)/15 border-(--ui-border)'"
       >
         <span class="text-sm font-medium text-(--ui-text-highlighted) truncate">{{ entry.authorName }}</span>
+        <span
+          v-if="entry.kind === 'resolution'"
+          class="inline-flex items-center gap-1 text-xs font-medium text-(--ui-success)"
+        >
+          <UIcon
+            name="i-lucide-circle-check-big"
+            class="size-3"
+          />Marked done
+        </span>
         <span class="inline-flex items-center gap-1 text-xs text-(--ui-text-muted)">
           <UIcon
             :name="entry.direction === 'out' ? 'i-lucide-send' : 'i-lucide-reply'"
@@ -58,7 +69,17 @@ const via = computed(() => {
           class="text-xs text-(--ui-text-muted) ms-auto"
         />
       </div>
-      <p class="px-3 py-2.5 text-sm whitespace-pre-wrap break-words text-(--ui-text)">
+      <RecordsFieldsRichTextField
+        v-if="entry.markdown !== null"
+        :model-value="entry.markdown"
+        :images="entry.images"
+        readonly
+        class="px-3 py-2.5 text-sm break-words"
+      />
+      <p
+        v-else
+        class="px-3 py-2.5 text-sm whitespace-pre-wrap break-words text-(--ui-text)"
+      >
         {{ entry.body }}
       </p>
     </div>

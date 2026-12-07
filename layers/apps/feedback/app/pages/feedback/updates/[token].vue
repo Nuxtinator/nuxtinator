@@ -4,14 +4,16 @@
 // their open feedback across the organisation's projects, items the team is
 // waiting on first. Each item reads as one story: what they sent, then the
 // team's replies and what they answered or added, in order, with one button
-// to reply or add more. Feedback the team finishes or closes leaves the page.
+// to reply or add more. Feedback the team finishes or closes leaves the page,
+// unless the team told them what was done: then it sits under "Finished" for a
+// while, with the note as its last step.
 // `tenantExempt` keeps the tenancy route guard from sending it to an org.
 
 import { httpPageUrl } from '../../../utils/feedback-types'
 
 definePageMeta({ layout: false, tenantExempt: true })
 
-interface PublicMessage { id: string, fromTeam: boolean, author: string, body: string, createdAt: string }
+interface PublicMessage { id: string, fromTeam: boolean, author: string, body: string, kind: 'message' | 'resolution', html: string | null, createdAt: string }
 interface PublicImage { id: string, name: string, url: string }
 interface PublicItem {
   id: string
@@ -22,6 +24,7 @@ interface PublicItem {
   statusLabel: string
   projectName: string
   submittedAt: string
+  finished: boolean
   submission: { problem_description: string, suggested_fix: string, page_url: string }
   images: PublicImage[]
   messages: PublicMessage[]
@@ -40,15 +43,18 @@ const error = ref<string | null>(null)
 const linkInvalid = ref(false)
 
 // Where each item sat when the page opened. Replying moves an item off
-// Pending, but it stays where the person found it until they reload.
-const placed = new Map<string, 'waiting' | 'other'>()
+// Pending (or out of Finished), but it stays where the person found it until
+// they reload.
+type Place = 'waiting' | 'other' | 'finished'
+const placed = new Map<string, Place>()
+const placeFor = (i: PublicItem): Place => i.finished ? 'finished' : i.status === 'pending' ? 'waiting' : 'other'
 
 async function load() {
   loading.value = true
   try {
     data.value = await $fetch<PublicPage>(`/api/feedback/public/${token.value}`)
     if (placed.size === 0) {
-      for (const i of data.value.items) placed.set(i.id, i.status === 'pending' ? 'waiting' : 'other')
+      for (const i of data.value.items) placed.set(i.id, placeFor(i))
     }
     error.value = null
   } catch (e: any) {
@@ -62,15 +68,18 @@ async function load() {
 }
 onMounted(load)
 
-function placeOf(item: PublicItem): 'waiting' | 'other' {
-  return placed.get(item.id) ?? (item.status === 'pending' ? 'waiting' : 'other')
+function placeOf(item: PublicItem): Place {
+  return placed.get(item.id) ?? placeFor(item)
 }
 const waitingItems = computed(() => data.value?.items.filter(i => placeOf(i) === 'waiting') ?? [])
 const otherItems = computed(() => data.value?.items.filter(i => placeOf(i) === 'other') ?? [])
+const finishedItems = computed(() => data.value?.items.filter(i => placeOf(i) === 'finished') ?? [])
+const openCount = computed(() => data.value?.items.filter(i => !i.finished).length ?? 0)
 const waitingCount = computed(() => data.value?.items.filter(i => i.status === 'pending').length ?? 0)
 const groups = computed(() => [
   { key: 'waiting', title: waitingItems.value.some(i => i.status === 'pending') ? 'Waiting for your reply' : 'Just answered', items: waitingItems.value },
-  { key: 'other', title: waitingItems.value.length > 0 ? 'Your other open feedback' : '', items: otherItems.value }
+  { key: 'other', title: waitingItems.value.length > 0 ? 'Your other open feedback' : '', items: otherItems.value },
+  { key: 'finished', title: 'Finished', items: finishedItems.value }
 ].filter(g => g.items.length > 0))
 
 // The team's latest message when it is the last thing said, so the person
@@ -103,9 +112,11 @@ function parts(item: PublicItem) {
 function steps(item: PublicItem) {
   return item.messages.map((m, i) => {
     const prev = item.messages[i - 1]
-    const label = m.fromTeam
-      ? `${m.author} replied`
-      : prev?.fromTeam ? 'You replied' : 'You added'
+    const label = m.kind === 'resolution'
+      ? `${m.author} told you what was done`
+      : m.fromTeam
+        ? `${m.author} replied`
+        : prev?.fromTeam ? 'You replied' : 'You added'
     return { ...m, label }
   })
 }
@@ -249,11 +260,14 @@ useHead({
             {{ data.name ? `Hi ${firstName(data.name)}, here's your feedback` : 'Your feedback' }}
           </h1>
           <p class="text-(--ui-text-muted)">
-            <template v-if="data.items.length === 0">
+            <template v-if="openCount === 0 && finishedItems.length > 0">
+              You have no open feedback.
+            </template>
+            <template v-else-if="openCount === 0">
               You have no open feedback. Anything the team has finished or closed leaves this page.
             </template>
             <template v-else>
-              {{ data.items.length }} open{{ waitingCount > 0 ? `, ${waitingCount} waiting for your reply` : '' }}. Finished items leave this page.
+              {{ openCount }} open{{ waitingCount > 0 ? `, ${waitingCount} waiting for your reply` : '' }}. Finished items leave this page.
             </template>
           </p>
         </div>
@@ -374,10 +388,12 @@ useHead({
                 >
                   <span
                     class="relative z-10 grid place-items-center size-6 shrink-0 rounded-full"
-                    :class="s.fromTeam ? 'bg-(--ui-bg-accented) text-(--ui-text-highlighted)' : 'bg-(--ui-bg-elevated) text-(--ui-text-muted) border border-(--ui-border)'"
+                    :class="s.kind === 'resolution'
+                      ? 'bg-(--ui-success) text-(--ui-bg)'
+                      : s.fromTeam ? 'bg-(--ui-bg-accented) text-(--ui-text-highlighted)' : 'bg-(--ui-bg-elevated) text-(--ui-text-muted) border border-(--ui-border)'"
                   >
                     <UIcon
-                      :name="s.fromTeam ? 'i-lucide-message-circle' : 'i-lucide-corner-down-right'"
+                      :name="s.kind === 'resolution' ? 'i-lucide-check' : s.fromTeam ? 'i-lucide-message-circle' : 'i-lucide-corner-down-right'"
                       class="size-3.5"
                     />
                   </span>
@@ -385,7 +401,15 @@ useHead({
                     <p class="text-sm text-(--ui-text-muted) leading-6">
                       <span class="font-medium text-(--ui-text-highlighted)">{{ s.label }}</span> · <RelativeTime :value="s.createdAt" />
                     </p>
+                    <!-- eslint-disable vue/no-v-html -- server-rendered with raw HTML escaped and only safe links (feedback-note.ts) -->
+                    <div
+                      v-if="s.html !== null"
+                      class="feedback-note break-words rounded-lg bg-(--ui-bg) ring ring-(--ui-border) px-3 py-2 text-(--ui-text-highlighted)"
+                      v-html="s.html"
+                    />
+                    <!-- eslint-enable vue/no-v-html -->
                     <p
+                      v-else
                       class="whitespace-pre-wrap break-words"
                       :class="s.fromTeam ? 'rounded-lg bg-(--ui-bg) ring ring-(--ui-border) px-3 py-2 text-(--ui-text-highlighted)' : 'text-(--ui-text)'"
                     >
@@ -530,3 +554,45 @@ useHead({
     </UModal>
   </div>
 </template>
+
+<style scoped>
+.feedback-note :deep(:where(p, ul, ol, blockquote, pre, h1, h2, h3, h4)) {
+  margin: 0.5rem 0;
+}
+.feedback-note :deep(:where(p, ul, ol, blockquote, pre, h1, h2, h3, h4):first-child) {
+  margin-top: 0;
+}
+.feedback-note :deep(:where(p, ul, ol, blockquote, pre, h1, h2, h3, h4):last-child) {
+  margin-bottom: 0;
+}
+.feedback-note :deep(:where(h1, h2, h3, h4)) {
+  font-weight: 600;
+}
+.feedback-note :deep(ul) {
+  list-style: disc;
+  padding-inline-start: 1.25rem;
+}
+.feedback-note :deep(ol) {
+  list-style: decimal;
+  padding-inline-start: 1.25rem;
+}
+.feedback-note :deep(blockquote) {
+  border-inline-start: 3px solid var(--ui-border);
+  padding-inline-start: 0.75rem;
+  color: var(--ui-text-muted);
+}
+.feedback-note :deep(code) {
+  font-size: 0.875em;
+  background: var(--ui-bg-elevated);
+  border-radius: 0.25rem;
+  padding: 0 0.25rem;
+}
+.feedback-note :deep(a) {
+  color: var(--ui-primary);
+  text-decoration: underline;
+}
+.feedback-note :deep(img) {
+  display: block;
+  margin: 0.5rem 0;
+}
+</style>

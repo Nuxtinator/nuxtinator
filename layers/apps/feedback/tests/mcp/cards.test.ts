@@ -8,7 +8,8 @@ import {
   createFeedbackOrg,
   addTestMembership,
   issueMcpBearer,
-  callMcpTool
+  callMcpTool,
+  submitTestFeedback
 } from '../helpers'
 
 const sql = getHostAdminDb()
@@ -51,5 +52,25 @@ describe('MCP feedback card tools', () => {
     expect((done.structuredContent?.cards as Array<{ id: string }>).map(c => c.id)).toEqual([cardId])
     const unknown = await callMcpTool(token, 'feedback_list_cards', { org: org.slug, column: 'LATER' })
     expect(unknown.isError).toBe(true)
+  })
+
+  it('emails the person who sent a card and marks it DONE', async () => {
+    const user = await createFeedbackUser(sql)
+    const org = await createFeedbackOrg(sql)
+    await addTestMembership(sql, { user_id: user.id, org_id: org.id, roles: ['admin'] })
+    const token = await issueMcpBearer(sql, user.id, ['feedback.read', 'feedback.write'])
+    const project = await callMcpTool(token, 'feedback_create_project', { org: org.slug, name: 'test-feedback-mcp-message' })
+    const projectId = project.structuredContent?.id as string
+
+    const team = await callMcpTool(token, 'feedback_create_card', { org: org.slug, project_id: projectId, title: 'Team work' })
+    const noOne = await callMcpTool(token, 'feedback_message_submitter', { org: org.slug, card_id: team.structuredContent?.id, body: 'Done.' })
+    expect(noOne.isError).toBe(true)
+
+    const item = await submitTestFeedback(sql, projectId, { email: 'test-feedback-mcp-done@example.com' })
+    const sent = await callMcpTool(token, 'feedback_message_submitter', { org: org.slug, card_id: item, body: 'The **save** button works again.', mark_done: true })
+    expect(sent.isError, sent.content[0]?.text).toBeFalsy()
+    expect(sent.structuredContent).toMatchObject({ sent_to: 'test-feedback-mcp-done@example.com', column: 'DONE' })
+    const rows = await sql<{ kind: string, body: string }[]>`SELECT kind, body FROM feedback_messages WHERE record_id = ${item}`
+    expect(rows).toEqual([{ kind: 'resolution', body: 'The save button works again.' }])
   })
 })

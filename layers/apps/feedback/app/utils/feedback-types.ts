@@ -55,6 +55,11 @@ export interface FeedbackMessage {
   body: string
   via: 'widget' | 'email' | 'link' | 'team'
   sentTo: string | null
+  /** The message as written, when it is rich text. */
+  markdown: string | null
+  /** `resolution`: the team's message that marked the item done. */
+  kind: 'message' | 'resolution'
+  images: Array<{ id: string, name: string, mime: string, size: number, url: string }>
   createdAt: string
 }
 

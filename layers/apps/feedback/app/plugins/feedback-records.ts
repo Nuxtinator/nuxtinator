@@ -1,7 +1,7 @@
 // Plugs feedback items into the records detail page as a conversation: the
 // person's report is its first card, the messages with them are merged into
 // the timeline, the composer has a Reply tab beside the internal note, and
-// comments read as internal notes. Feedback records open at
+// comments read as internal notes, which can also mark the item done. Feedback records open at
 // /feedback/items/<id>.
 import {
   registerRecordsComposerMode,
@@ -49,5 +49,5 @@ export default defineNuxtPlugin(() => {
 
   registerRecordsComposerMode({ id: 'feedback:message', recordTypes, label: 'Reply', icon: 'i-lucide-reply', component: MessageComposer })
 
-  registerRecordsInternalComments({ id: 'feedback:notes', recordTypes, label: 'Internal note' })
+  registerRecordsInternalComments({ id: 'feedback:notes', recordTypes, label: 'Internal note', closeOption: { label: 'Mark as done', status: 'done' } })
 })

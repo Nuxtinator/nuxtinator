@@ -1,7 +1,8 @@
 /**
  * POST /api/feedback/items/:id/messages — write to the person who sent the
- * item. Body: { body, wait? }. Saves the message and emails it (once the
- * transaction commits); `wait` puts the item in Pending until they answer.
+ * item. Body: { body, wait?, done? }, `body` the records editor's Markdown.
+ * Saves the message and emails it (once the transaction commits); `wait` puts
+ * the item in Pending until they answer, `done` marks it done.
  */
 import { getRouterParam, readBody } from 'h3'
 import { z } from 'zod'
@@ -12,8 +13,9 @@ import { requireFeedbackItem } from '../../../../../utils/feedback-item-access'
 
 const Body = z.object({
   body: z.string().trim().min(1, 'Write a message first').max(MESSAGE_CAP),
-  wait: z.boolean().default(false)
-})
+  wait: z.boolean().default(false),
+  done: z.boolean().default(false)
+}).refine(v => !(v.wait && v.done), { message: 'Wait for a reply or mark it done, not both.' })
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
@@ -22,8 +24,9 @@ export default defineEventHandler(async (event) => {
 
   return await withOrgPermission(event, { appId: 'feedback' }, 'feedback.write', async (tx, ctx) => {
     await requireFeedbackItem(event, tx, ctx, id, 'update')
-    const message = await sendFeedbackMessage(tx, ctx, { recordId: id, body: parsed.data.body, wait: parsed.data.wait })
-    logUpdate('feedback_items', id, ctx.userId, { message_to: message.sentTo, wait: parsed.data.wait })
+    const { body, wait, done } = parsed.data
+    const message = await sendFeedbackMessage(tx, ctx, { recordId: id, body, status: done ? 'done' : wait ? 'pending' : null })
+    logUpdate('feedback_items', id, ctx.userId, { message_to: message.sentTo, wait, done })
     return { message }
   })
 })

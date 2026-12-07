@@ -198,8 +198,23 @@ watch(() => props.typeKey, async (key) => {
 const currentUserId = computed(() => (user.value as { id?: string } | null)?.id ?? null)
 const commentImageUrl = computed(() => `/api/records/entries/${props.typeKey}/${props.recordId}/images`)
 
-async function submitComment(body: string) {
+async function submitComment(body: string, close: boolean) {
   await post(body)
+  const option = internal.value?.closeOption
+  if (!close || !option) return
+  try {
+    await $fetch(`/api/records/entries/${props.typeKey}/${props.recordId}`, {
+      method: 'PATCH',
+      body: { fields: { status: option.status } }
+    })
+  } catch (err) {
+    toast.add({
+      title: 'The note was added, but the status didn\'t change',
+      description: recordsErrorMessage(err, 'Failed to change the status'),
+      color: 'error'
+    })
+  }
+  onModeSent()
 }
 
 async function onEditComment(id: string, body: string) {
@@ -350,6 +365,7 @@ async function onRemoveComment(id: string) {
           :submit-label="internal ? `Add ${internal.label.toLowerCase().replace(/^internal /, '')}` : undefined"
           :tone="internal ? 'warning' : undefined"
           :hint="internal ? '⌘↵ adds it · only your team sees it' : undefined"
+          :option="internal?.closeOption?.label"
         />
       </div>
     </div>

@@ -134,6 +134,8 @@ export interface FeedbackItemsTable {
 }
 
 export type FeedbackMessageVia = 'widget' | 'email' | 'link' | 'team'
+/** `resolution`: the team's message that marked the item done. */
+export type FeedbackMessageKind = 'message' | 'resolution'
 
 export interface FeedbackMessagesTable {
   id: Generated<string>
@@ -144,6 +146,9 @@ export interface FeedbackMessagesTable {
   body: string
   via: FeedbackMessageVia
   sent_to: string | null
+  kind: Generated<FeedbackMessageKind>
+  /** The message as written, when it is rich text; `body` is then its plain text. */
+  markdown: string | null
   created_at: ColumnType<Date, string | Date | undefined, string | Date>
 }
 

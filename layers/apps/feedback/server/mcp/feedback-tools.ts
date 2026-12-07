@@ -33,6 +33,7 @@ import {
 } from '../utils/project-teams'
 import { createFeedbackItem } from '../utils/feedback-items'
 import { requireFeedbackItem } from '../utils/feedback-item-access'
+import { MESSAGE_CAP, sendFeedbackMessage } from '../utils/feedback-messages'
 
 // The mcp-audit layer types its executor as `Kysely<CoreDatabase>` (core-only
 // schema), while feedback-layer transactions carry the augmented Database
@@ -404,11 +405,51 @@ export const updateCardTool = defineMcpTool({
   }
 })
 
+export const messageSubmitterTool = defineMcpTool({
+  name: 'feedback_message_submitter',
+  title: 'Email the Person Who Sent a Card',
+  description: 'Email the person who sent a card (feedback from a site\'s widget) and add the message to the card\'s conversation, with a link to their feedback page where they can answer. `body` is Markdown written for that person: plain words, no code or jargon. `mark_done` moves the card to DONE, for telling them what was done; `wait` moves it to PENDING, for asking them something. This emails a real person and can\'t be undone: only call it when a human asked you to write to them. Fails when the person left no email address. For a note only the team sees, use records_add_comment instead.',
+  appId: 'feedback',
+  scope: 'feedback.write',
+  input: z.object({
+    org: orgInput,
+    card_id: z.string().uuid(),
+    body: z.string().trim().min(1).max(MESSAGE_CAP),
+    mark_done: z.boolean().optional(),
+    wait: z.boolean().optional()
+  }).strict().refine(
+    v => !(v.mark_done && v.wait),
+    { message: 'Provide either mark_done or wait, not both.' }
+  ),
+  handler: async (input, ctx) => {
+    try {
+      const result = await withOrgPermission(ctx.event, { appId: 'feedback', org: input.org }, 'feedback.write', async (tx, tctx) => {
+        await requireFeedbackItem(ctx.event, tx, tctx, input.card_id, 'update')
+        const message = await sendFeedbackMessage(tx, tctx, {
+          recordId: input.card_id,
+          body: input.body,
+          status: input.mark_done ? 'done' : input.wait ? 'pending' : null
+        })
+        const record = await getRecord(tx, tctx, FEEDBACK_RECORD_TYPE, input.card_id)
+        await mcpLog('UPDATE', 'feedback_items', input.card_id, ctx, {
+          message_to: message.sentTo,
+          column: columnName(record.status)
+        }, asAuditExecutor(tx))
+        return { id: input.card_id, message_id: message.id, sent_to: message.sentTo, column: columnName(record.status) }
+      })
+      return textResult(`Emailed ${result.sent_to}; the card is in ${result.column}`, result)
+    } catch (err) {
+      return mcpError(err)
+    }
+  }
+})
+
 export const feedbackMcpTools = [
   listProjectsTool,
   listCardsTool,
   createProjectTool,
   createCardTool,
   moveCardTool,
-  updateCardTool
+  updateCardTool,
+  messageSubmitterTool
 ]

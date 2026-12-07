@@ -476,7 +476,7 @@ defineExpose({
       :extensions="extensions"
       :handlers="handlers"
       :editor-props="editorProps"
-      :placeholder="readonly ? undefined : placeholder"
+      :placeholder="readonly ? undefined : { placeholder, mode: 'firstLine' }"
       :ui="{ base: ['text-sm *:my-2 [&_p]:leading-6 [&_li]:my-0', readonly ? 'sm:px-0' : ['px-3 py-2.5 sm:px-3', composer ? 'min-h-20' : 'min-h-32']] }"
     >
       <template v-if="!readonly">

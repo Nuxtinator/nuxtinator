@@ -3,9 +3,10 @@
 // people, "#" cards and, given `imageUploadUrl`, images) + submit button, with
 // Cmd/Ctrl+Enter as the keyboard shortcut. `submit` is a function prop so the
 // composer can await the API round-trip — the draft clears only on success
-// and errors render inline.
+// and errors render inline. `option` adds a checkbox beside the button, whose
+// state goes to `submit` and resets after a post.
 const props = defineProps<{
-  submit: (body: string) => Promise<unknown>
+  submit: (body: string, option: boolean) => Promise<unknown>
   placeholder?: string
   /** Where a pasted, dropped or picked image uploads. */
   imageUploadUrl?: string
@@ -15,6 +16,8 @@ const props = defineProps<{
   tone?: 'warning'
   /** A short line beside the button. */
   hint?: string
+  /** The label of a checkbox beside the button. */
+  option?: string
 }>()
 
 interface CommentBox {
@@ -28,6 +31,7 @@ const box = ref<CommentBox | null>(null)
 const boxKey = ref(0)
 const sending = ref(false)
 const error = ref<string | null>(null)
+const optionOn = ref(false)
 
 const canSend = computed(() => !!box.value && !box.value.empty && !box.value.uploading && !sending.value)
 
@@ -38,8 +42,9 @@ async function send() {
   sending.value = true
   error.value = null
   try {
-    await props.submit(body)
+    await props.submit(body, optionOn.value)
     boxKey.value++
+    optionOn.value = false
   } catch (err) {
     error.value = recordsErrorMessage(err, 'Failed to post comment')
   } finally {
@@ -65,7 +70,13 @@ async function send() {
       color="error"
       :title="error"
     />
-    <div class="flex items-center justify-end gap-3">
+    <div class="flex flex-wrap items-center justify-end gap-3">
+      <UCheckbox
+        v-if="option"
+        v-model="optionOn"
+        :label="option"
+        :color="tone === 'warning' ? 'warning' : 'primary'"
+      />
       <span
         v-if="hint"
         class="me-auto text-xs text-(--ui-text-muted)"

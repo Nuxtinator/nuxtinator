@@ -52,7 +52,7 @@
     },
     "layers/ai": {
       "name": "@nuxtinator/ai",
-      "version": "0.10.3",
+      "version": "0.11.0",
       "dependencies": {
         "tinfoil": "^1.2.1",
       },
@@ -70,7 +70,7 @@
     },
     "layers/apps/context": {
       "name": "@nuxtinator/context",
-      "version": "1.14.3",
+      "version": "1.14.4",
       "dependencies": {
         "archiver": "^7.0.1",
         "diff": "^9.0.0",
@@ -99,7 +99,7 @@
     },
     "layers/apps/crm": {
       "name": "@nuxtinator/crm",
-      "version": "0.6.2",
+      "version": "0.7.0",
       "optionalDependencies": {
         "@nuxtinator/core": "*",
         "@nuxtinator/records": "*",
@@ -115,12 +115,15 @@
     },
     "layers/apps/feedback": {
       "name": "@nuxtinator/feedback",
-      "version": "1.13.0",
+      "version": "2.2.0",
       "dependencies": {
+        "marked": "^18.1.1",
         "zod": "^4.1.8",
       },
       "optionalDependencies": {
         "@nuxtinator/core": "*",
+        "@nuxtinator/records": "*",
+        "@nuxtinator/views": "*",
       },
       "peerDependencies": {
         "h3": "^1.0.0",
@@ -131,7 +134,7 @@
     },
     "layers/apps/files": {
       "name": "@nuxtinator/files",
-      "version": "1.7.0",
+      "version": "1.8.0",
       "dependencies": {
         "dompurify": "^3.4.13",
         "marked": "^18.1.1",
@@ -149,7 +152,7 @@
     },
     "layers/apps/helpinator": {
       "name": "@nuxtinator/helpinator",
-      "version": "0.7.3",
+      "version": "0.8.0",
       "dependencies": {
         "@mozilla/readability": "^0.6.0",
         "croner": "^10.0.1",
@@ -180,7 +183,7 @@
     },
     "layers/apps/inbox": {
       "name": "@nuxtinator/inbox",
-      "version": "1.0.5",
+      "version": "1.1.0",
       "dependencies": {
         "croner": "^10.0.1",
         "dompurify": "^3.4.13",
@@ -207,7 +210,7 @@
     },
     "layers/apps/list-of-100": {
       "name": "@nuxtinator/list-of-100",
-      "version": "1.1.2",
+      "version": "1.2.0",
       "dependencies": {
         "apexcharts": "^8.2.0",
         "vue3-apexcharts": "^1.11.0",
@@ -225,7 +228,7 @@
     },
     "layers/apps/messages": {
       "name": "@nuxtinator/messages",
-      "version": "1.2.8",
+      "version": "1.3.0",
       "dependencies": {
         "@emoji-mart/data": "^1.2.1",
         "croner": "^10.0.1",
@@ -246,7 +249,7 @@
     },
     "layers/apps/videos": {
       "name": "@nuxtinator/videos",
-      "version": "1.3.2",
+      "version": "1.4.0",
       "dependencies": {
         "fix-webm-duration": "^1.0.6",
         "mediabunny": "^1.25.1",
@@ -264,7 +267,7 @@
     },
     "layers/apps/views": {
       "name": "@nuxtinator/views",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "dependencies": {
         "fractional-indexing": "^3.2.0",
       },
@@ -282,7 +285,7 @@
     },
     "layers/core": {
       "name": "@nuxtinator/core",
-      "version": "4.5.0",
+      "version": "5.2.0",
       "dependencies": {
         "@bradenmacdonald/s3-lite-client": "^1.0.0",
         "@nuxtjs/i18n": "^10.6.0",
@@ -330,7 +333,7 @@
     },
     "layers/mail": {
       "name": "@nuxtinator/mail",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "dependencies": {
         "nodemailer": "^10.1.0",
         "postal-mime": "^4.2.1",
@@ -341,7 +344,7 @@
     },
     "layers/mcp": {
       "name": "@nuxtinator/mcp",
-      "version": "1.6.0",
+      "version": "2.1.0",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.30.0",
         "zod": "^4.1.8",
@@ -368,7 +371,7 @@
     },
     "layers/oauth": {
       "name": "@nuxtinator/oauth",
-      "version": "1.4.2",
+      "version": "1.5.1",
       "optionalDependencies": {
         "@nuxtinator/core": "*",
       },
@@ -382,7 +385,7 @@
     },
     "layers/records": {
       "name": "@nuxtinator/records",
-      "version": "0.10.0",
+      "version": "0.13.0",
       "dependencies": {
         "fractional-indexing": "^3.2.0",
       },
@@ -400,7 +403,7 @@
     },
     "layers/social-auth": {
       "name": "@nuxtinator/social-auth",
-      "version": "0.5.3",
+      "version": "0.6.0",
       "dependencies": {
         "jsonwebtoken": "^9.0.2",
       },
@@ -420,7 +423,7 @@
     },
     "layers/tenancy": {
       "name": "@nuxtinator/tenancy",
-      "version": "3.10.2",
+      "version": "4.3.0",
       "optionalDependencies": {
         "@nuxtinator/core": "*",
       },
