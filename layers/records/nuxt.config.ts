@@ -20,6 +20,8 @@ export default defineNuxtConfig({
     fileURLToPath(new URL('./modules/records-mcp.ts', import.meta.url))
   ],
 
+  css: [fileURLToPath(new URL('./app/assets/css/rich-text.css', import.meta.url))],
+
   alias: {
     // Subpath aliases come before '#records': Vite matches a key as a prefix
     // ('#records' + '/editor'), in order, so the bare key must be last.
