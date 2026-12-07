@@ -29,7 +29,7 @@ import { getAnthropicConfig, getOpenAiConfig, getOpenRouterConfig } from './ai-c
 import { ANTHROPIC_VERSION, getAllModels, getModelInfo, supportsTemperature } from './ai-model-list'
 import { getOrgApiKey, getHostApiKey, getProviderApiKey, loadModelList, resolveFeatureModel, resolveEmbeddingModel } from './ai-settings'
 import { getAiFeatureKind } from './ai-feature-registry'
-import { AI_PROVIDERS, AI_PROVIDER_LABELS, providerOf, reasoningParams, wireModelId } from './ai-provider'
+import { AI_PROVIDERS, AI_PROVIDER_LABELS, forcedToolCall, providerOf, reasoningParams, wireModelId } from './ai-provider'
 import { tinfoilFetch } from './tinfoil-client'
 import { runCompletionLoop, type ProviderCall, type ProviderToolCall, type ProviderTurn } from './ai-tool-loop'
 import { readCompletionStream, type StreamedTurn } from './ai-stream'
@@ -493,7 +493,14 @@ export async function generate<T = Record<string, unknown>>(
   const { model } = run
   if (process.env.VITEST) return aiFakeGenerate<T>(opts, model)
 
-  const body = buildBody(run, toApiMessages(opts.system, opts.messages, run), opts.maxTokens ?? 8192, opts.temperature, opts.reasoning, {
+  const forced = forcedToolCall(run.model, opts.tool.name)
+  const apiMessages = toApiMessages(opts.system, opts.messages, run)
+  if (forced.instruction) {
+    // After the caller's system prompt, before the conversation.
+    const at = opts.system !== undefined ? 1 : 0
+    apiMessages.splice(at, 0, { role: 'system', content: forced.instruction })
+  }
+  const body = buildBody(run, apiMessages, opts.maxTokens ?? 8192, opts.temperature, opts.reasoning, {
     tools: [
       {
         type: 'function',
@@ -504,7 +511,7 @@ export async function generate<T = Record<string, unknown>>(
         }
       }
     ],
-    tool_choice: { type: 'function', function: { name: opts.tool.name } }
+    ...forced.body
   })
 
   const data = await callChat(run, body)
