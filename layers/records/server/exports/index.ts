@@ -167,3 +167,6 @@ export type {
   CreateFieldInput,
   UpdateFieldPatch
 } from '../utils/schema-admin'
+
+// Reading people ("@") and record links ("#") out of rich text Markdown.
+export { recordsMentionedUserIds, recordsLinkedRecordIds } from '../utils/rich-text'

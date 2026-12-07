@@ -24,6 +24,7 @@ import { Selection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/vue-3'
 import type { EditorCustomHandlers, EditorMentionMenuItem, EditorSuggestionMenuItem, EditorToolbarItem } from '@nuxt/ui'
 import type { RecordsAttachmentValue } from '#records'
+import { recordsChipLabel, recordsChipRecordId, type RecordsChipNode } from '../../../composables/useRecordsRichTextChips'
 import type { RecordsFieldSetting } from '../../../utils/field-kinds'
 
 const props = withDefaults(defineProps<{
@@ -59,9 +60,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
-const typePath = useRecordsTypePath()
-const { types, ensureTypes } = useRecordsTypes()
-const { searchUsers } = useRecordsUsers()
+const { openHref, openChip, recordSearch, peopleSearch, handlers: chipHandlers } = useRecordsRichTextChips({ readonly: () => props.readonly })
 
 const extensions = [TaskList, TaskItem.configure({ nested: true }), ...RECORDS_COLOR_MARKS]
 
@@ -216,38 +215,11 @@ function onPick(event: Event) {
   input.value = ''
 }
 
-// --- links ------------------------------------------------------------------
-
-const RECORD_PATH_RE = /^\/records\/([^/]+)\/([0-9a-f-]{36})$/i
-
-function openHref(href: string, event: MouseEvent) {
-  const record = RECORD_PATH_RE.exec(href)
-  const internal = record ? typePath(record[1]!, record[2]!) : href.startsWith('/') && !href.startsWith('//') ? href : null
-  const newTab = event.metaKey || event.ctrlKey
-  if (internal) {
-    navigateTo(internal, newTab ? { open: { target: '_blank' } } : undefined)
-  } else if (/^(https?:|mailto:)/i.test(href)) {
-    window.open(href, '_blank', 'noopener,noreferrer')
-  }
-}
-
-// A record chip's id is "<type key>/<record id>".
-function openRecord(ref: string, event: MouseEvent) {
-  const [typeKey, id] = ref.split('/')
-  if (typeKey && id) openHref(`/records/${typeKey}/${id}`, event)
-}
-
-interface ClickedNode {
-  type: { name: string }
-  attrs: Record<string, unknown>
-}
+// --- clicks, paste and drop ---------------------------------------------------
 
 const editorProps = {
-  handleClickOn(_view: unknown, _pos: number, node: ClickedNode, _nodePos: number, event: MouseEvent) {
-    if (node.type.name !== 'mention' || node.attrs.mentionSuggestionChar !== '#' || typeof node.attrs.id !== 'string') return false
-    event.preventDefault()
-    openRecord(node.attrs.id, event)
-    return true
+  handleClickOn(_view: unknown, _pos: number, node: RecordsChipNode, _nodePos: number, event: MouseEvent) {
+    return openChip(node, event)
   },
   handleClick(_view: unknown, _pos: number, event: MouseEvent) {
     const href = (event.target as HTMLElement | null)?.closest('a')?.getAttribute('href')
@@ -278,70 +250,13 @@ const editorProps = {
   }
 }
 
-// --- "#" records and "@" people -----------------------------------------------
-
-// A chip's label sits inside `label="…"` in the stored Markdown.
-const chipLabel = (name: string) => name.replace(/["[\]]/g, '\'')
-
-// Runs `search` a moment after `term` settles; only the newest run fills `items`.
-function useChipSearch(search: (q: string) => Promise<EditorMentionMenuItem[]>) {
-  const term = ref('')
-  const items = shallowRef<EditorMentionMenuItem[]>([])
-  let run = 0
-  let timer: ReturnType<typeof setTimeout> | null = null
-  async function load(q: string) {
-    const mine = ++run
-    const found = await search(q).catch(() => [])
-    if (mine === run) items.value = found
-  }
-  watch(term, (q) => {
-    if (timer) clearTimeout(timer)
-    timer = setTimeout(() => load(q.trim()), 200)
-  })
-  onMounted(() => {
-    if (!props.readonly) load('')
-  })
-  onBeforeUnmount(() => {
-    if (timer) clearTimeout(timer)
-  })
-  return { term, items }
-}
-
-const recordSearch = useChipSearch(async (q) => {
-  await ensureTypes().catch(() => {})
-  const found = await Promise.all(types.value.slice(0, 8).map(async (type) => {
-    try {
-      const res = await $fetch<{ items: Array<{ id: string, name: string }> }>(`/api/records/entries/${type.key}/search`, {
-        query: { q, limit: 5 }
-      })
-      return res.items.map(r => ({
-        id: `${type.key}/${r.id}`,
-        label: chipLabel(r.name),
-        icon: type.icon ?? 'i-lucide-folder',
-        description: type.labelSingular
-      }))
-    } catch {
-      return []
-    }
-  }))
-  return found.flat()
-})
-
-const peopleSearch = useChipSearch(async q =>
-  (await searchUsers(q)).slice(0, 8).map(user => ({
-    id: user.id,
-    label: chipLabel(user.name),
-    avatar: userAvatarProps({ id: user.id, name: user.name, image: user.avatarUrl })
-  })))
+// --- record chip names ---------------------------------------------------------
 
 // A record chip stores the name the record had when it was linked. Once the
 // text is in the editor, each chip takes the record's current name; a chip
 // whose record the reader can't open keeps what it says. This is not an edit:
 // it stays out of undo, and text that was unchanged stays unchanged.
-const recordIdOf = (node: ClickedNode) =>
-  node.type.name === 'mention' && node.attrs.mentionSuggestionChar === '#' && typeof node.attrs.id === 'string'
-    ? node.attrs.id.split('/')[1] ?? null
-    : null
+const recordIdOf = recordsChipRecordId
 
 async function refreshChipNames() {
   await nextTick()
@@ -356,7 +271,7 @@ async function refreshChipNames() {
     const res = await $fetch<{ items: Array<{ id: string, name: string }> }>('/api/records/names', {
       query: { ids: [...ids].slice(0, 100).join(',') }
     })
-    names = new Map(res.items.map(item => [item.id, chipLabel(item.name)]))
+    names = new Map(res.items.map(item => [item.id, recordsChipLabel(item.name)]))
   } catch {
     return
   }
@@ -375,19 +290,8 @@ async function refreshChipNames() {
 
 // --- toolbar and "/" menu ---------------------------------------------------
 
-// The "@" and "#" buttons type the character that opens their search.
-const typeTrigger = (char: string) => ({
-  canExecute: () => true,
-  execute: (editor: Editor) => {
-    const { $from } = editor.state.selection
-    const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 1), $from.parentOffset)
-    return editor.chain().focus().insertContent(before && before !== ' ' ? ` ${char}` : char)
-  },
-  isActive: () => false
-})
 const handlers: EditorCustomHandlers = {
-  personMention: typeTrigger('@'),
-  recordLink: typeTrigger('#'),
+  ...chipHandlers,
   pickImage: {
     canExecute: () => true,
     execute: (editor: Editor) => {
@@ -551,48 +455,3 @@ defineExpose({
     </div>
   </div>
 </template>
-
-<style scoped>
-.records-rich-text :deep(ul[data-type='taskList']) {
-  list-style: none;
-  padding-inline-start: 0;
-}
-.records-rich-text :deep(ul[data-type='taskList'] li) {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  padding-inline-start: 0;
-}
-.records-rich-text :deep(ul[data-type='taskList'] li > label) {
-  flex-shrink: 0;
-  margin-top: 0.35rem;
-}
-.records-rich-text :deep(ul[data-type='taskList'] li > div) {
-  flex: 1;
-  min-width: 0;
-}
-.records-rich-text :deep(ul[data-type='taskList'] li > div > p) {
-  margin: 0;
-}
-.records-rich-text :deep(ul[data-type='taskList'] li[data-checked='true'] > div > p) {
-  color: var(--ui-text-dimmed);
-  text-decoration: line-through;
-}
-.records-rich-text :deep(ul[data-type='taskList'] input[type='checkbox']) {
-  accent-color: var(--ui-primary);
-}
-.records-rich-text :deep(a),
-.records-rich-text :deep(.mention[data-mention-suggestion-char='#']) {
-  cursor: pointer;
-}
-.records-rich-text :deep(img) {
-  max-height: 28rem;
-}
-.records-rich-text :deep(img[src^='blob:']) {
-  animation: records-rich-text-uploading 1.4s ease-in-out infinite;
-}
-@keyframes records-rich-text-uploading {
-  0%, 100% { opacity: 0.6; }
-  50% { opacity: 0.25; }
-}
-</style>
