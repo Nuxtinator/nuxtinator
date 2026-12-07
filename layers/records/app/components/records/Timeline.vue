@@ -292,6 +292,7 @@ async function onRemoveComment(id: string) {
           :entry="entry.data"
           :record-id="recordId"
           :record-type="typeKey"
+          @changed="onModeSent"
         />
         <RecordsActivityEntry
           v-else
@@ -465,6 +466,7 @@ async function onRemoveComment(id: string) {
           :entry="block.entry.data"
           :record-id="recordId"
           :record-type="typeKey"
+          @changed="onModeSent"
         />
       </template>
     </div>

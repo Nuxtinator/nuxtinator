@@ -13,6 +13,8 @@ const emit = defineEmits<{
   sent: []
 }>()
 
+const editingWho = ref(false)
+
 const toast = useToast()
 const { hasPermission } = usePermissions()
 const { info, error: infoError, load } = useFeedbackItem(() => props.recordId)
@@ -68,9 +70,24 @@ async function send() {
   </div>
   <div
     v-else-if="!who.email"
-    class="px-3 py-3 text-sm text-(--ui-text-muted)"
+    class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 text-sm text-(--ui-text-muted)"
   >
-    {{ who.name || 'This person' }} left no email address, so there's no way to write to them. Add an internal note instead.
+    <span>{{ who.name || 'This person' }} left no email address, so there's no way to write to them. Add an internal note instead.</span>
+    <UButton
+      v-if="hasPermission('feedback.write')"
+      size="xs"
+      color="neutral"
+      variant="outline"
+      icon="i-lucide-mail-plus"
+      @click="editingWho = true"
+    >
+      Add their email
+    </UButton>
+    <FeedbackSubmitterModal
+      v-model:open="editingWho"
+      :record-id="recordId"
+      @saved="emit('sent')"
+    />
   </div>
   <div
     v-else-if="!hasPermission('feedback.write')"

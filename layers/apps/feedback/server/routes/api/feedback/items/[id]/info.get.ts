@@ -34,9 +34,11 @@ export default defineEventHandler(async (event) => {
         .selectFrom('feedback_items as fi')
         .innerJoin('records_entries as re', 're.id', 'fi.record_id')
         .innerJoin('projects as p', join => join.on(sql<boolean>`p.id::text = re.data->>'project'`))
-        .select(sql<number>`count(*)::int`.as('n'))
+        .select([
+          sql<number>`(count(*) filter (where re.closed_at is null))::int`.as('n'),
+          sql<number>`count(*)::int`.as('total')
+        ])
         .where('fi.submitter_id', '=', item.submitter_id)
-        .where('re.closed_at', 'is', null)
         .where(sql<SqlBool>`(
           p.visibility is distinct from 'teams'
           or exists (select 1 from feedback_project_teams tt join group_members gm on gm.group_id = tt.group_id
@@ -48,10 +50,11 @@ export default defineEventHandler(async (event) => {
         name: item.s_name || item.submitter_name,
         email: item.s_email,
         linkUrl: item.s_email ? await submitterLink(tx, item.submitter_id) : null,
-        openCount: open.n
+        openCount: open.n,
+        itemCount: open.total
       }
     } else if (item.submitter_name) {
-      submitter = { id: null, name: item.submitter_name, email: null, linkUrl: null, openCount: 0 }
+      submitter = { id: null, name: item.submitter_name, email: null, linkUrl: null, openCount: 0, itemCount: 1 }
     }
 
     const files = (await listRecordAttachments(tx, [id], [SUBMISSION_FILES_KEY])).get(id)?.get(SUBMISSION_FILES_KEY) ?? []

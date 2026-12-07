@@ -13,7 +13,12 @@ const props = defineProps<{
   recordType: string
 }>()
 
+const emit = defineEmits<{
+  changed: []
+}>()
+
 const toast = useToast()
+const { hasPermission } = usePermissions()
 const { info, error, load } = useFeedbackItem(() => props.recordId)
 watch(() => props.recordId, () => load(), { immediate: true })
 
@@ -143,12 +148,22 @@ async function newLink() {
   }
 }
 
-const linkMenu = computed(() => [[
-  { label: 'Copy link to their page', icon: 'i-lucide-link', onSelect: copyLink },
-  { label: 'Open their page', icon: 'i-lucide-external-link', to: who.value?.linkUrl ?? undefined, target: '_blank' }
-], [
-  { label: 'Replace their link', icon: 'i-lucide-refresh-cw', onSelect: newLink }
-]])
+const editing = ref(false)
+const canEdit = computed(() => hasPermission('feedback.write'))
+
+const linkMenu = computed(() => [
+  ...(canEdit.value
+    ? [[{ label: who.value?.email ? 'Change name or email' : 'Add their email', icon: 'i-lucide-pencil', onSelect: () => { editing.value = true } }]]
+    : []),
+  ...(who.value?.linkUrl
+    ? [[
+        { label: 'Copy link to their page', icon: 'i-lucide-link', onSelect: copyLink },
+        { label: 'Open their page', icon: 'i-lucide-external-link', to: who.value.linkUrl, target: '_blank' }
+      ], [
+        { label: 'Replace their link', icon: 'i-lucide-refresh-cw', onSelect: newLink }
+      ]]
+    : [])
+])
 
 const lightbox = ref<FeedbackItemInfo['images'][number] | null>(null)
 </script>
@@ -188,7 +203,7 @@ const lightbox = ref<FeedbackItemInfo['images'][number] | null>(null)
             · {{ who.openCount }} open
           </template>
           <UDropdownMenu
-            v-if="who.linkUrl"
+            v-if="linkMenu.length > 0"
             :items="linkMenu"
           >
             <UButton
@@ -196,7 +211,7 @@ const lightbox = ref<FeedbackItemInfo['images'][number] | null>(null)
               color="neutral"
               variant="ghost"
               size="xs"
-              aria-label="Their feedback page"
+              aria-label="Who sent this"
             />
           </UDropdownMenu>
         </div>
@@ -293,6 +308,12 @@ const lightbox = ref<FeedbackItemInfo['images'][number] | null>(null)
         </UCollapsible>
       </div>
     </div>
+
+    <FeedbackSubmitterModal
+      v-model:open="editing"
+      :record-id="recordId"
+      @saved="emit('changed')"
+    />
 
     <UModal
       :open="!!lightbox"

@@ -73,7 +73,7 @@ export interface FeedbackItemInfo {
     client_context?: Record<string, unknown>
   }
   images: Array<{ id: string, name: string, mime: string, size: number, url: string }>
-  submitter: { id: string | null, name: string, email: string | null, linkUrl: string | null, openCount: number } | null
+  submitter: { id: string | null, name: string, email: string | null, linkUrl: string | null, openCount: number, itemCount: number } | null
 }
 
 export interface FeedbackBoardUser {

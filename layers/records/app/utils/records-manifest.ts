@@ -410,7 +410,9 @@ export interface RecordsTimelineSourceEntry {
  * Another stream a record's timeline merges with its comments and activity
  * (a feedback item's messages with the person who sent it). `load` returns
  * all of its entries for the record; `component` renders one and receives
- * `entry` (the entry's `data`), `recordId` and `recordType`.
+ * `entry` (the entry's `data`), `recordId` and `recordType`, and may emit
+ * `changed` after changing the record, which refreshes the record and its
+ * timeline.
  */
 export interface RecordsTimelineSource {
   id: string
