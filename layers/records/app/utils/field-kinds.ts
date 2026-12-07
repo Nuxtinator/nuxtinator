@@ -7,6 +7,7 @@
 // widget for communication_channel).
 
 import type { RecordsAttachmentValue, RecordsFieldKind, RecordsFieldOption, RecordsLinkValue, RecordsRefValue } from '#records'
+import { recordsStripColorMarks } from '#records/editor'
 
 /** A merged field definition as served by GET /api/records/schema/types/:type/fields. */
 export interface RecordsFieldSetting {
@@ -99,10 +100,11 @@ const RICH_TEXT_MENTION_RE = /\[@\s+([^\]]*)\]/g
 /**
  * A rich text value (Markdown) as one run of plain text, for table cells,
  * cards and activity rows: links, images, record links and people keep their
- * text, and heading, list, checkbox, quote and emphasis marks are dropped.
+ * text, and heading, list, checkbox, quote, emphasis, color and highlight
+ * marks are dropped.
  */
 export function recordsPlainText(markdown: string): string {
-  return markdown
+  return recordsStripColorMarks(markdown)
     .replace(RICH_TEXT_MENTION_RE, (_m, attrs: string) => {
       const label = /label="([^"]*)"/.exec(attrs)?.[1]
       const char = /char="([^"]*)"/.exec(attrs)?.[1] ?? '@'
