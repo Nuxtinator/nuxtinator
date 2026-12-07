@@ -246,7 +246,7 @@ useHead({ title: () => project.value?.name ?? 'Feedback' })
             icon="i-lucide-inbox"
             :color="view === 'inbox' ? 'primary' : 'neutral'"
             :variant="view === 'inbox' ? 'soft' : 'ghost'"
-            @click="setQuery({ view: undefined })"
+            @click="setQuery({ view: undefined, card: undefined })"
           >
             Inbox
           </UButton>
@@ -407,6 +407,7 @@ useHead({ title: () => project.value?.name ?? 'Feedback' })
           :key="projectId"
           :view-id="`builtin.feedback-board.${projectId}`"
           embedded
+          card-in-url
           class="flex-1 min-h-0"
         />
       </div>

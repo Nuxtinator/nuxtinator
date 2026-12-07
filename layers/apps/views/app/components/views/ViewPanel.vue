@@ -39,6 +39,9 @@ import type { ViewsTabChoice } from '../../components/views/TabModal.vue'
 const props = defineProps<{
   viewId: string
   embedded?: boolean
+  /** An embedded panel that is its page's main content (a Feedback project's
+   *  board) keeps its open card in the page's URL too, so it can be linked. */
+  cardInUrl?: boolean
 }>()
 
 const route = useRoute()
@@ -208,15 +211,16 @@ const tabRecords = computed(() =>
 
 // The open card rides in the URL (?card=), so coming back to the view (from
 // a record its description links to, say) shows it again. An embedded panel
-// keeps it to itself, like its tab.
+// keeps it to itself, like its tab, unless the page asks for it (cardInUrl).
 const CARD_ID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const embeddedRecordId = ref<string | null>(null)
 const routeRecordId = computed(() =>
   typeof route.query.card === 'string' && CARD_ID_RE.test(route.query.card) ? route.query.card : null)
+const cardInRoute = computed(() => !props.embedded || props.cardInUrl)
 const openRecordId = computed<string | null>({
-  get: () => props.embedded ? embeddedRecordId.value : routeRecordId.value,
+  get: () => cardInRoute.value ? routeRecordId.value : embeddedRecordId.value,
   set: (id) => {
-    if (props.embedded) {
+    if (!cardInRoute.value) {
       embeddedRecordId.value = id
     } else if (id !== routeRecordId.value) {
       const query = { ...route.query }
@@ -750,11 +754,12 @@ function cardMenu(item: ViewsBoardItem): ViewsCardMenuItem[][] {
 }
 provide(VIEWS_CARD_MENU_KEY, cardMenu)
 
-// The address opening the card gives; an embedded panel links to the full view.
+// The address opening the card gives; an embedded panel links to the full view,
+// unless its page keeps the card in its own URL.
 async function copyCardLink(id: string) {
   const v = view.value
   if (!v) return
-  const to = props.embedded
+  const to = props.embedded && !props.cardInUrl
     ? { path: viewsPath(viewsViewPath(v.id)), query: { tab: tab.value?.id, card: id } }
     : { path: route.path, query: { ...route.query, card: id } }
   try {

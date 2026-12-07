@@ -21,12 +21,16 @@ export default defineNuxtConfig({
   ],
 
   alias: {
-    '#records': fileURLToPath(new URL('./app/utils/records-manifest.ts', import.meta.url)),
+    // Subpath aliases come before '#records': Vite matches a key as a prefix
+    // ('#records' + '/editor'), in order, so the bare key must be last.
     '#records/client': fileURLToPath(new URL('./client/index.ts', import.meta.url)),
+    // Editor marks shared by the browser editors and server Markdown kits.
+    '#records/editor': fileURLToPath(new URL('./editor/color-marks.ts', import.meta.url)),
     // The barrel lives in server/exports/ (not server/utils/) so nitro's
     // auto-import scan doesn't see it — re-exporting names that are also
     // auto-imported from their source files would log "Duplicated imports".
-    '#records/server': fileURLToPath(new URL('./server/exports/index.ts', import.meta.url))
+    '#records/server': fileURLToPath(new URL('./server/exports/index.ts', import.meta.url)),
+    '#records': fileURLToPath(new URL('./app/utils/records-manifest.ts', import.meta.url))
   },
 
   // The rich text field takes checklist nodes from TipTap, which Nuxt UI's
@@ -45,7 +49,8 @@ export default defineNuxtConfig({
         compilerOptions: {
           paths: {
             '#records': [`${layerRoot}app/utils/records-manifest.ts`],
-            '#records/server': [`${layerRoot}server/exports/index.ts`]
+            '#records/server': [`${layerRoot}server/exports/index.ts`],
+            '#records/editor': [`${layerRoot}editor/color-marks.ts`]
           }
         }
       }

@@ -19,6 +19,7 @@
 // Cmd/Ctrl+Enter emits `submit`, and the parent reads the text through the
 // exposed `value()` / `changed()` / `empty` / `uploading`.
 import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { RECORDS_COLOR_MARKS } from '#records/editor'
 import { Selection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/vue-3'
 import type { EditorCustomHandlers, EditorMentionMenuItem, EditorSuggestionMenuItem, EditorToolbarItem } from '@nuxt/ui'
@@ -62,7 +63,7 @@ const typePath = useRecordsTypePath()
 const { types, ensureTypes } = useRecordsTypes()
 const { searchUsers } = useRecordsUsers()
 
-const extensions = [TaskList, TaskItem.configure({ nested: true })]
+const extensions = [TaskList, TaskItem.configure({ nested: true }), ...RECORDS_COLOR_MARKS]
 
 // --- images: stored by file id, shown by link ---------------------------------
 
@@ -432,7 +433,8 @@ const toolbarItems = computed(() => [
     { kind: 'mark', mark: 'bold', icon: 'i-lucide-bold', ...tip('Bold') },
     { kind: 'mark', mark: 'italic', icon: 'i-lucide-italic', ...tip('Italic') },
     { kind: 'mark', mark: 'strike', icon: 'i-lucide-strikethrough', ...tip('Strikethrough') },
-    { kind: 'mark', mark: 'code', icon: 'i-lucide-code', ...tip('Code') }
+    { kind: 'mark', mark: 'code', icon: 'i-lucide-code', ...tip('Code') },
+    { slot: 'color' }
   ],
   [
     { kind: 'bulletList', icon: 'i-lucide-list', ...tip('Bulleted list') },
@@ -487,6 +489,9 @@ defineExpose({
         >
           <template #link>
             <RecordsFieldsRichTextLinkPopover :editor="editor" />
+          </template>
+          <template #color>
+            <RecordsFieldsRichTextColorPopover :editor="editor" />
           </template>
           <template #image>
             <UTooltip text="Image">
