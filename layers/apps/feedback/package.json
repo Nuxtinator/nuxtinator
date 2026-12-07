@@ -26,8 +26,8 @@
   },
   "nuxtinator": {
     "requires": {
-      "@nuxtinator/core": ">=5.1.0",
-      "@nuxtinator/records": ">=0.11.0",
+      "@nuxtinator/core": ">=5.2.0",
+      "@nuxtinator/records": ">=0.13.0",
       "@nuxtinator/views": ">=0.9.1"
     }
   }
