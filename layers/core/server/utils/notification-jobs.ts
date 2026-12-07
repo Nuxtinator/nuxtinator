@@ -144,7 +144,7 @@ export async function runImmediateSweep(): Promise<void> {
       if (rows.length === 0) continue
       // Send outside the txn so mailer latency doesn't hold a DB connection.
       for (const row of rows) {
-        await sendImmediateNotificationEmail(row)
+        await sendImmediateNotificationEmail(row, scope.org?.slug ?? null)
       }
       await stampEmailed(scope, rows.map(r => r.id))
     }

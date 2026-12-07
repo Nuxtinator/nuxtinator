@@ -3,9 +3,8 @@
 // producing app, which is what lets one mailer serve every app.
 //
 // Links are stored naive (`/messages/<id>`); for email we prepend the site
-// origin. Immediate emails rely on the in-browser route guard to add the
-// `/@<slug>` org prefix; the digest spans orgs, so it prefixes each link with
-// its org's slug itself.
+// origin and the notification's `/@<slug>` org prefix, since a link opened
+// from an email has no active org to fall back on.
 //
 // All senders are best-effort: failures are logged and swallowed so a mailer
 // outage never blocks the sweep that calls them.
@@ -54,8 +53,9 @@ function getSiteUrl(): string {
   }
 }
 
-function absoluteLink(link: string): string {
-  return `${getSiteUrl()}${link.startsWith('/') ? link : `/${link}`}`
+function absoluteLink(link: string, orgSlug: string | null): string {
+  const path = link.startsWith('/') ? link : `/${link}`
+  return `${getSiteUrl()}${orgSlug ? `/@${orgSlug}` : ''}${path}`
 }
 
 function escapeHtml(s: string): string {
@@ -67,8 +67,9 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;')
 }
 
-// One email per `immediate` notification.
-export async function sendImmediateNotificationEmail(row: NotificationEmailRow): Promise<void> {
+// One email per `immediate` notification. `orgSlug` is null in single mode and
+// for personal-app notifications.
+export async function sendImmediateNotificationEmail(row: NotificationEmailRow, orgSlug: string | null): Promise<void> {
   try {
     const recipient = await loadUser(row.user_id)
     if (!recipient) return
@@ -85,7 +86,7 @@ export async function sendImmediateNotificationEmail(row: NotificationEmailRow):
         userName: recipient.display_name,
         userEmail: recipient.email,
         message: bodyHtml,
-        actionUrl: absoluteLink(row.link),
+        actionUrl: absoluteLink(row.link, orgSlug),
         actionText: 'Open'
       }
     })
@@ -113,8 +114,7 @@ function renderAppSections(rows: NotificationEmailRow[], orgSlug: string | null)
     const items = appRows
       .map((r) => {
         const text = r.body ? `${r.title} — ${r.body}` : r.title
-        const link = orgSlug ? `/@${orgSlug}${r.link.startsWith('/') ? r.link : `/${r.link}`}` : r.link
-        return `<li><a href="${escapeHtml(absoluteLink(link))}" style="color:#000000">${escapeHtml(text)}</a></li>`
+        return `<li><a href="${escapeHtml(absoluteLink(r.link, orgSlug))}" style="color:#000000">${escapeHtml(text)}</a></li>`
       })
       .join('')
     return `<div style="margin:12px 0 0;font-weight:600;color:#333">${escapeHtml(app.title)} (${appRows.length})</div>`

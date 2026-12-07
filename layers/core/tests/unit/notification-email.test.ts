@@ -18,7 +18,7 @@ vi.mock('#email', () => ({
   }
 }))
 
-const { sendNotificationDigestEmail } = await import('../../server/utils/notification-email')
+const { sendImmediateNotificationEmail, sendNotificationDigestEmail } = await import('../../server/utils/notification-email')
 
 describe('notification digest email', () => {
   beforeEach(() => {
@@ -40,5 +40,16 @@ describe('notification digest email', () => {
     const html = sent[0]!.data.message!
     expect(html).toContain('<a href="https://app.example/@org/notes/1?a=1&amp;b=&quot;&gt;&lt;img src=x onerror=alert(1)&gt;" style="color:#000000">A note</a>')
     expect(html).not.toContain('<img')
+  })
+
+  it('prefixes an immediate email\'s link with its org', async () => {
+    const row = { id: 'n1', user_id: 'user-1', app_id: 'records', title: 'Assigned', body: null, link: '/records/task/r1' }
+    await sendImmediateNotificationEmail(row, 'org')
+    await sendImmediateNotificationEmail(row, null)
+
+    expect(sent.map(m => m.data.actionUrl)).toEqual([
+      'https://app.example/@org/records/task/r1',
+      'https://app.example/records/task/r1'
+    ])
   })
 })
