@@ -176,12 +176,26 @@ async function boardColumns(tx: Tx, view: ViewRow, tab: ViewTabRow, records: Vie
   for (const [key, option] of Object.entries(field?.options ?? {})) {
     if (!option.deleted) labels.push({ key, label: option.label })
   }
-  for (const key of members.keys()) {
-    if (!labels.some(l => l.key === key)) labels.push({ key, label: key })
+  // A people field has no options: its columns are the people on the cards,
+  // named and sorted by name as the board shows them.
+  const names = field?.kind === 'user_select' ? await userNames(tx, [...members.keys()]) : null
+  const rest = [...members.keys()].filter(key => key !== '' && !labels.some(l => l.key === key))
+  if (names) rest.sort((a, b) => (names.get(a) ?? a).localeCompare(names.get(b) ?? b))
+  for (const key of rest) {
+    labels.push({ key, label: names ? names.get(key) ?? 'Unknown user' : key })
   }
   const positions = (await readColumnOrder(tx, view))[def.groupField]
   return viewsOrderColumns(labels, positions)
     .map(l => ({ key: l.key, label: l.label, cards: ordered(l.key, members.get(l.key) ?? []) }))
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+async function userNames(tx: Tx, ids: string[]): Promise<Map<string, string>> {
+  const valid = ids.filter(id => UUID_RE.test(id))
+  if (valid.length === 0) return new Map()
+  const rows = await tx.selectFrom('users').select(['id', 'display_name']).where('id', 'in', valid).execute()
+  return new Map(rows.map(r => [r.id, r.display_name]))
 }
 
 async function groupFieldOf(tx: Tx, view: ViewRow, tab: ViewTabRow) {
