@@ -4,7 +4,9 @@
 // feedback page. "Wait for their reply" (on by default) puts the item in
 // Pending until they answer; "Mark as done" closes it instead, for telling
 // them what was done. Only the button sends: an email can't be taken back, so
-// no keyboard shortcut does.
+// no keyboard shortcut does. "Save draft" keeps the reply on the item for the
+// team (an AI app saves one through MCP): a saved draft opens in the box, with
+// who wrote it, and brings the Reply tab forward; sending it removes it.
 const props = defineProps<{
   recordId: string
   recordType: string
@@ -12,11 +14,13 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   sent: []
+  activate: []
 }>()
 
 const editingWho = ref(false)
 
 const toast = useToast()
+const confirmAction = useConfirm()
 const { hasPermission } = usePermissions()
 const { info, error: infoError, load } = useFeedbackItem(() => props.recordId)
 watch(() => props.recordId, () => load(), { immediate: true })
@@ -43,6 +47,73 @@ const error = ref<string | null>(null)
 const imageUploadUrl = computed(() => `/api/records/entries/${props.recordType}/${props.recordId}/images`)
 const canSend = computed(() => !!box.value && !box.value.empty && !box.value.uploading && !sending.value)
 
+interface FeedbackDraft {
+  markdown: string
+  then: 'pending' | 'done' | null
+  authorName: string
+  clientName: string | null
+  updatedAt: string
+  images: Array<{ id: string, name: string, mime: string, size: number, url: string }>
+}
+
+const draft = ref<FeedbackDraft | null>(null)
+const savingDraft = ref(false)
+
+// Puts the saved draft (or an empty box) in the editor, with what sending does.
+function showDraft(next: FeedbackDraft | null) {
+  draft.value = next
+  boxKey.value++
+  done.value = next?.then === 'done'
+  wait.value = next ? next.then === 'pending' : true
+  if (next) emit('activate')
+}
+
+async function loadDraft() {
+  try {
+    const res = await $fetch<{ draft: FeedbackDraft | null }>(`/api/feedback/items/${props.recordId}/draft`)
+    showDraft(res.draft)
+  } catch {
+    // Without its draft the box starts empty.
+  }
+}
+watch(() => props.recordId, loadDraft, { immediate: true })
+
+const draftBy = computed(() => {
+  const d = draft.value
+  if (!d) return ''
+  return d.clientName ? `Draft by ${d.clientName} for ${d.authorName}` : `Draft by ${d.authorName}`
+})
+
+async function saveDraft() {
+  if (!canSend.value || !canWrite.value || savingDraft.value) return
+  const text = box.value!.value()
+  if (!text) return
+  savingDraft.value = true
+  error.value = null
+  try {
+    const res = await $fetch<{ draft: FeedbackDraft | null }>(`/api/feedback/items/${props.recordId}/draft`, {
+      method: 'PUT',
+      body: { body: text, wait: wait.value, done: done.value }
+    })
+    draft.value = res.draft
+    toast.add({ title: 'Draft saved', description: 'Nothing was sent.', color: 'success' })
+  } catch (e: any) {
+    error.value = e?.data?.statusMessage || 'The draft wasn\'t saved.'
+  } finally {
+    savingDraft.value = false
+  }
+}
+
+async function discardDraft() {
+  if (!await confirmAction({ title: 'Discard this draft?', confirmLabel: 'Discard' })) return
+  try {
+    await $fetch(`/api/feedback/items/${props.recordId}/draft`, { method: 'DELETE' })
+    showDraft(null)
+  } catch (e: any) {
+    toast.add({ title: 'Couldn\'t discard the draft', description: e?.data?.statusMessage, color: 'error' })
+  }
+}
+
 const who = computed(() => info.value?.submitter ?? null)
 const firstName = computed(() => (who.value?.name || '').trim().split(/\s+/)[0] || 'them')
 const canWrite = computed(() => hasPermission('feedback.write') && !!who.value?.email)
@@ -57,8 +128,9 @@ async function send() {
   try {
     await $fetch(`/api/feedback/items/${props.recordId}/messages`, {
       method: 'POST',
-      body: { body: text, wait: wait.value, done: marking }
+      body: { body: text, wait: wait.value, done: marking, fromDraft: !!draft.value }
     })
+    draft.value = null
     boxKey.value++
     toast.add({
       title: `Sent to ${who.value?.name || who.value?.email}`,
@@ -124,10 +196,32 @@ async function send() {
     v-else
     class="p-2 space-y-2"
   >
+    <div
+      v-if="draft"
+      class="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-(--ui-text-muted)"
+    >
+      <UIcon
+        :name="draft.clientName ? 'i-lucide-sparkles' : 'i-lucide-file-pen-line'"
+        class="size-3.5 shrink-0"
+      />
+      <span class="font-medium text-(--ui-text-toned)">{{ draftBy }}</span>
+      <span>· <RelativeTime :value="draft.updatedAt" /> · not sent yet</span>
+      <UButton
+        class="ms-auto"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-trash-2"
+        @click="discardDraft"
+      >
+        Discard
+      </UButton>
+    </div>
     <RecordsFieldsRichTextField
       ref="box"
       :key="boxKey"
-      model-value=""
+      :model-value="draft?.markdown ?? ''"
+      :images="draft?.images ?? []"
       composer
       :placeholder="`Write to ${firstName}…`"
       :image-upload-url="imageUploadUrl"
@@ -149,6 +243,17 @@ async function send() {
       </span>
       <UButton
         class="ms-auto"
+        size="sm"
+        color="neutral"
+        variant="outline"
+        icon="i-lucide-save"
+        :loading="savingDraft"
+        :disabled="!canSend || !canWrite"
+        @click="saveDraft"
+      >
+        Save draft
+      </UButton>
+      <UButton
         size="sm"
         icon="i-lucide-send"
         :loading="sending"

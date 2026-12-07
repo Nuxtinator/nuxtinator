@@ -352,6 +352,7 @@ async function onRemoveComment(id: string) {
         :record-id="recordId"
         :record-type="typeKey"
         @sent="onModeSent"
+        @activate="tab = mode.id"
       />
       <div
         v-if="canComment"

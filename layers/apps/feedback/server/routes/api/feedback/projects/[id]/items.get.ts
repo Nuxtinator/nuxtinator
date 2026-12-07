@@ -56,6 +56,7 @@ export default defineEventHandler(async (event) => {
         's.name as s_name', 's.email as s_email',
         sql<boolean>`coalesce(fi.last_inbound_at > coalesce(fr.read_at, '-infinity'::timestamptz), false)`.as('unread'),
         sql<number>`(select count(*)::int from feedback_messages m where m.record_id = re.id)`.as('message_count'),
+        sql<boolean>`exists (select 1 from feedback_drafts d where d.record_id = re.id)`.as('has_draft'),
         sql<{ direction: 'in' | 'out', body: string, author: string } | null>`(
           select json_build_object('direction', m.direction, 'body', left(m.body, 200), 'author', coalesce(nullif(m.author_label, ''), u.display_name, u.email, ''))
           from feedback_messages m left join users u on u.id = m.author_user_id
@@ -107,6 +108,7 @@ export default defineEventHandler(async (event) => {
         lastActivityAt: r.last_activity_at,
         unread: r.unread,
         messageCount: r.message_count,
+        hasDraft: r.has_draft,
         lastMessage: r.last_message,
         excerpt: r.excerpt,
         assigneeIds: r.assignee_ids,

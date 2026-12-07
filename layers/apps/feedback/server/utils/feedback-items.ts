@@ -55,6 +55,8 @@ export const SUBMISSION_FILES_KEY = 'feedback:submission'
 // record's other files.
 export const MESSAGE_FILES_PREFIX = 'feedback:message:'
 export const messageFilesKey = (messageId: string) => `${MESSAGE_FILES_PREFIX}${messageId}`
+// The pictures in an item's saved reply draft.
+export const DRAFT_FILES_KEY = 'feedback:draft'
 
 export const REPLY_TOKEN_RE = /^[a-z2-7]{26}$/
 export const LINK_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/

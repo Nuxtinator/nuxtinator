@@ -6,7 +6,9 @@
 // message's own files, which the email shows through the person's link. A
 // message can put the item in Pending (waiting on their answer) or mark it
 // done; the one that marks it done is of kind `resolution`, and keeps the
-// finished item on the person's page for a while (feedback-public.ts). When the `feedback` mail stream has a domain that receives mail,
+// finished item on the person's page for a while (feedback-public.ts). Sent
+// from the item's saved draft (feedback-drafts.ts), it takes the draft's
+// pictures and removes the draft. When the `feedback` mail stream has a domain that receives mail,
 // it goes out from there with `feedback+<reply token>@<domain>` as Reply-To, so
 // answering the email lands on the item; otherwise it goes out on core's
 // system stream and the person answers on their page. Their answer, from
@@ -25,7 +27,7 @@ import type { RecordsAttachmentValue } from '#records'
 import { FEEDBACK_RECORD_TYPE } from '../../app/utils/manifests/feedback'
 import type { FeedbackMessageKind, FeedbackMessageVia, FeedbackSubmission } from '../database/schema'
 import { feedbackSystemContext } from './feedback-access'
-import { feedbackHeadline, itemReplyToken, messageFilesKey, submitterFileUrl, submitterLinkUrl, submitterToken, touchFeedbackItem } from './feedback-items'
+import { DRAFT_FILES_KEY, feedbackHeadline, itemReplyToken, messageFilesKey, submitterFileUrl, submitterLinkUrl, submitterToken, touchFeedbackItem } from './feedback-items'
 import { noteImageFileIds, notePlainText, renderFeedbackNote } from './feedback-note'
 import { buildFeedbackReplyEmail } from './reply-email'
 import { DEFAULT_NOTIFY_SETTING_KEY, FEEDBACK_SETTINGS_NAMESPACE, feedbackItemLink, resolveFeedbackNotifyRecipientIds } from './notify-recipients'
@@ -128,6 +130,8 @@ export interface SendFeedbackMessageInput {
   body: string
   /** Put the item in Pending, waiting on the person's answer, or mark it done. */
   status?: 'pending' | 'done' | null
+  /** The message is the item's saved draft, as reviewed: sending it removes the draft. */
+  fromDraft?: boolean
 }
 
 const CLOSED = new Set(['done', 'archive'])
@@ -142,15 +146,17 @@ export async function sendFeedbackMessage(tx: Tx, ctx: TenantContext, input: Sen
   const token = await submitterToken(tx, item.submitterId)
   if (!token) throw createError({ statusCode: 400, statusMessage: 'This person has no feedback page.' })
 
-  // The pictures the writer uploaded for this message become its own files.
+  // The pictures the writer uploaded for this message, and those of the draft
+  // it was sent from, become its own files.
   const messageId = randomUUID()
   const imageIds = noteImageFileIds(input.body)
+  const sources = [recordsImageDraftKey(ctx.userId), ...(input.fromDraft ? [DRAFT_FILES_KEY] : [])]
   const moved = imageIds.length > 0
     ? await tx
       .updateTable('records_attachments')
       .set({ field_key: messageFilesKey(messageId) })
       .where('record_id', '=', input.recordId)
-      .where('field_key', '=', recordsImageDraftKey(ctx.userId))
+      .where('field_key', 'in', sources)
       .where('id', 'in', imageIds)
       .returning('id')
       .execute()
@@ -204,6 +210,11 @@ export async function sendFeedbackMessage(tx: Tx, ctx: TenantContext, input: Sen
     text,
     ref: input.recordId
   })
+
+  if (input.fromDraft) {
+    await tx.deleteFrom('feedback_drafts').where('record_id', '=', input.recordId).execute()
+    await tx.deleteFrom('records_attachments').where('record_id', '=', input.recordId).where('field_key', '=', DRAFT_FILES_KEY).execute()
+  }
 
   await touchFeedbackItem(tx, input.recordId)
   if (input.status === 'pending') {

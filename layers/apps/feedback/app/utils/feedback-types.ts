@@ -34,6 +34,8 @@ export interface FeedbackInboxItem {
   lastActivityAt: string
   unread: boolean
   messageCount: number
+  /** A reply to the person is saved, waiting to be reviewed and sent. */
+  hasDraft: boolean
   lastMessage: { direction: 'in' | 'out', body: string, author: string } | null
   excerpt: string
   assigneeIds: string[]

@@ -100,6 +100,10 @@ function avatar(item: FeedbackInboxItem) {
           </NuxtLink>
           <div class="truncate text-[13px] text-(--ui-text-muted) mt-0.5">
             <span
+              v-if="item.hasDraft"
+              class="font-medium text-(--ui-warning) me-1.5"
+            >Draft</span>
+            <span
               v-if="item.status && item.status !== 'new'"
               class="sm:hidden font-medium text-(--ui-text-toned)"
             >{{ FEEDBACK_STATUSES[item.status]?.label ?? item.status }} · </span>

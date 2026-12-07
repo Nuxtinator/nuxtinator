@@ -152,6 +152,18 @@ export interface FeedbackMessagesTable {
   created_at: ColumnType<Date, string | Date | undefined, string | Date>
 }
 
+/** A saved reply to the person, one per item, waiting to be reviewed and sent. */
+export interface FeedbackDraftsTable {
+  record_id: string
+  markdown: string
+  /** What sending it does to the item. */
+  then_status: 'pending' | 'done' | null
+  author_user_id: string | null
+  /** The AI app that wrote it through MCP; null when a person saved it. */
+  client_name: string | null
+  updated_at: ColumnType<Date, string | Date | undefined, string | Date>
+}
+
 export interface FeedbackReadsTable {
   record_id: string
   user_id: string
@@ -164,6 +176,7 @@ declare global {
     feedback_items: FeedbackItemsTable
     feedback_messages: FeedbackMessagesTable
     feedback_reads: FeedbackReadsTable
+    feedback_drafts: FeedbackDraftsTable
     projects: ProjectsTable
     columns: ColumnsTable
     swimlanes: SwimlanesTable

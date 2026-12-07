@@ -437,7 +437,8 @@ export function getRecordsTimelineSources(recordType: string): RecordsTimelineSo
  * Another way to write on a record's timeline, offered as a tab beside the
  * comment box (Message the person who sent it). `component` receives
  * `recordId` and `recordType`, and emits `sent` once it has written, which
- * refreshes the timeline.
+ * refreshes the timeline, and `activate` to bring its tab forward (a saved
+ * draft waiting in it). In a conversation every tab stays mounted, so it can.
  */
 export interface RecordsComposerMode {
   id: string
