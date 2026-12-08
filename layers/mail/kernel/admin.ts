@@ -970,7 +970,7 @@ export async function checkDomain(k: Kernel, scope: Scope, id: string, baseUrl: 
         }
         if (seen?.webhooks) {
           const { missing, stale } = seen.webhooks
-          const detail = [missing.length ? `Not sent here yet: ${missing.join(', ')}` : '', stale.length ? `Remove: ${stale.join(', ')}` : ''].filter(Boolean).join('. ')
+          const detail = [missing.length ? `Not sent here yet: ${missing.join(', ')}. Point them at ${webhookUrls(k, account, baseUrl).events}` : '', stale.length ? `Remove: ${stale.join(', ')}` : ''].filter(Boolean).join('. ')
           check.checks.push({ key: 'webhooks', label: 'Event webhooks point here', ok: !missing.length && !stale.length, detail: detail || undefined })
           if (!missing.length) patch.webhook_events = jsonb(await postedEvents(k, domain))
         }

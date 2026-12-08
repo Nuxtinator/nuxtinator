@@ -660,7 +660,7 @@ describe('with the kernel', () => {
     expect(send).toContainEqual(expect.objectContaining({ key: 'provider-domain', ok: true }))
     expect(send).toContainEqual(expect.objectContaining({ key: 'provider-dns', ok: null, detail: 'TXT k1._domainkey.in.example.org' }))
     expect(send).toContainEqual(expect.objectContaining({ key: 'webhooks', ok: false, detail: expect.stringContaining('Remove: https://app.test/api/inbox/webhooks/mailgun/events') }))
-    expect(send).toContainEqual(expect.objectContaining({ key: 'webhooks', detail: expect.stringContaining('Not sent here yet: Permanent failure, Spam complaints, Unsubscribes.') }))
+    expect(send).toContainEqual(expect.objectContaining({ key: 'webhooks', detail: expect.stringContaining(`Not sent here yet: Permanent failure, Spam complaints, Unsubscribes. Point them at ${urls.events}.`) }))
     expect(send).toContainEqual(expect.objectContaining({ key: 'credential:webhookSigningKey', ok: true }))
     const receive = first.roles.find(r => r.role === 'receive')!.checks
     expect(receive).toContainEqual(expect.objectContaining({ key: 'route', ok: false, detail: '"Old" takes this domain\'s mail first' }))
