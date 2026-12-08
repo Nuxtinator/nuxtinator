@@ -76,6 +76,12 @@ function onDrill(event: MouseEvent) {
   openBoard(props.item.id)
 }
 
+// Cards in a closed status (done, archived) show faded until hovered.
+const closed = computed(() => {
+  const status = props.item.status
+  return !!status && !!props.fields.find(f => f.column === 'status')?.options?.[status]?.closed
+})
+
 const cardMenu = useViewsCardMenu()
 const menuItems = computed(() => props.item.pending ? [] : cardMenu(props.item))
 
@@ -97,8 +103,8 @@ function editorProps(edit: { field: RecordsFieldSetting, value: unknown }) {
       v-bind="$attrs"
       type="button"
       draggable="true"
-      class="w-full text-left rounded-lg border border-(--ui-border) bg-(--ui-bg-elevated) px-3 py-2 space-y-1 shadow-xs hover:border-(--ui-border-accented) cursor-grab active:cursor-grabbing transition-colors"
-      :class="item.pending ? 'opacity-60' : ''"
+      class="w-full text-left rounded-lg border border-(--ui-border) bg-(--ui-bg-elevated) px-3 py-2 space-y-1 shadow-xs hover:border-(--ui-border-accented) cursor-grab active:cursor-grabbing transition"
+      :class="item.pending ? 'opacity-60' : closed ? 'opacity-50 hover:opacity-100' : ''"
       :style="item.pending ? { pointerEvents: 'none' } : undefined"
       @click="emit('open', item.id)"
       @dragstart="onDragStart"
