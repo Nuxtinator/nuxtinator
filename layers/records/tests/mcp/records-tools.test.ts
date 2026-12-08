@@ -211,6 +211,42 @@ describe('records MCP writes', () => {
   })
 })
 
+describe('records MCP links and linked records', () => {
+  interface Linked { id: string, name: string, status?: string, closed?: boolean, assignees?: Array<{ id: string, name: string }>, url?: string | null }
+
+  it('returns each subtask with its status, assignees and link, and a link to the record', async () => {
+    const { org, user } = await createRecordsOrgWith(sql, ['admin'])
+    const sam = await addRecordsMember(sql, org.id)
+    const { token } = await issueMcpBearer(sql, user.id, ALL_SCOPES)
+
+    const parent = (data(await callMcpTool(token, 'records_create', {
+      org: org.slug, type: 'task', fields: { name: 'test-records Deliverable' }
+    })).record as { id: string, url: string | null })
+    expect(parent.url).toMatch(new RegExp(`/@${org.slug}/records/task/${parent.id}$`))
+
+    const sub = (data(await callMcpTool(token, 'records_create', {
+      org: org.slug, type: 'task', share: true, fields: { name: 'test-records Step', parent: [parent.id], assignee: [sam.user.id] }
+    })).record as { id: string })
+
+    const before = (data(await callMcpTool(token, 'records_get', { org: org.slug, type: 'task', id: parent.id })).record as { fields: Record<string, Linked[]> })
+    expect(before.fields.subtasks).toEqual([{
+      id: sub.id,
+      name: 'test-records Step',
+      status: 'open',
+      closed: false,
+      assignees: [{ id: sam.user.id, name: sam.user.display_name }],
+      url: expect.stringMatching(new RegExp(`/@${org.slug}/records/task/${sub.id}$`))
+    }])
+
+    ok(await callMcpTool(token, 'records_close', { org: org.slug, type: 'task', id: sub.id }))
+    const after = (data(await callMcpTool(token, 'records_get', { org: org.slug, type: 'task', id: parent.id })).record as { fields: Record<string, Linked[]> })
+    expect(after.fields.subtasks![0]).toMatchObject({ status: 'done', closed: true })
+
+    const search = data(await callMcpTool(token, 'records_search', { org: org.slug, type: 'task', query: 'test-records Deliverable' }))
+    expect((search.records as Linked[])[0]!.url).toMatch(new RegExp(`/records/task/${parent.id}$`))
+  })
+})
+
 describe('records MCP bulk writes', () => {
   interface BulkResult { id?: string, status: string, error?: string, changes?: unknown[] }
 

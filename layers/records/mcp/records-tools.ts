@@ -47,6 +47,7 @@ import {
   listComments,
   listRecords,
   recordRecordsActivity,
+  recordsAccessGrantingKeys,
   requireRecordType,
   requireRecordUpdate,
   requireTypePermission,
@@ -65,7 +66,8 @@ import {
   type RecordsHydratedRecord,
   type RecordTypeSetting
 } from '#records/server'
-import type { RecordsFieldOption } from '#records'
+import type { RecordsConnectedRecord, RecordsFieldOption } from '#records'
+import { getSiteUrl } from '#core/server/utils/site-url'
 
 type Tx = Transaction<Database>
 
@@ -124,17 +126,103 @@ function changeSummary(changes: FieldChange[]): string {
   return changes.length === 0 ? 'No fields changed.' : `Changed: ${changes.map(c => c.label).join(', ')}.`
 }
 
-function recordOut(record: RecordsHydratedRecord, rules: ReturnType<typeof closingRulesOf>) {
+// A record's page as an absolute link, or null when the site URL isn't configured.
+function recordUrl(tenant: TenantContext, typeKey: string, id: string): string | null {
+  let site: string
+  try {
+    site = getSiteUrl()
+  } catch {
+    return null
+  }
+  return `${site}${tenant.orgSlug ? `/@${tenant.orgSlug}` : ''}/records/${typeKey}/${id}`
+}
+
+function recordOut(record: RecordsHydratedRecord, rules: ReturnType<typeof closingRulesOf>, tenant: TenantContext) {
   return {
     id: record.id,
     type: record.recordType,
     name: record.name,
     status: record.status,
     closed: isClosedStatus(rules, record.status),
+    url: recordUrl(tenant, record.recordType, record.id),
     fields: record.fields,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString()
   }
+}
+
+interface LinkedRecordOut {
+  id: string
+  name: string
+  status: string | null
+  closed: boolean
+  assignees: Array<{ id: string, name: string }>
+  url: string | null
+}
+
+// The record's fields with each linked record in a connection field (a task's
+// subtasks, its parent) carrying its status, closed flag, assignees and link,
+// so a task list reads without opening every task. Linked records the caller
+// can't open are left as they are.
+async function withLinkedDetails(
+  tx: Tx,
+  tenant: TenantContext,
+  record: RecordsHydratedRecord,
+  defs: RecordsFieldSetting[]
+): Promise<Record<string, unknown>> {
+  const connDefs = defs.filter(d => d.storage === 'connections' && d.target)
+  const idsByType = new Map<string, Set<string>>()
+  for (const def of connDefs) {
+    for (const value of (record.fields[def.key] ?? []) as RecordsConnectedRecord[]) {
+      if (value.hidden) continue
+      const ids = idsByType.get(def.target!) ?? new Set<string>()
+      ids.add(value.id)
+      idsByType.set(def.target!, ids)
+    }
+  }
+  if (idsByType.size === 0) return record.fields
+
+  const linked = new Map<string, Omit<LinkedRecordOut, 'assignees'> & { assigneeIds: string[] }>()
+  for (const [typeKey, ids] of idsByType) {
+    const type = await getRecordType(tx, typeKey)
+    if (!type) continue
+    const typeDefs = (await getRecordTypeFields(tx, typeKey)).filter(d => !d.orphan)
+    const rules = closingRulesOf(type, typeDefs)
+    const assigneeKeys = await recordsAccessGrantingKeys(tx, typeKey)
+    const rows = await tx
+      .selectFrom('records_entries')
+      .selectAll()
+      .where('record_type', '=', typeKey)
+      .where('id', 'in', [...ids])
+      .execute()
+    for (const r of await hydrateRecords(tx, tenant, typeKey, rows)) {
+      linked.set(r.id, {
+        id: r.id,
+        name: r.name,
+        status: r.status,
+        closed: isClosedStatus(rules, r.status),
+        url: recordUrl(tenant, typeKey, r.id),
+        assigneeIds: assigneeKeys.flatMap(k => [r.fields[k] ?? []].flat() as string[])
+      })
+    }
+  }
+
+  const userIds = [...new Set([...linked.values()].flatMap(l => l.assigneeIds))]
+  const users = userIds.length === 0
+    ? []
+    : await tx.selectFrom('users').select(['id', 'display_name']).where('id', 'in', userIds).execute()
+  const userNames = new Map(users.map(u => [u.id, u.display_name]))
+
+  const fields = { ...record.fields }
+  for (const def of connDefs) {
+    fields[def.key] = ((record.fields[def.key] ?? []) as RecordsConnectedRecord[]).map((value): RecordsConnectedRecord | LinkedRecordOut => {
+      const l = linked.get(value.id)
+      if (!l) return value
+      const { assigneeIds, ...rest } = l
+      return { ...rest, assignees: assigneeIds.map(id => ({ id, name: userNames.get(id) || 'Unknown user' })) }
+    })
+  }
+  return fields
 }
 
 async function typeContext(tx: Tx, tenant: TenantContext, typeKey: string) {
@@ -231,7 +319,7 @@ export const listRecordTypesTool = defineMcpTool({
 export const searchRecordsTool = defineMcpTool({
   name: 'records_search',
   title: 'Search Records',
-  description: 'Search records of one type by text (matches names and any email addresses or phone numbers), status, or an exact email/phone. Closed records are left out unless includeClosed is true. Each result has its primary addresses, status and last activity so you can tell records with the same name apart.',
+  description: 'Search records of one type by text (matches names and any email addresses or phone numbers), status, or an exact email/phone. Closed records are left out unless includeClosed is true. Each result has its primary addresses, status, last activity and a url to its page, so you can tell records with the same name apart and link to them.',
   appId: 'records',
   scope: 'records.read',
   readOnly: true,
@@ -288,6 +376,7 @@ export const searchRecordsTool = defineMcpTool({
         name: r.name,
         status: r.status,
         closed: isClosedStatus(rules, r.status),
+        url: recordUrl(tenant, input.type, r.id),
         addresses: primaryAddresses(r, defs),
         updatedAt: r.updatedAt.toISOString(),
         lastActivityAt: last.get(r.id) ?? null
@@ -304,7 +393,7 @@ export const searchRecordsTool = defineMcpTool({
 export const getRecordTool = defineMcpTool({
   name: 'records_get',
   title: 'Get Record',
-  description: 'Get one record with all its fields. For a contact\'s addresses with their consent state, use crm_get_addresses.',
+  description: 'Get one record with all its fields and a url to its page. Each linked record in a connection field (a task\'s subtasks, its parent) comes with its status, whether it is closed (done), its assignees by name and its url. For a contact\'s addresses with their consent state, use crm_get_addresses.',
   appId: 'records',
   scope: 'records.read',
   readOnly: true,
@@ -312,12 +401,12 @@ export const getRecordTool = defineMcpTool({
   handler: async (input, ctx) => {
     return await run(ctx, input.org, 'records.read', async (tx, tenant) => {
       await requireTypePermission(tx, tenant, input.type, 'read')
-      const { rules } = await typeContext(tx, tenant, input.type)
+      const { defs, rules } = await typeContext(tx, tenant, input.type)
       await assertRecordVisible(tx, tenant, input.type, input.id)
       const record = await getRecord(tx, tenant, input.type, input.id)
 
       return text(`Record ${record.id}`, {
-        record: recordOut(record, rules),
+        record: { ...recordOut(record, rules, tenant), fields: await withLinkedDetails(tx, tenant, record, defs) },
         linkedUserId: record.userId,
         canEdit: await canUpdateRecord(tx, tenant, input.type, input.id)
       })
@@ -399,7 +488,7 @@ export const createRecordTool = defineMcpTool({
       })
       const changes = diffFields(defs, null, record.fields)
       return text(`Created ${record.name} (${record.id}). ${changeSummary(changes)}`, {
-        record: recordOut(record, rules),
+        record: recordOut(record, rules, tenant),
         changes
       })
     })
@@ -437,7 +526,7 @@ export const updateRecordTool = defineMcpTool({
       const { defs, rules } = await typeContext(tx, tenant, input.type)
       const { record, changes } = await updateOne(tx, tenant, input.type, defs, input.id, input.fields, input.share)
       return text(`Updated ${record.name}. ${changeSummary(changes)}`, {
-        record: recordOut(record, rules),
+        record: recordOut(record, rules, tenant),
         changes
       })
     })
@@ -510,7 +599,7 @@ export const closeRecordTool = defineMcpTool({
       const revoked = revokesConsent(defs, rules, input.reason)
       return text(
         `Closed ${record.name}.${revoked ? ' Consent on its addresses was revoked.' : ''} ${changeSummary(changes)}`,
-        { record: recordOut(record, rules), changes, consentRevoked: revoked }
+        { record: recordOut(record, rules, tenant), changes, consentRevoked: revoked }
       )
     })
   }
@@ -762,7 +851,7 @@ export const completeAttachmentUploadTool = defineMcpTool({
       })
       return text(`Added ${file.name} to ${def.label} on ${record.name}.`, {
         file,
-        record: recordOut(record, rules),
+        record: recordOut(record, rules, tenant),
         changes: diffFields(defs, before.fields, record.fields)
       })
     })
@@ -838,7 +927,7 @@ export const createRecordsTool = defineMcpTool({
       const labels = input.records.map((r, i) => typeof r.fields.name === 'string' && r.fields.name ? `"${r.fields.name}"` : `#${i + 1}`)
       refuseUnconfirmedShares(outcomes, labels)
       const results = outcomes.map((o, i) => o.ok
-        ? { index: i, id: o.value.id, name: o.value.name, status: 'created' as const }
+        ? { index: i, id: o.value.id, name: o.value.name, url: recordUrl(tenant, input.type, o.value.id), status: 'created' as const }
         : { index: i, status: 'error' as const, error: errorText(o.error) })
       const failures = results.flatMap((r, i) => r.status === 'error' ? [`${labels[i]}: ${r.error}`] : [])
       return text(bulkSummary('Created', results.length - failures.length, results.length, 0, failures), { results })
@@ -868,6 +957,7 @@ export const updateRecordsTool = defineMcpTool({
         ? {
             id: o.value.record.id,
             name: o.value.record.name,
+            url: recordUrl(tenant, input.type, o.value.record.id),
             status: o.value.changes.length > 0 ? 'updated' as const : 'unchanged' as const,
             changes: o.value.changes
           }
@@ -903,6 +993,7 @@ export const closeRecordsTool = defineMcpTool({
         ? {
             id: ids[i]!,
             name: o.value.record.name,
+            url: recordUrl(tenant, input.type, ids[i]!),
             status: o.value.changes.length > 0 ? 'closed' as const : 'unchanged' as const,
             changes: o.value.changes
           }
