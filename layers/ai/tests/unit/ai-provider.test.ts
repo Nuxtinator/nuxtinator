@@ -2,7 +2,7 @@
 // stripped on the wire; OpenRouter's own `openai/…` and `anthropic/…` slugs
 // stay OpenRouter.
 import { describe, it, expect } from 'vitest'
-import { modelIdFor, providerOf, wireModelId } from '../../server/utils/ai-provider'
+import { forcedToolCall, modelIdFor, providerOf, wireModelId } from '../../server/utils/ai-provider'
 
 describe('provider routing', () => {
   it('routes prefixed ids to their provider and strips the prefix', () => {
@@ -22,5 +22,21 @@ describe('provider routing', () => {
   it('builds stored ids from wire ids', () => {
     expect(modelIdFor('anthropic', 'claude-haiku-5-5')).toBe('anthropic-api/claude-haiku-5-5')
     expect(modelIdFor('openrouter', 'openai/gpt-5')).toBe('openai/gpt-5')
+  })
+})
+
+describe('forced tool call', () => {
+  it('asks Claude models on OpenRouter with auto, one call and an instruction', () => {
+    const call = forcedToolCall('anthropic/claude-sonnet-5.5', 'submit')
+    expect(call.body).toEqual({ tool_choice: 'auto', parallel_tool_calls: false })
+    expect(call.instruction).toBe('Respond only by calling the submit tool.')
+  })
+
+  it('forces the tool for other models, and for direct Anthropic (translated later)', () => {
+    for (const id of ['openai/gpt-5', 'tinfoil/glm-5', 'openai-api/gpt-5', 'anthropic-api/claude-opus-5-5']) {
+      const call = forcedToolCall(id, 'submit')
+      expect(call.body).toEqual({ tool_choice: { type: 'function', function: { name: 'submit' } } })
+      expect(call.instruction).toBeUndefined()
+    }
   })
 })

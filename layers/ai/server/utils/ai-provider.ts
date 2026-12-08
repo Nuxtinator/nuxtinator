@@ -79,3 +79,23 @@ export function reasoningParams(
   const effort = spec.effortMap[level] ?? level
   return substituteEffort(spec.enable, effort) as Record<string, unknown>
 }
+
+// How `generate()` asks for a call to one tool. Claude models reject a forced
+// `tool_choice`, whether called directly or through OpenRouter, so for them
+// the call is left on `auto`, limited to one tool call, and an instruction to
+// call the tool is added. The direct Anthropic provider gets the same through
+// `toAnthropicBody`, so it keeps the forced object here.
+export interface AiForcedToolCall {
+  body: { tool_choice: unknown, parallel_tool_calls?: boolean }
+  instruction?: string
+}
+
+export function forcedToolCall(modelId: string, toolName: string): AiForcedToolCall {
+  if (providerOf(modelId) === 'openrouter' && modelId.startsWith('anthropic/')) {
+    return {
+      body: { tool_choice: 'auto', parallel_tool_calls: false },
+      instruction: `Respond only by calling the ${toolName} tool.`
+    }
+  }
+  return { body: { tool_choice: { type: 'function', function: { name: toolName } } } }
+}

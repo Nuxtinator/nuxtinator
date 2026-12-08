@@ -139,7 +139,9 @@ Anthropic runs on the Messages API, translated to and from the
 OpenAI-compatible shape the rest of the client uses: prompt caching
 (`cache: true`) carries over, thinking blocks are sent back unchanged between
 tool rounds, and `generate()`'s forced tool call is sent as `auto` with an
-instruction, since newer Claude models reject forced `tool_choice`.
+instruction, since newer Claude models reject forced `tool_choice`. Claude
+models on OpenRouter (`anthropic/…`) get the same: `tool_choice: 'auto'`,
+`parallel_tool_calls: false` and the instruction as a system message.
 `reasoning` maps to `output_config.effort`; models that think by default get
 at least 16k `max_tokens`, since thinking shares that budget.
 
