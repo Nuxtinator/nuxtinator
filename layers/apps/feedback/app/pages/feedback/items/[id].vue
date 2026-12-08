@@ -134,7 +134,6 @@ const sidebarOpen = ref(false)
           :back-label="backLabel"
           timeline-first
           hide-status-badge
-          text-in-sidebar
           @deleted="onDeleted"
           @changed="onChanged"
         >

@@ -169,13 +169,14 @@ Priority (Low neutral, Medium info, High warning, Critical error) and Phase (Bac
 
 ### Item detail page
 
-The records detail page with Feedback plugged in (`timelineFirst`, `hideStatusBadge`, `textInSidebar`). Main column, top to bottom:
+The records detail page with Feedback plugged in (`timelineFirst`, `hideStatusBadge`), the same view a card opens in from the Board. Main column, top to bottom:
 
 1. **Header:** back link naming the project, the title (editable), no status badge; actions, all small outline: **Copy for AI** (clipboard icon), **Move to** (swap icon, chevron) listing every other status, then Share and the delete icon from records.
-2. **Conversation** (below).
-3. Created / Updated line in relative times (hidden below `lg`).
+2. **The team's text:** Description, Plan and Testing results as stacked rich-text editors once they have text; while empty, small outline "+ Description" / "+ Plan" / "+ Testing results" buttons in one row.
+3. **Conversation** (below).
+4. Created / Updated line in relative times (hidden below `lg`).
 
-The field sidebar holds Status, Type, From (read-only), Project, then the rest as "+ Field" buttons while empty. "Team notes" holds Description, Plan, Testing results and Files: "+ Field" buttons while empty, an opened long text a full-width stacked editor with its row padding (`px-4 py-3`); adding one puts the cursor in its text. The person's own uploads are not the Files field: they are attachments under the key `feedback:submission` and show as thumbnails on the report card.
+The field sidebar holds Status, Type, From (read-only), Project, then the rest as "+ Field" buttons while empty. "Team notes" holds Files. The person's own uploads are not the Files field: they are attachments under the key `feedback:submission` and show as thumbnails on the report card.
 
 ### Conversation
 
@@ -225,7 +226,7 @@ The person's avatar colour keys on their submitter id on every card (report and 
 - **Live refresh.** The inbox and sidebar counts reload quietly every 30 seconds while the browser tab is visible, and again on returning to it. Quiet reloads never show a spinner or replace the list with an error.
 - **Opening an item marks it read** and refreshes the sidebar counts.
 - **URL state.** `?view=board` (Inbox is the default, no param), `?tab=pending|in_progress|closed` (Open default), `?q=`, `?type=`, `?assignee=me|none|<userId>`. Changes use `replace`, so Back leaves the project rather than stepping through filters; any URL reopens the same list. `/feedback` opens the project used last, else the first.
-- **Empty as button.** Long-text fields marked `emptyAsButton` (Description, Plan, Testing results) take no space until someone adds one; on the item page they sit in the sidebar under Team notes.
+- **Empty as button.** Long-text fields marked `emptyAsButton` (Description, Plan, Testing results) take no space until someone adds one; they sit at the top of the main column, above the conversation.
 - Board view is the views layer's built-in board for the project (status columns), embedded; Feedback adds no board UI of its own.
 
 ## Status vocabulary: team vs submitter

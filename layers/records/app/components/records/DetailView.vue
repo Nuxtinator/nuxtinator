@@ -35,8 +35,6 @@ const props = defineProps<{
   timelineFirst?: boolean
   /** No status badge under the name, for a page that shows the status elsewhere. */
   hideStatusBadge?: boolean
-  /** Long text fields are sidebar rows (stacked, an add button while empty), for a record whose main column is a conversation. */
-  textInSidebar?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -157,11 +155,9 @@ const openedLongText = ref(new Set<string>())
 watch(recordId, () => {
   openedLongText.value = new Set()
 })
-const longTextFields = computed(() => props.textInSidebar
-  ? []
-  : visibleFields.value.filter(f => isLongText(f)
-    && (!f.emptyAsButton || openedLongText.value.has(f.key) || !recordsFieldIsEmpty(fieldValue(f)))))
-const longTextButtons = computed(() => canEdit.value && !props.textInSidebar
+const longTextFields = computed(() => visibleFields.value.filter(f => isLongText(f)
+  && (!f.emptyAsButton || openedLongText.value.has(f.key) || !recordsFieldIsEmpty(fieldValue(f)))))
+const longTextButtons = computed(() => canEdit.value
   ? visibleFields.value.filter(f => isLongText(f) && f.emptyAsButton && !longTextFields.value.includes(f))
   : [])
 function openLongText(key: string) {
@@ -193,7 +189,7 @@ const imageUploadUrl = computed(() => canEdit.value
 const sectionGroups = computed<SectionGroup[]>(() => {
   const def = fieldSettings.value
   if (!def) return []
-  const visible = visibleFields.value.filter(f => (props.textInSidebar || !isLongText(f)) && f.key !== childrenField.value?.key)
+  const visible = visibleFields.value.filter(f => !isLongText(f) && f.key !== childrenField.value?.key)
   const known = new Set(Object.keys(def.sections))
   const groups = Object.entries(def.sections)
     .sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0))
@@ -377,41 +373,39 @@ async function removeRecord() {
               :record-id="record.id"
               :record-type="typeKey"
             />
-            <template v-if="!textInSidebar">
-              <RecordsFieldRow
-                v-for="field in longTextFields"
+            <RecordsFieldRow
+              v-for="field in longTextFields"
+              :key="field.key"
+              layout="stacked"
+              :field="field"
+              :value="fieldValue(field)"
+              :editable="canEdit"
+              :images="imageFiles"
+              :image-upload-url="imageUploadUrl"
+              @commit="(value: unknown) => commitField(field, value)"
+              @uploaded="onWidgetChanged"
+            />
+            <div
+              v-if="longTextButtons.length > 0"
+              class="flex flex-wrap gap-1.5"
+            >
+              <UButton
+                v-for="field in longTextButtons"
                 :key="field.key"
-                layout="stacked"
-                :field="field"
-                :value="fieldValue(field)"
-                :editable="canEdit"
-                :images="imageFiles"
-                :image-upload-url="imageUploadUrl"
-                @commit="(value: unknown) => commitField(field, value)"
-                @uploaded="onWidgetChanged"
-              />
-              <div
-                v-if="longTextButtons.length > 0"
-                class="flex flex-wrap gap-1.5"
+                color="neutral"
+                variant="outline"
+                size="xs"
+                icon="i-lucide-plus"
+                :aria-label="`Add ${field.label}`"
+                @click="openLongText(field.key)"
               >
-                <UButton
-                  v-for="field in longTextButtons"
-                  :key="field.key"
-                  color="neutral"
-                  variant="outline"
-                  size="xs"
-                  icon="i-lucide-plus"
-                  :aria-label="`Add ${field.label}`"
-                  @click="openLongText(field.key)"
-                >
-                  <UIcon
-                    :name="recordsFieldIcon(field)"
-                    class="size-3.5 shrink-0"
-                  />
-                  {{ field.label }}
-                </UButton>
-              </div>
-            </template>
+                <UIcon
+                  :name="recordsFieldIcon(field)"
+                  class="size-3.5 shrink-0"
+                />
+                {{ field.label }}
+              </UButton>
+            </div>
             <RecordsChildrenList
               v-if="childrenField && parentKey"
               :type-key="typeKey"
