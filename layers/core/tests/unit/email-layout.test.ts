@@ -1,7 +1,7 @@
 // The system email layout escapes everything it is given, writes a plain text
 // version with the same parts in the same order, and takes a site's look.
 import { describe, it, expect } from 'vitest'
-import { emailStylesFor, emailTextOn, mergeEmailLook, parseEmailLookOverrides, renderSystemEmail } from '../../server/utils/email-layout'
+import { emailStylesFor, emailTextOn, mergeEmailLook, parseEmailLookOverrides, renderSystemEmail, type EmailBanner } from '../../server/utils/email-layout'
 
 const HOSTILE = '"><img src=x onerror=alert(1)>'
 
@@ -38,13 +38,15 @@ describe('renderSystemEmail', () => {
 })
 
 describe('email look', () => {
-  const base = { name: '', logoUrl: null, color: '#111827', footer: '' }
+  const base = { name: '', logoUrl: null, color: '#111827', footer: '', banner: 'logo_and_name' as const }
 
   it('keeps only well-formed overrides', () => {
     expect(parseEmailLookOverrides({ name: '  Prayer Tools ', color: 'red', logoUrl: 'javascript:alert(1)', footer: '   ', extra: 1 }))
       .toEqual({ name: 'Prayer Tools' })
     expect(parseEmailLookOverrides({ color: '#1F6F43', logoUrl: 'https://cdn.example.com/l.png' }))
       .toEqual({ color: '#1f6f43', logoUrl: 'https://cdn.example.com/l.png' })
+    expect(parseEmailLookOverrides({ banner: 'logo_only' })).toEqual({ banner: 'logo_only' })
+    expect(parseEmailLookOverrides({ banner: 'sideways' })).toEqual({})
     expect(parseEmailLookOverrides('nonsense')).toEqual({})
   })
 
@@ -67,7 +69,7 @@ describe('email look', () => {
   it('shows the logo, name and footer, escaped, and the footer in the text', () => {
     const { html, text } = renderSystemEmail(
       { title: 'Hello', paragraphs: ['Body.'] },
-      { name: 'Prayer <Tools>', logoUrl: 'https://cdn.example.com/l.png?a=1&b=2', color: '#1f6f43', footer: 'PO Box 1\nSpringfield' }
+      { name: 'Prayer <Tools>', logoUrl: 'https://cdn.example.com/l.png?a=1&b=2', color: '#1f6f43', footer: 'PO Box 1\nSpringfield', banner: 'logo_and_name' }
     )
     expect(html).toContain('<img src="https://cdn.example.com/l.png?a=1&amp;b=2"')
     expect(html).toContain('Prayer &lt;Tools&gt;</h1>')
@@ -80,5 +82,43 @@ describe('email look', () => {
     const { html } = renderSystemEmail({ title: 'T', brand: 'Feedback project' }, { ...base, name: 'Org' })
     expect(html).toContain('Feedback project</h1>')
     expect(html).not.toContain('Org</h1>')
+  })
+
+  describe('banner', () => {
+    const logo = 'https://cdn.example.com/l.png'
+    const render = (banner: EmailBanner, logoUrl: string | null = logo) =>
+      renderSystemEmail({ title: 'Hello' }, { ...base, name: 'Org', logoUrl, banner }).html
+
+    it('puts the logo above the name, centred', () => {
+      const html = render('logo_and_name')
+      expect(html.indexOf(logo)).toBeLessThan(html.indexOf('Org</h1>'))
+      expect(html).not.toContain('<table')
+    })
+
+    it('puts the logo beside the name', () => {
+      const html = render('logo_beside_name')
+      expect(html).toContain('<table role="presentation"')
+      expect(html).toContain('text-align: left;')
+      expect(html.indexOf(logo)).toBeLessThan(html.indexOf('Org</h1>'))
+    })
+
+    it('shows the logo without the name, naming it in the alt text', () => {
+      const html = render('logo_only')
+      expect(html).toContain('alt="Org"')
+      expect(html).not.toContain('Org</h1>')
+      expect(html).toContain('Hello</p>')
+    })
+
+    it('leaves the logo out for the name only', () => {
+      const html = render('name_only')
+      expect(html).not.toContain(logo)
+      expect(html).toContain('Org</h1>')
+    })
+
+    it('shows the name when there is no logo, whatever the choice', () => {
+      for (const banner of ['logo_and_name', 'logo_beside_name', 'logo_only', 'name_only'] as const) {
+        expect(render(banner, null)).toContain('Org</h1>')
+      }
+    })
   })
 })

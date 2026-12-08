@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // How system email looks for the host (/admin/email) or an org (its email
-// settings): banner name, colour, logo and footer, with a live preview of a
-// sample email. Name, colour and footer save together with the save bar; the
+// settings): banner name, colour, logo, banner layout and footer, with a live
+// preview of a sample email. Name, colour, banner and footer save together with the save bar; the
 // logo saves as soon as it's chosen or removed. An empty field uses what the
 // scope inherits (code defaults, then the host's choices for an org).
 import type { ImageUploadInfo } from './ImagePickerPanel.vue'
@@ -11,7 +11,8 @@ const props = defineProps<{
   orgSlug?: string
 }>()
 
-interface Look { name: string, logoUrl: string | null, color: string, footer: string }
+type Banner = 'logo_and_name' | 'logo_beside_name' | 'logo_only' | 'name_only'
+interface Look { name: string, logoUrl: string | null, color: string, footer: string, banner: Banner }
 interface LookResponse {
   inherited: Look
   overrides: Partial<Look>
@@ -24,11 +25,12 @@ const inheritedFrom = computed(() => props.scope === 'host' ? 'the default' : 't
 
 const { data, error, refresh } = useAsyncData<LookResponse>(`mail-look-${props.scope}-${props.orgSlug ?? ''}`, () => $fetch<LookResponse>(base.value))
 
-const form = ref({ name: '', color: '', footer: '' })
+const form = ref({ name: '', color: '', footer: '', banner: '' })
 const saved = computed(() => ({
   name: data.value?.overrides.name ?? '',
   color: data.value?.overrides.color ?? '',
-  footer: data.value?.overrides.footer ?? ''
+  footer: data.value?.overrides.footer ?? '',
+  banner: data.value?.overrides.banner ?? ''
 }))
 // A field still matching what was saved follows the new saved value; one being
 // edited keeps the edit (a logo upload mustn't clear an unsaved colour).
@@ -43,6 +45,14 @@ const dirty = computed(() => (Object.keys(form.value) as Array<keyof typeof form
 const colorValid = computed(() => !form.value.color.trim() || /^#[0-9a-f]{6}$/i.test(form.value.color.trim()))
 const shownColor = computed(() => colorValid.value && form.value.color.trim() ? form.value.color.trim() : (data.value?.inherited.color ?? '#111827'))
 const logoUrl = computed(() => data.value?.overrides.logoUrl ?? data.value?.inherited.logoUrl ?? null)
+
+const bannerItems: Array<{ value: Banner, label: string, description: string }> = [
+  { value: 'logo_and_name', label: 'Logo above the name', description: 'Both, centred' },
+  { value: 'logo_beside_name', label: 'Logo beside the name', description: 'Logo on the left' },
+  { value: 'logo_only', label: 'Logo only', description: 'For a logo that shows the name' },
+  { value: 'name_only', label: 'Name only', description: 'No logo' }
+]
+const shownBanner = computed(() => (form.value.banner || data.value?.inherited.banner || 'logo_and_name') as Banner)
 
 function discard() {
   form.value = { ...saved.value }
@@ -220,7 +230,7 @@ async function sendTest() {
           <UFormField>
             <template #label>
               Logo
-              <InfoTip :text="`Shown above the name. ${data.logoUpload.types_text}, about 96 pixels tall; it saves as soon as you choose it.`" />
+              <InfoTip :text="`Shown in the banner. ${data.logoUpload.types_text}, about 96 pixels tall; it saves as soon as you choose it.`" />
             </template>
             <div class="flex items-center gap-3">
               <div
@@ -266,6 +276,31 @@ async function sendTest() {
                 {{ scope === 'org' ? 'The site\'s logo' : 'The default logo' }}
               </span>
             </div>
+          </UFormField>
+
+          <UFormField>
+            <template #label>
+              Banner
+              <InfoTip :text="`How the logo and name sit at the top of every email. Without a logo, the banner shows the name.`" />
+            </template>
+            <URadioGroup
+              :model-value="shownBanner"
+              :items="bannerItems"
+              variant="card"
+              indicator="hidden"
+              :ui="{ fieldset: 'grid grid-cols-2 gap-2' }"
+              @update:model-value="(v: string) => { form.banner = v }"
+            />
+            <UButton
+              v-if="form.banner"
+              color="neutral"
+              variant="link"
+              size="sm"
+              class="px-0 mt-1"
+              @click="form.banner = ''"
+            >
+              Use {{ inheritedFrom }} banner
+            </UButton>
           </UFormField>
 
           <UFormField>

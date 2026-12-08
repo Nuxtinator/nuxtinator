@@ -8,11 +8,17 @@
 // `email` key, overridden by the host admin and then by an org; see
 // email-look.ts, whose `renderSystemEmailFor(orgId, input)` is what layers call.
 
+// What heads the banner. Without a logo, every choice shows the name.
+export const EMAIL_BANNERS = ['logo_and_name', 'logo_beside_name', 'logo_only', 'name_only'] as const
+export type EmailBanner = typeof EMAIL_BANNERS[number]
+
 export interface EmailLook {
   /** Heads the banner; the site's name when empty. */
   name: string
-  /** A PNG, JPEG or GIF at a permanent public URL, shown above the name. */
+  /** A PNG, JPEG or GIF at a permanent public URL, shown in the banner. */
   logoUrl: string | null
+  /** How the logo and name sit in the banner. */
+  banner: EmailBanner
   /** The banner, button and accents, as #rrggbb. */
   color: string
   /** Small print under the card: who sent it, an address, a contact. */
@@ -34,6 +40,7 @@ export function parseEmailLookOverrides(value: unknown): EmailLookOverrides {
   if (typeof v.logoUrl === 'string' && /^https?:\/\//i.test(v.logoUrl)) out.logoUrl = v.logoUrl
   if (typeof v.color === 'string' && HEX.test(v.color.trim())) out.color = v.color.trim().toLowerCase()
   if (typeof v.footer === 'string' && v.footer.trim()) out.footer = v.footer.trim().slice(0, 500)
+  if (typeof v.banner === 'string' && (EMAIL_BANNERS as readonly string[]).includes(v.banner)) out.banner = v.banner as EmailBanner
   return out
 }
 
@@ -41,7 +48,7 @@ export function mergeEmailLook(base: EmailLook, ...overrides: EmailLookOverrides
   return Object.assign({ ...base }, ...overrides)
 }
 
-// The host's defaults from `app.config` (`email: { name, logoUrl, color, footer }`).
+// The host's defaults from `app.config` (`email: { name, logoUrl, color, footer, banner }`).
 export function codeEmailLook(): EmailLook {
   let configured: unknown
   try {
@@ -49,7 +56,7 @@ export function codeEmailLook(): EmailLook {
   } catch {
     configured = undefined
   }
-  return mergeEmailLook({ name: '', logoUrl: null, color: DEFAULT_EMAIL_COLOR, footer: '' }, parseEmailLookOverrides(configured))
+  return mergeEmailLook({ name: '', logoUrl: null, color: DEFAULT_EMAIL_COLOR, footer: '', banner: 'logo_and_name' }, parseEmailLookOverrides(configured))
 }
 
 function luminance(hex: string): number {
@@ -119,22 +126,35 @@ function siteName(): string {
   }
 }
 
+// The banner's logo, name and title, arranged as `look.banner` says.
+function banner(look: EmailLook, s: EmailStyles, name: string, title: string): string {
+  const logoUrl = look.banner === 'name_only' ? null : look.logoUrl
+  const heading = `<h1 style="margin: 0; font-size: 24px;">${escapeEmailHtml(name)}</h1>`
+  const subtitle = `<p style="margin: 10px 0 0 0; opacity: 0.9;">${escapeEmailHtml(title)}</p>`
+  const img = (height: number, style: string) => `<img src="${escapeEmailHtml(logoUrl)}" alt="${look.banner === 'logo_only' ? escapeEmailHtml(name) : ''}" height="${height}" style="display: block; height: ${height}px; max-width: 240px; border: 0; ${style}">`
+  if (!logoUrl) return `<div style="${s.header}">${heading}${subtitle}</div>`
+  if (look.banner === 'logo_beside_name') {
+    return `<div style="${s.header} text-align: left;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+            <td style="vertical-align: middle; padding-right: 14px;">${img(48, '')}</td>
+            <td style="vertical-align: middle;">${heading}</td>
+          </tr></table>
+          ${subtitle}
+        </div>`
+  }
+  if (look.banner === 'logo_only') return `<div style="${s.header}">${img(64, 'margin: 0 auto;')}${subtitle}</div>`
+  return `<div style="${s.header}">${img(48, 'margin: 0 auto 14px auto;')}${heading}${subtitle}</div>`
+}
+
 // The banner, card and footer around `contentHtml`, which the caller has built
 // and escaped. `brand` heads the banner in place of the look's name.
 export function wrapSystemEmail(title: string, contentHtml: string, brand?: string, look: EmailLook = codeEmailLook()): string {
   const s = emailStylesFor(look)
   const name = brand || look.name || siteName() || 'App'
-  const logo = look.logoUrl
-    ? `<img src="${escapeEmailHtml(look.logoUrl)}" alt="" height="48" style="display: block; margin: 0 auto 14px auto; height: 48px; max-width: 240px; border: 0;">`
-    : ''
   const footer = look.footer ? `<div style="${s.footer}">${escapeLines(look.footer)}</div>` : ''
   return `
       <div style="${s.container}">
-        <div style="${s.header}">
-          ${logo}
-          <h1 style="margin: 0; font-size: 24px;">${escapeEmailHtml(name)}</h1>
-          <p style="margin: 10px 0 0 0; opacity: 0.9;">${escapeEmailHtml(title)}</p>
-        </div>
+        ${banner(look, s, name, title)}
         <div style="${s.content}">
           ${contentHtml}
         </div>
