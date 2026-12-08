@@ -92,7 +92,7 @@ export const RecordsHighlight = Mark.create({
     }
   },
 
-  // Tiptap's Markdown parser calls this without the extension as `this`, so the mark is named outright.
+  // @tiptap/markdown before 3.32 calls this unbound, leaving this.name undefined, so the mark is named outright.
   parseMarkdown(token, helpers) {
     return helpers.applyMark('highlight', helpers.parseInline(token.tokens || []), { color: toColor(token.color, 'yellow') })
   },
@@ -145,7 +145,7 @@ export const RecordsTextColor = Mark.create({
     }
   },
 
-  // Tiptap's Markdown parser calls this without the extension as `this`, so the mark is named outright.
+  // @tiptap/markdown before 3.32 calls this unbound, leaving this.name undefined, so the mark is named outright.
   parseMarkdown(token, helpers) {
     return helpers.applyMark('textColor', helpers.parseInline(token.tokens || []), { color: toColor(token.color, 'red') })
   },
