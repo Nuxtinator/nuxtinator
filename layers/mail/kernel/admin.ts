@@ -493,7 +493,11 @@ async function setUpDomain(k: Kernel, domain: MailDomainRow, baseUrl: string): P
     const res = await tryCapability(k, account, domain, role === 'send' ? 'domains' : 'routes', () => provider.provisionDomain!(creds, domain.domain, role, urls))
     if (res.ok) {
       records = [...records.filter(r => r.role !== role), ...res.value.records]
-      refs[role] = res.value.refs ?? {}
+      // A rerun finds what the first run created; it stays the app's to remove.
+      const before = refs[role] as Record<string, unknown> | undefined
+      const next = res.value.refs ?? {}
+      const same = !!before && Object.entries(next).every(([key, value]) => key === 'created' || before[key] === value)
+      refs[role] = same && before?.created === true ? { ...next, created: true } : next
       if (res.value.dkimSelector) dkimSelector = res.value.dkimSelector
       for (const [key, value] of Object.entries(res.value.capabilities ?? {}) as [CapabilityKey, boolean][]) {
         await recordCapability(k, account, domain, key, value)

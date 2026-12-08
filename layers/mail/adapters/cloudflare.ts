@@ -17,9 +17,10 @@ const API = 'https://api.cloudflare.com/client/v4'
 const INBOUND_MX = /^route[1-3]\.mx\.cloudflare\.net$/
 export const CLOUDFLARE_WORKER_NAME = 'nx-mail-inbound'
 
-// Posts each message Email Routing hands the Worker to the app. A refusal
-// rejects the message for good; any other failure throws, so the sending
-// server gets a temporary error and tries again later.
+// Posts each message Email Routing hands the Worker to the app. The app's
+// refusal of the message itself (400, 401, 413) rejects it for good; any other
+// failure, a stale INBOUND_URL's 404 included, throws, so the sending server
+// gets a temporary error and tries again later.
 export const CLOUDFLARE_INBOUND_WORKER = `export default {
   async email(message, env) {
     const res = await fetch(env.INBOUND_URL, {
@@ -27,7 +28,7 @@ export const CLOUDFLARE_INBOUND_WORKER = `export default {
       headers: { 'content-type': 'message/rfc822', 'x-envelope-from': message.from, 'x-envelope-to': message.to },
       body: await new Response(message.raw).arrayBuffer()
     })
-    if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+    if (res.status === 400 || res.status === 401 || res.status === 413) {
       message.setReject('Not accepted for delivery')
       return
     }
@@ -166,7 +167,7 @@ async function dnsStatus(creds: Credentials, zone: Zone, tag: string): Promise<{
 interface RoutingRule { enabled?: boolean, matchers?: { type?: string, field?: string, value?: string }[], actions?: { type?: string, value?: string[] }[], name?: string }
 
 function sendsToWorker(rule: RoutingRule | null | undefined): boolean {
-  return !!rule && rule.enabled !== false && (rule.actions ?? []).some(a => a.type === 'worker')
+  return !!rule && rule.enabled !== false && (rule.actions ?? []).some(a => a.type === 'worker' && (a.value ?? []).includes(CLOUDFLARE_WORKER_NAME))
 }
 
 function describeAction(rule: RoutingRule): string {
@@ -174,6 +175,7 @@ function describeAction(rule: RoutingRule): string {
   if (!action) return 'Catch-all'
   if (action.type === 'forward') return `Catch-all forwarding to ${(action.value ?? []).join(', ')}`
   if (action.type === 'drop') return 'Catch-all that drops mail'
+  if (action.type === 'worker') return `Catch-all sending to the Worker ${(action.value ?? []).join(', ')}`
   return `Catch-all (${action.type})`
 }
 
@@ -228,16 +230,24 @@ export const cloudflareProvider: MailProvider = {
     }
 
     if (domain) {
+      // The probe above is account-wide, so a domain Cloudflare doesn't send from fails here.
+      let problem: string | undefined
       // Unknown on a failed lookup: automatic setup tries and records what it finds.
       try {
         const zone = await findZone(creds, domain)
         if (zone === 'refused') caps.domains = false
-        else if (zone) {
+        else if (!zone) problem = `${domain} is on no Cloudflare DNS zone in this account`
+        else {
           const found = await findSendingDomain(creds, zone, domain)
           if (found === 'refused') caps.domains = false
-          else caps.domains = caps.send
+          else {
+            caps.domains = caps.send
+            if (!found) problem = `Cloudflare Email Service hasn't onboarded ${domain}`
+            else if (!found.enabled) problem = `Cloudflare hasn't turned on sending for ${domain} yet; its DNS records may still be pending`
+          }
         }
       } catch {}
+      if (problem && caps.send) return { ok: false, error: problem }
     }
     return { ok: true, capabilities: caps }
   },
@@ -253,7 +263,7 @@ export const cloudflareProvider: MailProvider = {
       { title: `Turn on Email Routing for ${domain}`, detail: 'Compute → Email Service → Email Routing, pick the domain and turn it on. Cloudflare replaces the MX records with its own, so mail stops going wherever it went before.', check: 'routing-enabled' },
       {
         title: `Create a Worker named ${CLOUDFLARE_WORKER_NAME}`,
-        detail: 'Workers & Pages → Create → Start with Hello World, name it, deploy, then Edit code and replace the code with the script below. Under Settings → Variables and Secrets add a Secret named INBOUND_URL with the URL below.',
+        detail: 'Workers & Pages → Create → Start with Hello World, name it, deploy, then Edit code and replace the code with the script below. Under Settings → Variables and Secrets add a Secret named INBOUND_URL with the URL below. Rotating this account\'s webhook URLs changes it: update the secret then, or mail waits at the sending servers.',
         values: [{ label: 'Worker script', value: CLOUDFLARE_INBOUND_WORKER }, { label: 'INBOUND_URL', value: urls.inboundMime }]
       },
       {
@@ -277,22 +287,24 @@ export const cloudflareProvider: MailProvider = {
       return seen
     }
 
+    const routing = receive ? await call(creds, 'GET', `/zones/${zone.id}/email/routing`) : null
+    const route = routing?.ok ? (routing.cf.result ?? {}) as { enabled?: boolean, status?: string } : null
+    const routingReady = route?.enabled === true && route.status === 'ready'
+
     const found = await findSendingDomain(creds, zone, domain)
     if (found === null) seen.domain = { exists: false, records: [] }
     else if (found !== 'refused') {
       const status = await dnsStatus(creds, zone, found.tag).catch(() => null)
       const records = status && status !== 'missing' ? status.records : []
-      seen.domain = { exists: true, records: [...records, ...(receive ? receivingMx(domain) : [])] }
+      seen.domain = { exists: true, records: [...records, ...(receive ? receivingMx(domain, routingReady ? 'verified' : 'pending') : [])] }
       if (!found.enabled) seen.checks!.push({ role: 'send', key: 'sending-enabled', label: 'Sending is turned on for the domain in Cloudflare', ok: false })
     }
 
     if (receive) {
       const apex = zone.name === domain
       seen.checks!.push({ role: 'receive', key: 'apex', label: `${domain} is the zone's own domain`, ok: apex, ...(apex ? {} : { detail: `Email Routing's catch-all works only on ${zone.name}` }) })
-      const routing = await call(creds, 'GET', `/zones/${zone.id}/email/routing`)
-      if (routing.ok) {
-        const r = (routing.cf.result ?? {}) as { enabled?: boolean, status?: string }
-        seen.checks!.push({ role: 'receive', key: 'routing-enabled', label: 'Email Routing is on and its DNS records are in place', ok: r.enabled === true && r.status === 'ready', ...(r.status && r.status !== 'ready' ? { detail: `Status: ${r.status}` } : {}) })
+      if (route) {
+        seen.checks!.push({ role: 'receive', key: 'routing-enabled', label: 'Email Routing is on and its DNS records are in place', ok: routingReady, ...(route.status && route.status !== 'ready' ? { detail: `Status: ${route.status}` } : {}) })
       }
       if (apex) {
         const catchAll = await call(creds, 'GET', `/zones/${zone.id}/email/routing/rules/catch_all`)
@@ -328,8 +340,7 @@ export const cloudflareProvider: MailProvider = {
     const to = msg.to.toLowerCase()
     if ((result.permanent_bounces ?? []).some(a => a.toLowerCase() === to)) return { status: 'failed', retryable: false, error: 'Cloudflare reports a permanent bounce for the recipient' }
     if ((result.suppressed_recipients ?? []).some(a => a.toLowerCase() === to)) return { status: 'failed', retryable: false, error: 'The recipient is on Cloudflare\'s suppression list' }
-    const id = result.message_id ?? null
-    return { status: 'sent', providerMessageId: id, messageId: id ?? msg.messageId }
+    return { status: 'sent', providerMessageId: result.message_id ?? null, messageId: msg.messageId }
   },
 
   async provisionDomain(creds, domain, role) {
@@ -348,7 +359,11 @@ export const cloudflareProvider: MailProvider = {
       found = res.cf.result as SendingDomain
       created = true
     }
-    const status = await dnsStatus(creds, zone, found.tag)
+    // Once the domain is created its refs must be kept, so it is removed with the app's domain; the check reads the records later.
+    const status = await dnsStatus(creds, zone, found.tag).catch((err) => {
+      if (created) return 'missing' as const
+      throw err
+    })
     const records = status === 'missing' ? [] : status.records
     return { records, refs: { zoneId: zone.id, sendingDomainId: found.tag, created }, dkimSelector: found.dkim_selector || 'cf-bounce' }
   },
@@ -366,7 +381,9 @@ export const cloudflareProvider: MailProvider = {
 
   async deprovisionDomain(creds, _domain, refs) {
     if (refs.created && refs.zoneId && refs.sendingDomainId) {
-      await call(creds, 'DELETE', `/zones/${encodeURIComponent(String(refs.zoneId))}/email/sending/subdomains/${encodeURIComponent(String(refs.sendingDomainId))}`)
+      const res = await call(creds, 'DELETE', `/zones/${encodeURIComponent(String(refs.zoneId))}/email/sending/subdomains/${encodeURIComponent(String(refs.sendingDomainId))}`)
+      if (refused(res)) throw new ProviderPermissionError('domains')
+      if (!res.ok && res.status !== 404) throw fail(res, 'sending domain delete')
     }
   },
 

@@ -92,12 +92,12 @@ describe('send', () => {
     reply = () => ({ status: 200, body: sent() })
   })
 
-  it('posts the kernel\'s MIME to send_raw and returns Cloudflare\'s message id', async () => {
+  it('posts the kernel\'s MIME to send_raw and keeps its Message-Id, with Cloudflare\'s id as the provider id', async () => {
     const res = await cloudflareProvider.send(creds(), message({
       replyTo: 'reply@example.org',
       attachments: [{ filename: 'a.txt', contentType: 'text/plain', data: Buffer.from('hello') }]
     }))
-    expect(res).toEqual({ status: 'sent', providerMessageId: '<cf-1@example.org>', messageId: '<cf-1@example.org>' })
+    expect(res).toEqual({ status: 'sent', providerMessageId: '<cf-1@example.org>', messageId: '<abc@example.org>' })
     const [req] = seen
     expect(req).toMatchObject({ method: 'POST', path: '/accounts/acct1/email/sending/send_raw' })
     expect(req!.headers.authorization).toBe('Bearer cf-token')
@@ -194,6 +194,20 @@ describe('verifyCredentials', () => {
     expect(await cloudflareProvider.verifyCredentials(creds(), 'example.org')).toEqual({ ok: true, capabilities: { send: true, suppressionLists: true } })
   })
 
+  it('fails for a domain Cloudflare can\'t send from: no zone, not onboarded, or sending not on yet', async () => {
+    const probe = (zones: (s: Seen) => Reply | null) => (s: Seen): Reply => {
+      if (s.path.endsWith('/send_raw')) return { status: 400, body: err(10001, 'invalid_request_schema') }
+      if (s.path.includes('/suppressions')) return { status: 200, body: ok([]) }
+      return zones(s) ?? { status: 404 }
+    }
+    reply = probe(zoneApi({ zones: [] }))
+    expect(await cloudflareProvider.verifyCredentials(creds(), 'example.org')).toEqual({ ok: false, error: expect.stringContaining('no Cloudflare DNS zone') })
+    reply = probe(zoneApi({ sending: [] }))
+    expect(await cloudflareProvider.verifyCredentials(creds(), 'example.org')).toEqual({ ok: false, error: expect.stringContaining('hasn\'t onboarded example.org') })
+    reply = probe(zoneApi({ sending: [{ tag: 's1', name: 'example.org', enabled: false }] }))
+    expect(await cloudflareProvider.verifyCredentials(creds(), 'example.org')).toEqual({ ok: false, error: expect.stringContaining('hasn\'t turned on sending') })
+  })
+
   it('asks for both fields before calling Cloudflare', async () => {
     expect(await cloudflareProvider.verifyCredentials({ apiToken: 't' })).toMatchObject({ ok: false })
     expect(seen).toHaveLength(0)
@@ -230,6 +244,31 @@ describe('domain setup', () => {
     seen.length = 0
     await cloudflareProvider.deprovisionDomain!(creds(), 'example.org', res.refs!)
     expect(seen).toHaveLength(0)
+  })
+
+  it('keeps the refs of a domain it created even when the DNS status read fails, and deletes it later', async () => {
+    const zones = zoneApi()
+    reply = (s) => {
+      if (s.method === 'POST') return { status: 200, body: ok({ tag: 's9', name: 'example.org', enabled: false }) }
+      if (s.path.endsWith('/dns/status')) return { status: 502, body: err(10002, 'internal_server') }
+      if (s.method === 'DELETE') return { status: 200, body: ok({}) }
+      return zones(s) ?? { status: 404 }
+    }
+    const res = await cloudflareProvider.provisionDomain!(creds(), 'example.org', 'send', urls)
+    expect(res).toMatchObject({ records: [], refs: { zoneId: 'zone-example.org', sendingDomainId: 's9', created: true } })
+    seen.length = 0
+    await cloudflareProvider.deprovisionDomain!(creds(), 'example.org', res.refs!)
+    expect(seen.map(s => `${s.method} ${s.path}`)).toEqual(['DELETE /zones/zone-example.org/email/sending/subdomains/s9'])
+  })
+
+  it('a failed delete throws, so the kernel logs it; a domain already gone is fine', async () => {
+    const refs = { zoneId: 'z1', sendingDomainId: 's1', created: true }
+    reply = () => ({ status: 403, body: err(10000, 'forbidden') })
+    await expect(cloudflareProvider.deprovisionDomain!(creds(), 'example.org', refs)).rejects.toThrow()
+    reply = () => ({ status: 500, body: err(10002, 'internal_server') })
+    await expect(cloudflareProvider.deprovisionDomain!(creds(), 'example.org', refs)).rejects.toThrow(/sending domain delete/)
+    reply = () => ({ status: 404, body: err(10000, 'not_found') })
+    await expect(cloudflareProvider.deprovisionDomain!(creds(), 'example.org', refs)).resolves.toBeUndefined()
   })
 
   it('a domain on no zone of the account fails with a clear reason', async () => {
@@ -278,7 +317,9 @@ describe('inspectDomain', () => {
     }
     const res = await cloudflareProvider.inspectDomain!(creds(), 'example.org', urls, opts)
     expect(res.domain).toMatchObject({ exists: true })
-    expect(res.domain!.records.filter(r => r.role === 'receive').map(r => r.value)).toEqual(['route1.mx.cloudflare.net', 'route2.mx.cloudflare.net', 'route3.mx.cloudflare.net'])
+    expect(res.domain!.records.filter(r => r.role === 'receive').map(r => [r.value, r.status])).toEqual([
+      ['route1.mx.cloudflare.net', 'verified'], ['route2.mx.cloudflare.net', 'verified'], ['route3.mx.cloudflare.net', 'verified']
+    ])
     expect(res.webhooks).toBeNull()
     expect(res.route).toEqual({ ok: true })
     expect(res.checks).toEqual([
@@ -299,6 +340,18 @@ describe('inspectDomain', () => {
     expect(res.domain).toEqual({ exists: false, records: [] })
     expect(res.route).toEqual({ ok: false, conflict: 'Catch-all forwarding to me@gmail.test' })
     expect(res.checks).toContainEqual(expect.objectContaining({ key: 'routing-enabled', ok: false, detail: 'Status: misconfigured' }))
+  })
+
+  it('a catch-all sending to another Worker is a conflict, and the MX records wait while routing isn\'t ready', async () => {
+    const zones = zoneApi({ sending: [{ tag: 's1', name: 'example.org', enabled: true }] })
+    reply = (s) => {
+      if (s.path === '/zones/zone-example.org/email/routing') return { status: 200, body: ok({ enabled: true, status: 'unconfigured' }) }
+      if (s.path.endsWith('/rules/catch_all')) return { status: 200, body: ok({ enabled: true, matchers: [{ type: 'all' }], actions: [{ type: 'worker', value: ['spam-filter'] }] }) }
+      return zones(s) ?? { status: 404 }
+    }
+    const res = await cloudflareProvider.inspectDomain!(creds(), 'example.org', urls, opts)
+    expect(res.route).toEqual({ ok: false, conflict: 'Catch-all sending to the Worker spam-filter' })
+    expect(res.domain!.records.filter(r => r.role === 'receive').every(r => r.status === 'pending')).toBe(true)
   })
 
   it('a subdomain can\'t receive: the catch-all exists only on the zone\'s own domain', async () => {
@@ -430,10 +483,16 @@ describe('the inbound Worker', () => {
   })
 
   it('rejects the message when the app refuses it, and throws so the sender retries when the app fails', async () => {
-    reply = () => ({ status: 404, body: { error: 'Not found' } })
+    reply = () => ({ status: 401, body: { error: 'The Worker must post the raw message' } })
     const refused = emailMessage()
     await worker.email(refused.message, { INBOUND_URL: endpoint })
     expect(refused.state.rejected).toBeTruthy()
+
+    // A rotated or mistyped INBOUND_URL answers 404: the sender keeps the mail and retries.
+    reply = () => ({ status: 404, body: { error: 'Not found' } })
+    const stale = emailMessage()
+    await expect(worker.email(stale.message, { INBOUND_URL: endpoint })).rejects.toThrow('404')
+    expect(stale.state.rejected).toBeNull()
 
     reply = () => ({ status: 503, body: { error: 'retry' } })
     const failed = emailMessage()
