@@ -2,7 +2,7 @@ import { registerPermissions } from '#core/server/utils/permissions-registry'
 import { registerDefaultGrants } from '#core/server/utils/default-grants-registry'
 import { registerApp } from '#core/server/utils/app-registry'
 import { registerNavItem } from '#core/server/utils/nav-registry'
-import { registerRecordType, registerRecordsClosingHook, registerRecordsPatchGuard, registerRecordsStorageDriver } from '#records/server'
+import { registerRecordType, registerRecordsClosingHook, registerRecordsLinkResolver, registerRecordsPatchGuard, registerRecordsStorageDriver } from '#records/server'
 import { CRM_PERMISSIONS, CRM_PERMISSION_META, CRM_DEFAULT_GRANTS } from '../../app/utils/permissions'
 import { contactsManifest } from '../../app/utils/manifests/contacts'
 import { registerCrmChannelType, registerCrmConsentPurpose } from '../utils/crm-registry'
@@ -39,6 +39,8 @@ export default defineNitroPlugin(() => {
   registerRecordsStorageDriver(channelStorageDriver)
   registerRecordsClosingHook(revokeConsentClosingHook)
   registerRecordsPatchGuard(accountLinkPatchGuard)
+  registerRecordsLinkResolver(async (_tx, { typeKey, recordId }) =>
+    typeKey === contactsManifest.key ? `/crm/contacts/${recordId}` : null)
 
   registerCrmChannelType({ typeKey: 'email', label: 'Email', icon: 'i-lucide-mail', valueFormat: 'email' })
   registerCrmChannelType({ typeKey: 'phone', label: 'Phone', icon: 'i-lucide-phone', valueFormat: 'phone' })

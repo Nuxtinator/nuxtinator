@@ -2,10 +2,11 @@
 // person's report is its first card, the messages with them are merged into
 // the timeline, the composer has a Reply tab beside the internal note, and
 // comments read as internal notes, which can also mark the item done. Feedback records open at
-// /feedback/items/<id>.
+// /feedback/items/<id>. A CRM contact's page lists the feedback sent from its addresses.
 import {
   registerRecordsComposerMode,
   registerRecordsConversation,
+  registerRecordsDetailPanel,
   registerRecordsInternalComments,
   registerRecordsTimelineSource,
   registerRecordsTypeRoute
@@ -15,6 +16,7 @@ import type { FeedbackItemInfo, FeedbackMessage } from '../utils/feedback-types'
 import ReportEntry from '../components/feedback/ReportEntry.vue'
 import MessageEntry from '../components/feedback/MessageEntry.vue'
 import MessageComposer from '../components/feedback/MessageComposer.vue'
+import ContactFeedbackPanel from '../components/feedback/ContactFeedbackPanel.vue'
 
 export default defineNuxtPlugin(() => {
   const recordTypes = [FEEDBACK_RECORD_TYPE]
@@ -50,4 +52,6 @@ export default defineNuxtPlugin(() => {
   registerRecordsComposerMode({ id: 'feedback:message', recordTypes, label: 'Reply', icon: 'i-lucide-reply', component: MessageComposer })
 
   registerRecordsInternalComments({ id: 'feedback:notes', recordTypes, label: 'Internal note', closeOption: { label: 'Mark as done', status: 'done' } })
+
+  registerRecordsDetailPanel({ id: 'feedback:contact-items', recordTypes: ['contacts'], component: ContactFeedbackPanel, order: 60 })
 })

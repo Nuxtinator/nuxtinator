@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A ref: one target owned by another layer (a meeting), picked through the
-// field's ref source. The chosen target shows as a chip linking to it;
+// field's ref source. The chosen target shows as a chip, linking to it when
+// the source gives it a page;
 // a target the caller can't see, or one that's gone, shows as such. The
 // pencil beside the chip opens the search to change it.
 import type { RecordsRefValue } from '#records'
@@ -100,6 +101,7 @@ function onChange(value: unknown) {
       class="inline-flex items-center min-w-0 rounded-md bg-(--ui-bg-elevated) ring ring-inset ring-(--ui-border-accented)"
     >
       <UButton
+        v-if="current.url"
         :to="current.url"
         color="neutral"
         variant="link"
@@ -110,6 +112,17 @@ function onChange(value: unknown) {
       >
         <span class="truncate">{{ chipLabel }}</span>
       </UButton>
+      <span
+        v-else
+        class="inline-flex items-center gap-1 min-w-0 px-2 py-1 text-xs text-(--ui-text-muted)"
+        :class="{ 'pe-1': !readonly && !field.required }"
+      >
+        <UIcon
+          :name="current.hidden ? 'i-lucide-lock' : current.missing ? 'i-lucide-circle-off' : (field.icon || 'i-lucide-link')"
+          class="size-4 shrink-0"
+        />
+        <span class="truncate">{{ chipLabel }}</span>
+      </span>
       <button
         v-if="!readonly && !field.required"
         type="button"

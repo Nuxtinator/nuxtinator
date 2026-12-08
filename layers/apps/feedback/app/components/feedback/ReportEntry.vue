@@ -165,6 +165,16 @@ const linkMenu = computed(() => [
     : [])
 ])
 
+const recordsTypePath = useRecordsTypePath()
+const contact = computed(() => who.value?.contacts[0] ?? null)
+const canAddContact = computed(() => !!who.value?.email && !contact.value && !!(who.value.contactActions.create || who.value.contactActions.link))
+const addingContact = ref(false)
+
+async function onContactSaved() {
+  await load(true)
+  emit('changed')
+}
+
 const lightbox = ref<FeedbackItemInfo['images'][number] | null>(null)
 </script>
 
@@ -202,6 +212,27 @@ const lightbox = ref<FeedbackItemInfo['images'][number] | null>(null)
           <template v-if="who.openCount > 1">
             · {{ who.openCount }} open
           </template>
+          <UButton
+            v-if="contact"
+            :to="recordsTypePath('contacts', contact.id)"
+            :label="contact.name"
+            icon="i-lucide-contact"
+            color="neutral"
+            variant="link"
+            size="xs"
+            class="min-w-0 max-w-48"
+            :ui="{ label: 'truncate' }"
+          />
+          <UButton
+            v-else-if="canAddContact"
+            label="Add to contacts"
+            icon="i-lucide-user-plus"
+            color="neutral"
+            variant="outline"
+            size="xs"
+            class="ms-1"
+            @click="addingContact = true"
+          />
           <UDropdownMenu
             v-if="linkMenu.length > 0"
             :items="linkMenu"
@@ -313,6 +344,17 @@ const lightbox = ref<FeedbackItemInfo['images'][number] | null>(null)
       v-model:open="editing"
       :record-id="recordId"
       @saved="emit('changed')"
+    />
+
+    <FeedbackContactModal
+      v-if="who?.email"
+      v-model:open="addingContact"
+      :record-id="recordId"
+      :name="who.name"
+      :email="who.email"
+      :can-create="who.contactActions.create"
+      :can-link="who.contactActions.link"
+      @saved="onContactSaved"
     />
 
     <UModal

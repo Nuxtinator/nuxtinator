@@ -80,7 +80,30 @@ export interface FeedbackItemInfo {
     client_context?: Record<string, unknown>
   }
   images: Array<{ id: string, name: string, mime: string, size: number, url: string }>
-  submitter: { id: string | null, name: string, email: string | null, linkUrl: string | null, openCount: number, itemCount: number } | null
+  submitter: {
+    id: string | null
+    name: string
+    email: string | null
+    linkUrl: string | null
+    openCount: number
+    itemCount: number
+    /** CRM contacts holding their address that the caller can open. */
+    contacts: Array<{ id: string, name: string }>
+    /** What the caller may do to put them in the CRM; both false once a contact holds their address. */
+    contactActions: { create: boolean, link: boolean }
+  } | null
+}
+
+/** A feedback item listed on a CRM contact's page. */
+export interface FeedbackContactItem {
+  id: string
+  name: string
+  status: string | null
+  type: string | null
+  projectId: string
+  projectName: string
+  createdAt: string
+  closedAt: string | null
 }
 
 export interface FeedbackBoardUser {

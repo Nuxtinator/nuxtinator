@@ -2,14 +2,17 @@
  * GET /api/feedback/items/:id/info — what the record doesn't hold about a
  * feedback item: what the person wrote (never edited), the page and browser
  * it came from, the images they sent with it, and who sent it, with their page's
- * link and how many open items they have in projects the caller can see.
+ * link, how many open items they have in projects the caller can see, the CRM
+ * contacts holding their address that the caller can open, and whether the
+ * caller may make one or add the address to one (only when no contact holds it).
  */
 import { getRouterParam } from 'h3'
 import { sql, type SqlBool } from 'kysely'
 import { withOrgPermission } from '#tenant/server'
-import { listRecordAttachments } from '#records/server'
+import { listRecordAttachments, resolveTypePermission } from '#records/server'
 import { SUBMISSION_FILES_KEY, submitterLink } from '../../../../../utils/feedback-items'
 import { requireFeedbackItem } from '../../../../../utils/feedback-item-access'
+import { CONTACTS_RECORD_TYPE, contactIdsByEmail, contactsOpenTo, normalizedEmail, visibleContacts } from '../../../../../utils/feedback-contacts'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
@@ -45,16 +48,28 @@ export default defineEventHandler(async (event) => {
                      where tt.container_id = p.id and gm.user_id = ${ctx.userId}::uuid)
         )`)
         .executeTakeFirstOrThrow()
+      let contacts: Array<{ id: string, name: string }> = []
+      const contactActions = { create: false, link: false }
+      if (item.s_email && await contactsOpenTo(tx, ctx)) {
+        const ids = (await contactIdsByEmail(tx, [item.s_email])).get(normalizedEmail(item.s_email)) ?? []
+        contacts = await visibleContacts(tx, ctx, ids)
+        if (ids.length === 0 && ctx.perms.has('feedback.write')) {
+          contactActions.create = await resolveTypePermission(tx, ctx, CONTACTS_RECORD_TYPE, 'create')
+          contactActions.link = await resolveTypePermission(tx, ctx, CONTACTS_RECORD_TYPE, 'read')
+        }
+      }
       submitter = {
         id: item.submitter_id,
         name: item.s_name || item.submitter_name,
         email: item.s_email,
         linkUrl: item.s_email ? await submitterLink(tx, item.submitter_id) : null,
         openCount: open.n,
-        itemCount: open.total
+        itemCount: open.total,
+        contacts,
+        contactActions
       }
     } else if (item.submitter_name) {
-      submitter = { id: null, name: item.submitter_name, email: null, linkUrl: null, openCount: 0, itemCount: 1 }
+      submitter = { id: null, name: item.submitter_name, email: null, linkUrl: null, openCount: 0, itemCount: 1, contacts: [], contactActions: { create: false, link: false } }
     }
 
     const files = (await listRecordAttachments(tx, [id], [SUBMISSION_FILES_KEY])).get(id)?.get(SUBMISSION_FILES_KEY) ?? []

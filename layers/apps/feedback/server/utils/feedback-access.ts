@@ -9,10 +9,11 @@
 import { sql, type Expression, type ExpressionBuilder, type SqlBool, type Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
-import type { RecordsRefSource, RecordsVisibilitySource } from '#records/server'
+import { recordsLinkFor, type RecordsRefSource, type RecordsVisibilitySource } from '#records/server'
 import { getTeamScope, teamVisible } from '#core/server/utils/team-access'
 import type { H3Event } from 'h3'
 import { FEEDBACK_RECORD_TYPE } from '../../app/utils/manifests/feedback'
+import { CONTACTS_RECORD_TYPE, contactIdsByEmail, normalizedEmail, visibleContacts } from './feedback-contacts'
 
 type Tx = Transaction<Database>
 
@@ -149,7 +150,17 @@ export const feedbackSubmitterRefSource: RecordsRefSource = {
       .select(['id', 'name', 'email', isSystem(ctx) ? sql<boolean>`true`.as('visible') : submitterVisibleTo(ctx).as('visible')])
       .where('id', 'in', valid)
       .execute()
-    for (const r of rows) out.set(r.id, r.visible ? { label: submitterLabel(r) } : 'hidden')
+    // A person links to the first contact holding their address that the caller can open.
+    const contactIds = isSystem(ctx) ? new Map<string, string[]>() : await contactIdsByEmail(tx, rows.filter(r => r.visible).map(r => r.email))
+    const openable = new Set((await visibleContacts(tx, ctx, [...new Set([...contactIds.values()].flat())])).map(c => c.id))
+    for (const r of rows) {
+      if (!r.visible) {
+        out.set(r.id, 'hidden')
+        continue
+      }
+      const contactId = r.email ? contactIds.get(normalizedEmail(r.email))?.find(id => openable.has(id)) : undefined
+      out.set(r.id, { label: submitterLabel(r), ...(contactId ? { url: await recordsLinkFor(tx, CONTACTS_RECORD_TYPE, contactId) } : {}) })
+    }
     return out
   },
   async search(tx, ctx, q, limit) {
