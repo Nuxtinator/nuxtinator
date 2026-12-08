@@ -772,7 +772,7 @@ All mail goes through one kernel, `@nuxtinator/mail` ([layers/mail/](../layers/m
 | Export | Holds |
 |---|---|
 | `@nuxtinator/mail/kernel` | `createMail`, the types, `isPlainAddress`, `addressHash`, `notSuppressed`, `parseInbound`, `isAuthenticated`, the crypto helpers |
-| `@nuxtinator/mail/adapters` | `mailgunProvider`, `sesProvider`, `sendgridProvider` |
+| `@nuxtinator/mail/adapters` | `mailgunProvider`, `sesProvider`, `sendgridProvider`, `cloudflareProvider` (and `CLOUDFLARE_INBOUND_WORKER`, its receiving Worker's script) |
 | `@nuxtinator/mail/test` | `createFakeProvider` (delivers to Mailpit, takes HMAC-signed JSON events and raw-MIME inbound, with the sender's verdict in request headers) |
 
 ### Streams
@@ -882,11 +882,11 @@ The kernel is the only authority on bounces and complaints, and stores only addr
 
 An org holds the signing key of its own provider account, so its events only ever affect that org, and event handlers receive the account's org, not the one the event names. For set-based queries the same rule is SQL: `WHERE NOT mail_is_suppressed(email, org_id)`, or `notSuppressed(eb, 'c.email', 'c.org_id')` in Kysely.
 
-Providers keep their own lists. Each domain's mode follows its key's capabilities: `disabled` (SES, with a configuration set that turns its list off), `mirrored` (Mailgun or SendGrid with a key that can change the lists: the kernel releases addresses it has cleared), `unmanaged` (the provider's list stays in charge; `/admin/email` says so).
+Providers keep their own lists. Each domain's mode follows its key's capabilities: `disabled` (SES, with a configuration set that turns its list off), `mirrored` (Mailgun, SendGrid or Cloudflare with a key that can change the lists: the kernel releases addresses it has cleared), `unmanaged` (the provider's list stays in charge; `/admin/email` says so).
 
 ### Providers
 
-A provider is a plain object implementing `MailProvider` from `@nuxtinator/mail/kernel`. Core registers Mailgun, SES and SendGrid; a layer adds another from its Nitro plugin, before the mail instance is built:
+A provider is a plain object implementing `MailProvider` from `@nuxtinator/mail/kernel`. Core registers Mailgun, SES, SendGrid and Cloudflare; a layer adds another from its Nitro plugin, before the mail instance is built:
 
 ```ts
 import { registerMailProvider } from '#core/server/utils/mail'
@@ -905,13 +905,21 @@ registerMailProvider(postmarkProvider)
 | `notes` | optional `{ send?, receive? }` caveats, shown where an admin picks the provider or sets a domain up on it |
 | `verifyCredentials(creds, domain?, opts?)` | checks the key with calls that change nothing and returns the capabilities it proved (`send`, `domains`, `routes`, `webhooks`, `suppressionLists`), and any `credentials` the key could read (Mailgun's webhook signing key, readable by an Admin key), which the kernel stores on the account |
 | `manualSetup(domain, role, urls, { events })` | the steps an admin follows at the provider when setup isn't automatic. A step's `check` names the check that confirms it, so the domain's panel ticks it off |
-| `inspectDomain?(creds, domain, urls, { events, receive })` | reads, without changing anything, what is set up at the provider for a domain set up by hand: whether the domain exists and the provider's verdict on its DNS records, which events don't post to the events URL yet (and old URLs of this app to remove), and whether a route forwards its mail here. Each part is `null` when the key can't read it. `checks` adds the provider's own named checks per role (SES: the configuration set, production access, each SNS topic's subscription; SendGrid: the signed event webhook, an event webhook that posts elsewhere, Inbound Parse in raw mode); a failing receive check holds the receiving probe back. Called only by an admin's Check; a webhook list that's complete marks the webhooks as set up. Mailgun, SES and SendGrid implement it |
+| `inspectDomain?(creds, domain, urls, { events, receive })` | reads, without changing anything, what is set up at the provider for a domain set up by hand: whether the domain exists and the provider's verdict on its DNS records, which events don't post to the events URL yet (and old URLs of this app to remove), and whether a route forwards its mail here. Each part is `null` when the key can't read it. `checks` adds the provider's own named checks per role (SES: the configuration set, production access, each SNS topic's subscription; SendGrid: the signed event webhook, an event webhook that posts elsewhere, Inbound Parse in raw mode; Cloudflare: the zone, Email Routing's state, whether the domain is the zone's own); a failing receive check holds the receiving probe back. Called only by an admin's Check; a webhook list that's complete marks the webhooks as set up. Every first-party provider implements it |
 | `send(creds, msg)` | one attempt; returns `sent` (with the provider's id), `failed` (`retryable`, and `keyRejected` when the key itself was refused) or `unknown` |
 | `provisionDomain?`, `checkDomain?`, `configureWebhooks?`, `deprovisionDomain?` | automatic setup. Throw `ProviderPermissionError(capability)` when the key isn't allowed: the kernel records the capability as false and falls back to the manual steps |
 | `providerSuppression` | `mode(capabilities)` (`disabled`, `mirrored`, `unmanaged`) and an optional `release(creds, domain, address, list)` |
-| `handleWebhook(creds, req)` | verifies the signature and returns `handshake`, `events` (mapped to `MailEvent`s, with `stream`, `orgId` and `ref` from the message's correlation) or `inbound` (a parsed message), or `rejected`. For inbound mail it hands `parseInbound(raw, { to, from, authentication })` the provider's own verdict on the sender when the provider reports one outside the message (SES's DMARC verdict in the signed notification, SendGrid's `dkim` form field), and leaves `authentication` out otherwise (Mailgun), so the kernel verifies DKIM itself |
+| `handleWebhook(creds, req)` | verifies the signature and returns `handshake`, `events` (mapped to `MailEvent`s, with `stream`, `orgId` and `ref` from the message's correlation) or `inbound` (a parsed message), or `rejected`. For inbound mail it hands `parseInbound(raw, { to, from, authentication })` the provider's own verdict on the sender when the provider reports one outside the message (SES's DMARC verdict in the signed notification, SendGrid's `dkim` form field), and leaves `authentication` out otherwise (Mailgun, Cloudflare), so the kernel verifies DKIM itself |
 
 Capabilities are recorded one by one from calls the kernel needs, and a refusal never fails an add, a check or a send. `@nuxtinator/mail/test` has a fake provider whose capabilities and suppression mode are configurable; adapter tests run against a local fake HTTP server. Its inbound webhook takes the sender's verdict in request headers: `x-fake-dmarc` (`pass` or `fail`), `x-fake-dkim` (`example.org=pass, other.test=fail`) and `x-fake-spf`. With neither of the first two there is no verdict, and the kernel verifies DKIM itself.
+
+#### Cloudflare
+
+`cloudflareProvider` sends through Cloudflare Email Service and receives through Email Routing. The account holds the Cloudflare account ID and an API token with **Email Sending: Edit** and **Zone: Read**; **Zone Settings: Read** and **Email Routing Rules: Read** let an admin's Check read the receiving side too.
+
+- **Sending** posts the kernel's MIME to `send_raw`, so the Message-Id and every header go out as built. Email Service sends only from domains on Cloudflare DNS in that account, and only transactional mail. Automatic setup onboards the domain on its zone, and Cloudflare adds the DNS records itself (on `cf-bounce.<domain>`, plus `_dmarc` when there is none). The key check posts an empty body to `send_raw`: a schema error proves the token may send, and nothing is sent.
+- **No events.** Email Service posts no webhooks (its events go to Cloudflare Queues), so the kernel hears of no bounces or complaints from it, and the domain's Webhooks show as not offered. Cloudflare's own suppression list stops repeat sends; with a token that can read it, the kernel releases addresses it has cleared.
+- **Receiving** is always set up by hand: Email Routing's catch-all rule sends every address to a Worker (`CLOUDFLARE_INBOUND_WORKER`, shown in the receiving steps) that posts the raw message to the domain's `/inbound/mime` URL, kept in the Worker as the `INBOUND_URL` secret. A refusal from the app rejects the message for good; any other failure makes the sender retry. The catch-all exists only on a zone's own domain, so a subdomain can't receive through Cloudflare. The Worker's posts are unsigned: the URL token is the only check.
 
 ### Organizations' own domains
 
@@ -948,7 +956,7 @@ process.on('SIGTERM', () => mail.stop())
 
 ### Environment
 
-`MAILGUN_API_KEY` + `MAILGUN_DOMAIN` (or `MAIL_PROVIDER` with that provider's `MAIL_SES_*` / `MAIL_SENDGRID_*` variables and `MAIL_DOMAIN`) become the read-only "Environment" account and domain. `SMTP_FROM` / `SMTP_FROM_NAME` give core's streams their From; an address on another domain than the sending one becomes that domain's From domain. `MAIL_TRANSPORT` is `provider` (default), `smtp` (Mailpit; the default in development) or `log` (staging: nothing leaves the building, whatever accounts the database holds). Set `MAIL_WEBHOOK_SECRET` before ever rotating `NUXT_SECRET_ENCRYPTION_KEY`, or every webhook URL changes; rotating the key also strands queued outbox rows, so drain the outbox first.
+`MAILGUN_API_KEY` + `MAILGUN_DOMAIN` (or `MAIL_PROVIDER` with that provider's `MAIL_SES_*` / `MAIL_SENDGRID_*` / `MAIL_CLOUDFLARE_*` variables and `MAIL_DOMAIN`) become the read-only "Environment" account and domain. `SMTP_FROM` / `SMTP_FROM_NAME` give core's streams their From; an address on another domain than the sending one becomes that domain's From domain. `MAIL_TRANSPORT` is `provider` (default), `smtp` (Mailpit; the default in development) or `log` (staging: nothing leaves the building, whatever accounts the database holds). Set `MAIL_WEBHOOK_SECRET` before ever rotating `NUXT_SECRET_ENCRYPTION_KEY`, or every webhook URL changes; rotating the key also strands queued outbox rows, so drain the outbox first.
 
 ### Moving a host from email-mailgun
 

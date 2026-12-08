@@ -584,6 +584,25 @@ describe('domain checks and the daily job', () => {
     expect(check.roles.find(r => r.role === 'send')!.checks.map(c => c.key)).toContain('provider')
   })
 
+  it('setting the same account again keeps the record of what the first setup created at the provider', async () => {
+    const h = harness()
+    const acct = await hostAccount()
+    const provision = h.fake.provisionDomain!
+    let firstRun = true
+    h.fake.provisionDomain = async (creds, name, role, urls) => {
+      const res = await provision(creds, name, role, urls)
+      return { ...res, refs: { id: `${role}-1`, created: firstRun } }
+    }
+    const { domain } = await h.mail.admin.addDomain({ orgId: null }, { domain: 'rerun.test', sendAccountId: acct.id }, BASE)
+    firstRun = false
+    const res = await h.mail.admin.patchDomain({ orgId: null }, domain.id, { sendAccountId: acct.id }, BASE)
+    expect((res.domain.provider_refs as Record<string, unknown>).send).toEqual({ id: 'send-1', created: true })
+
+    h.fake.provisionDomain = async (creds, name, role, urls) => ({ ...(await provision(creds, name, role, urls)), refs: { id: `${role}-2`, created: false } })
+    const other = await h.mail.admin.patchDomain({ orgId: null }, domain.id, { sendAccountId: acct.id }, BASE)
+    expect((other.domain.provider_refs as Record<string, unknown>).send).toEqual({ id: 'send-2', created: false })
+  })
+
   it('inbound for a lapsed domain is dropped; once another org verifies the name, it reaches the new owner', async () => {
     const seen: (string | null)[] = []
     const h = harness({ inboundHandlers: [{ id: 'all', order: 1000, match: () => true, handle: async (_m, c) => {

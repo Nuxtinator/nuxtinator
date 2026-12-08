@@ -13,7 +13,7 @@ const copy = useMailCopy()
       >
         {{ label }}
       </div>
-      <code class="block font-mono text-xs break-all text-(--ui-text-highlighted)">{{ value }}</code>
+      <code class="block font-mono text-xs break-all whitespace-pre-wrap text-(--ui-text-highlighted)">{{ value }}</code>
     </div>
     <UButton
       icon="i-lucide-copy"

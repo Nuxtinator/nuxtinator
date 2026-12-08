@@ -58,7 +58,7 @@ Dev server: <http://localhost:2080>.
 |---|---|---|---|
 | [core](layers/core/) | Always | Auth, admin shell, RBAC, registries, single-mode `#tenant` kernel, migrations runner, launcher chrome. Never optional. | [layers.md](documentation/layers.md) |
 | [tenancy](layers/tenancy/) | Optional | Multi-tenant orgs + memberships + RLS. Adds `/@:slug/...` URL aliases and the multi-mode `#tenant` kernel. Omit for single-tenant. | [tenancy.md](documentation/tenancy.md) |
-| [mail](layers/mail/) | Always | Mail kernel: sending, receiving and delivery events through Mailgun, SES or SendGrid; domains, streams and suppressions on `/admin/email`. Core depends on it. | [layers.md](documentation/layers.md#mail) |
+| [mail](layers/mail/) | Always | Mail kernel: sending, receiving and delivery events through Mailgun, SES, SendGrid or Cloudflare; domains, streams and suppressions on `/admin/email`. Core depends on it. | [layers.md](documentation/layers.md#mail) |
 | [social-auth](layers/social-auth/) | Optional | Sign in with Google and Sign in with Apple, for the web app and native apps. | [README](layers/social-auth/README.md) |
 | [oauth](layers/oauth/) | Optional | OAuth 2.1 issuer (token, consent, admin endpoints). | — |
 | [mcp](layers/mcp/) | Optional | MCP server transport. Depends on `oauth`. | — |
@@ -196,7 +196,7 @@ Read the **Available layers** table above. Map casual language to layer names:
 - "auth" / "login" / "users" → already in `core` (no separate layer)
 - "multi-tenant" / "orgs" / "organizations" / "workspaces" / "teams" → `tenancy`
 - "single-tenant" / "no orgs" / "just one team" → omit `tenancy`
-- "Mailgun" / "SES" / "SendGrid" / "email" → already in `mail` (always included); the provider is chosen in the env or on `/admin/email`
+- "Mailgun" / "SES" / "SendGrid" / "Cloudflare Email" / "email" → already in `mail` (always included); the provider is chosen in the env or on `/admin/email`
 - "Sign in with Google" / "Sign in with Apple" / "social login" → `social-auth`
 - "OAuth" / "OAuth server" / "issue tokens" → `oauth`
 - "MCP" / "Model Context Protocol" → `mcp` (and `oauth`, automatically)
@@ -238,7 +238,7 @@ A few things to confirm:
 **Wait for confirmation before doing anything in Step 4 onward.** Specifically:
 
 - **Do not pick "a sensible default" for the user.** The layer set IS the decision they're making — you cannot guess it for them. "Reasonable starter" is not a fallback; "ask" is.
-- **If the user didn't mention email at all**, the confirmation message must ask which provider they'll send through (Mailgun, SES or SendGrid), so the right env block is kept.
+- **If the user didn't mention email at all**, the confirmation message must ask which provider they'll send through (Mailgun, SES, SendGrid or Cloudflare), so the right env block is kept.
 - **If the user didn't mention apps/* at all**, default the proposed list to no app layers and the confirmation message must list every available app layer so they can pick.
 - **If you genuinely have no way to ask** (true non-interactive context with no orchestrator inbox), halt. Tell whatever invoked you that the layer list is needed. **Do not write files.** A wrong scaffold is worse than no scaffold.
 
