@@ -84,7 +84,9 @@ async function autoSetup() {
     title: `Let ${d.value.sendProvider?.label ?? 'the provider'} set up ${d.value.domain}?`,
     description: d.value.receiveAccountId
       ? 'The app adds the domain there, points its event webhooks here and adds a route that forwards its mail here.'
-      : 'The app adds the domain there and points its event webhooks here.',
+      : sendProvider.value?.supports.events === false
+        ? 'The app adds the domain there.'
+        : 'The app adds the domain there and points its event webhooks here.',
     confirmLabel: 'Set it up'
   })) return
   await patch('auto', { setupMode: 'auto' }, 'Set up at the provider')

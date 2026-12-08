@@ -1,12 +1,12 @@
 # @nuxtinator/mail
 
 The provider-neutral mail kernel: sending-domain resolution, the outbox,
-suppressions, inbound dispatch and provider events, plus the Mailgun, SES and
-SendGrid adapters. It has no dependency on Nuxt or core; it takes a Kysely
+suppressions, inbound dispatch and provider events, plus the Mailgun, SES,
+SendGrid and Cloudflare adapters. It has no dependency on Nuxt or core; it takes a Kysely
 instance and plain objects.
 
 - `@nuxtinator/mail/kernel` — `createMail` and the types
-- `@nuxtinator/mail/adapters` — `mailgunProvider`, `sesProvider`, `sendgridProvider`
+- `@nuxtinator/mail/adapters` — `mailgunProvider`, `sesProvider`, `sendgridProvider`, `cloudflareProvider`
 - `@nuxtinator/mail/test` — `createFakeProvider` for tests
 
 Nuxtinator apps don't build it themselves: core does, and layers register

@@ -6,7 +6,7 @@
 // migrations leave mail unavailable instead, with the reason logged and
 // given to every sender.
 import { Cron } from 'croner'
-import { mailgunProvider, sendgridProvider, sesProvider } from '@nuxtinator/mail/adapters'
+import { cloudflareProvider, mailgunProvider, sendgridProvider, sesProvider } from '@nuxtinator/mail/adapters'
 import { memoryDns } from '@nuxtinator/mail/kernel'
 import { createFakeProvider } from '@nuxtinator/mail/test'
 import { db } from '#core/server/utils/database'
@@ -28,6 +28,7 @@ export default defineNitroPlugin((nitroApp) => {
   registerMailProvider(mailgunProvider)
   registerMailProvider(sesProvider)
   registerMailProvider(sendgridProvider)
+  registerMailProvider(cloudflareProvider)
   if (process.env.MAIL_FAKE_PROVIDER === '1') {
     const fake = createFakeProvider()
     mailFakeState.provider = fake

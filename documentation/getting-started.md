@@ -84,7 +84,7 @@ Rules of thumb:
 
 - **`core` is mandatory.** It owns the registries, auth, admin shell, and the single-mode `#tenant` kernel.
 - **`tenancy` is the big switch.** With it: orgs, memberships, RLS, two DB roles, `/@:slug/...` URLs. Without it: single-tenant, one DB role, plain URLs. App layers work the same in both modes — see [layers.md](layers.md#the-tenant-kernel).
-- **`mail` is mandatory too.** Core depends on it. The provider (Mailgun, SES or SendGrid) is chosen in the environment or on `/admin/email`, not by picking a layer.
+- **`mail` is mandatory too.** Core depends on it. The provider (Mailgun, SES, SendGrid or Cloudflare) is chosen in the environment or on `/admin/email`, not by picking a layer.
 - **App layers are à la carte.** Keep what you want, delete what you don't. Each is self-contained.
 - **Drop `dev` for production builds** — it adds the `/kitchen` sandbox.
 
