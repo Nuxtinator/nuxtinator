@@ -17,7 +17,9 @@ export {
   runRecordsPatchGuards,
   registerRecordsVisibilitySource,
   registerRecordsRefSource,
-  getRecordsRefSource
+  getRecordsRefSource,
+  registerRecordsLinkResolver,
+  recordsLinkFor
 } from '../utils/records-registry'
 export type {
   RecordsFieldPatch,
@@ -36,7 +38,8 @@ export type {
   RecordsVisibilitySource,
   RecordsShareVia,
   RecordsRefSource,
-  RecordsRefTarget
+  RecordsRefTarget,
+  RecordsLinkResolver
 } from '../utils/records-registry'
 
 export {

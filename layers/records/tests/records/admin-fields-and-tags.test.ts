@@ -108,7 +108,7 @@ describe('people fields an admin adds', () => {
     const sent = await sql<Array<{ title: string, link: string }>>`select title, link from notifications where user_id = ${samId}`
     expect(sent).toHaveLength(1)
     expect(sent[0]!.title).toMatch(/ assigned you a deliverable$/)
-    expect(sent[0]!.link).toBe(`/records/${TYPE}/${big.id}`)
+    expect(sent[0]!.link).toBe(`/views/subtasks/${big.id}?card=${big.id}`)
   })
 
   it('takes a files field too', async () => {

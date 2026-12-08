@@ -1,8 +1,9 @@
 // Background delivery + housekeeping for the global notification store. Three
 // jobs, all scheduled by `plugins/notifications-scheduler.ts`:
 //
-//   immediate sweep — emails `email_mode = 'immediate'` rows promptly (one
-//                     email each), then stamps `emailed_at`.
+//   immediate sweep — emails `email_mode = 'immediate'` rows promptly, then
+//                     stamps `emailed_at`. A burst (an AI assigning several
+//                     tasks) goes out as one email per user once it settles.
 //   daily digest    — rolls each user's pending `email_mode = 'digest'` rows
 //                     into one summary email.
 //   retention       — deletes rows older than the retention window.
@@ -107,6 +108,11 @@ const IMMEDIATE_LOCK_KEY = '8410072391558420017'
 const DIGEST_LOCK_KEY = '8410072391558420018'
 const RETENTION_LOCK_KEY = '8410072391558420019'
 
+// A user's pending immediate rows wait until none has arrived for QUIET, so a
+// burst lands in one email, but never longer than MAX_HOLD.
+const IMMEDIATE_QUIET = sql`interval '2 minutes'`
+const IMMEDIATE_MAX_HOLD = sql`interval '10 minutes'`
+
 async function selectPending(
   tx: Transaction<Database>,
   mode: 'immediate' | 'digest',
@@ -119,6 +125,16 @@ async function selectPending(
     .where('emailed_at', 'is', null)
     .where('read_at', 'is', null)
     .orderBy('created_at', 'asc')
+  if (mode === 'immediate') {
+    qb = qb.where('user_id', 'in', eb => eb
+      .selectFrom('notifications')
+      .select('user_id')
+      .where('email_mode', '=', 'immediate')
+      .where('emailed_at', 'is', null)
+      .where('read_at', 'is', null)
+      .groupBy('user_id')
+      .having(sql<boolean>`max(created_at) < now() - ${IMMEDIATE_QUIET} or min(created_at) < now() - ${IMMEDIATE_MAX_HOLD}`))
+  }
   if (limit) qb = qb.limit(limit)
   return await qb.execute()
 }
@@ -142,9 +158,11 @@ export async function runImmediateSweep(): Promise<void> {
         rows = await selectPending(tx, 'immediate', 200)
       })
       if (rows.length === 0) continue
+      const byUser = new Map<string, NotificationEmailRow[]>()
+      for (const row of rows) byUser.set(row.user_id, [...(byUser.get(row.user_id) ?? []), row])
       // Send outside the txn so mailer latency doesn't hold a DB connection.
-      for (const row of rows) {
-        await sendImmediateNotificationEmail(row, scope.org?.slug ?? null)
+      for (const userRows of byUser.values()) {
+        await sendImmediateNotificationEmail(userRows, scope.org?.slug ?? null)
       }
       await stampEmailed(scope, rows.map(r => r.id))
     }

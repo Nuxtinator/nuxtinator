@@ -67,27 +67,55 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;')
 }
 
-// One email per `immediate` notification. `orgSlug` is null in single mode and
-// for personal-app notifications.
-export async function sendImmediateNotificationEmail(row: NotificationEmailRow, orgSlug: string | null): Promise<void> {
+// One email for one user's pending `immediate` notifications: a single one
+// as itself, several as a list grouped by headline ("Sam assigned you a task"
+// over each task's link). `orgSlug` is null in single mode and for
+// personal-app notifications.
+export async function sendImmediateNotificationEmail(rows: NotificationEmailRow[], orgSlug: string | null): Promise<void> {
   try {
-    const recipient = await loadUser(row.user_id)
+    const first = rows[0]
+    if (!first) return
+    const recipient = await loadUser(first.user_id)
     if (!recipient) return
 
-    const bodyHtml = row.body
-      ? `<strong>${escapeHtml(row.title)}</strong><br><br>${escapeHtml(row.body)}`
-      : `<strong>${escapeHtml(row.title)}</strong>`
+    if (rows.length === 1) {
+      const bodyHtml = first.body
+        ? `<strong>${escapeHtml(first.title)}</strong><br><br>${escapeHtml(first.body)}`
+        : `<strong>${escapeHtml(first.title)}</strong>`
+
+      await sendTemplateEmail({
+        to: recipient.email,
+        template: 'notification',
+        subject: first.title,
+        data: {
+          userName: recipient.display_name,
+          userEmail: recipient.email,
+          message: bodyHtml,
+          actionUrl: absoluteLink(first.link, orgSlug),
+          actionText: 'Open'
+        }
+      })
+      return
+    }
+
+    const byTitle = new Map<string, NotificationEmailRow[]>()
+    for (const r of rows) byTitle.set(r.title, [...(byTitle.get(r.title) ?? []), r])
+    const sections = [...byTitle.entries()].map(([title, group]) => {
+      const items = group
+        .map(r => `<li><a href="${escapeHtml(absoluteLink(r.link, orgSlug))}" style="color:#000000">${escapeHtml(r.body || r.title)}</a></li>`)
+        .join('')
+      return `<div style="margin:12px 0 0;font-weight:600;color:#333">${escapeHtml(title)}${group.length > 1 ? ` (${group.length})` : ''}</div>`
+        + `<ul style="color:#666;line-height:1.6;margin:4px 0 12px;padding-left:20px">${items}</ul>`
+    }).join('')
 
     await sendTemplateEmail({
       to: recipient.email,
       template: 'notification',
-      subject: row.title,
+      subject: `${first.title} and ${rows.length - 1} more`,
       data: {
         userName: recipient.display_name,
         userEmail: recipient.email,
-        message: bodyHtml,
-        actionUrl: absoluteLink(row.link, orgSlug),
-        actionText: 'Open'
+        message: sections
       }
     })
   } catch (err) {

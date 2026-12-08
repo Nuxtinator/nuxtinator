@@ -156,7 +156,7 @@ describe('assignment notifications', () => {
     expect(sent[0]).toMatchObject({
       title: `${user.display_name} assigned you a task`,
       body: 'test-records Order flour',
-      link: `/records/task/${task.id}`,
+      link: `/views/subtasks/${task.id}?card=${task.id}`,
       email_mode: 'immediate'
     })
 
@@ -190,7 +190,7 @@ describe('assignment notifications', () => {
     expect(sent[1]).toMatchObject({
       title: `${user.display_name} mentioned you on a task`,
       body: 'test-records Plan the launch',
-      link: `/records/task/${task.id}`,
+      link: `/views/subtasks/${task.id}?card=${task.id}`,
       email_mode: 'immediate'
     })
     expect(await notificationsFor(kim.user.id)).toHaveLength(0)

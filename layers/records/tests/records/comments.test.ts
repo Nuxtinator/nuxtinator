@@ -144,7 +144,7 @@ describe('comment mentions', () => {
     expect(sent[1]).toMatchObject({
       title: `${user.display_name} mentioned you in a comment on a task`,
       body: 'test-records Plan the launch',
-      link: `/records/task/${task.id}`
+      link: `/views/subtasks/${task.id}?card=${task.id}`
     })
     expect(await notificationsFor(kim.user.id)).toHaveLength(0)
     expect(await notificationsFor(user.id)).toHaveLength(0)

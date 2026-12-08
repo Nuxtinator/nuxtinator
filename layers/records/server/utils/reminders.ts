@@ -12,6 +12,7 @@ import { getRecordType, getRecordTypeFields, recordsAccessGrantingKeys, recordsS
 import { closingRulesOf, isClosedStatus } from './closing'
 import { recordsUsersWhoSee } from './share-confirmation'
 import { recordsToday } from './due-date'
+import { recordsLinkFor } from './records-registry'
 
 type Tx = Transaction<Database>
 
@@ -150,13 +151,14 @@ async function sendScope(org: OrgScope | null): Promise<number> {
       if (info.type && info.appOn && !closed) {
         const recipients = await recipientsOf(tx, org, row)
         if (recipients.length > 0) {
+          const link = await recordsLinkFor(tx, row.record_type, row.record_id)
           await createNotification(tx, recipients.map(userId => ({
             userId,
             appId: info!.type!.manifest?.app ?? 'records',
             title: `Reminder: ${row.name}`,
             body: info!.type!.labelSingular,
             icon: 'i-lucide-bell',
-            link: `/records/${row.record_type}/${row.record_id}`,
+            link,
             email: 'immediate' as const
           })))
           sent += recipients.length

@@ -69,7 +69,7 @@ describe('reminders', () => {
     await create(owner, 'task', { name: 'test-records Later report', due_date: day(30), reminder: 'week_1', assignee: [sam.user.id] }, true)
     await sweep()
     expect(await remindersFor(sam.user.id)).toEqual([
-      { title: 'Reminder: test-records Grant report', link: `/records/task/${task.id}`, email_mode: 'immediate' }
+      { title: 'Reminder: test-records Grant report', link: `/views/subtasks/${task.id}?card=${task.id}`, email_mode: 'immediate' }
     ])
     expect(await remindersFor(user.id)).toEqual([])
 

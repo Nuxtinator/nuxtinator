@@ -6,8 +6,8 @@
 import { z } from 'zod'
 import type { Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
-import type { TenantContext } from '#tenant/server'
-import { getRecordTypeFields, RECORDS_POSITION_KEY, recordsHierarchyOf, visibleRecordIds } from '#records/server'
+import { isAppEnabledForCurrentOrg, type TenantContext } from '#tenant/server'
+import { getRecordTypeFields, RECORDS_POSITION_KEY, recordsHierarchyOf, visibleRecordIds, type RecordsLinkResolver } from '#records/server'
 import type { ViewsBuiltInTarget, ViewsBuiltInView } from './builtin-views'
 import type { ViewTabDefinition } from './views'
 
@@ -71,4 +71,12 @@ export const subtasksBuiltInView: ViewsBuiltInView = {
     { key: 'board', name: 'Board', layout: 'kanban', definition: { groupField: 'status', sort: { field: RECORDS_POSITION_KEY, dir: 'asc' } } },
     { key: 'all', name: 'All levels', layout: 'list', definition: {} }
   ]
+}
+
+// Notifications about a record open its board with the record's details
+// showing, for a type that has a board (something can sit under it).
+export const recordBoardLink: RecordsLinkResolver = async (tx, { typeKey, recordId }) => {
+  if (!await isAppEnabledForCurrentOrg(tx, 'views')) return null
+  if (!recordsHierarchyOf(await getRecordTypeFields(tx, typeKey))?.children[0]) return null
+  return `/views/subtasks/${recordId}?card=${recordId}`
 }

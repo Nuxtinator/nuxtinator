@@ -4,7 +4,7 @@ import { registerApp } from '#core/server/utils/app-registry'
 import { registerNavItem } from '#core/server/utils/nav-registry'
 import { registerAdminSection } from '#core/server/utils/admin-section-registry'
 import { registerTeamContainer } from '#core/server/utils/team-access'
-import { registerRecordsRepeatHook, registerRecordsVisibilitySource } from '#records/server'
+import { registerRecordsLinkResolver, registerRecordsRepeatHook, registerRecordsVisibilitySource } from '#records/server'
 import {
   VIEWS_PERMISSIONS,
   VIEWS_PERMISSION_META,
@@ -13,7 +13,7 @@ import {
 import { boardVisibilitySource } from '../utils/board-visibility'
 import { carryViewsCardsOnRepeat } from '../utils/repeat-cards'
 import { builtInViewId, registerBuiltInView } from '../utils/builtin-views'
-import { subtasksBuiltInView } from '../utils/subtasks-view'
+import { recordBoardLink, subtasksBuiltInView } from '../utils/subtasks-view'
 
 export default defineNitroPlugin(() => {
   registerPermissions(VIEWS_PERMISSIONS, VIEWS_PERMISSION_META)
@@ -105,4 +105,5 @@ export default defineNitroPlugin(() => {
 
   registerRecordsVisibilitySource(boardVisibilitySource)
   registerRecordsRepeatHook(carryViewsCardsOnRepeat)
+  registerRecordsLinkResolver(recordBoardLink)
 })

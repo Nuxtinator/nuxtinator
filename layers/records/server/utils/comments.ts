@@ -23,6 +23,7 @@ import type { Database } from '#core/server/database/schema'
 import { createNotification } from '#core/server/utils/notifications'
 import type { TenantContext } from '#tenant/server'
 import type { RecordsAttachmentValue } from '#records'
+import { recordsLinkFor } from './records-registry'
 import { listRecordAttachments } from './attachments'
 import { resolveClientNames } from './client-names'
 import { getRecordType } from './definition-settings'
@@ -287,13 +288,14 @@ async function notifyCommentMentions(tx: Tx, ctx: TenantContext, recordId: strin
   const actor = await tx.selectFrom('users').select('display_name').where('id', '=', ctx.userId).executeTakeFirst()
   const noun = type.labelSingular.toLowerCase()
   const article = /^[aeiou]/.test(noun) ? 'an' : 'a'
+  const link = await recordsLinkFor(tx, type.key, recordId)
   await createNotification(tx, recipients.map(userId => ({
     userId,
     appId: type.manifest?.app ?? 'records',
     title: `${actor?.display_name || 'Someone'} mentioned you in a comment on ${article} ${noun}`,
     body: record.name,
     icon: 'i-lucide-at-sign',
-    link: `/records/${type.key}/${recordId}`,
+    link,
     actorId: ctx.userId,
     email: 'immediate' as const
   })))

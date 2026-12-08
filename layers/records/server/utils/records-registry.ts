@@ -311,6 +311,28 @@ export function getRecordsVisibilitySources(): RecordsVisibilitySource[] {
   return [..._visibilitySources.values()]
 }
 
+// --- Link resolvers ----------------------------------------------------------
+//
+// The in-app path a notification about a record opens. The first resolver
+// that returns a path wins (views opens the record on its board); without one
+// it is the record's page under /records.
+
+export type RecordsLinkResolver = (tx: Tx, args: { typeKey: string, recordId: string }) => Promise<string | null>
+
+const _linkResolvers: RecordsLinkResolver[] = []
+
+export function registerRecordsLinkResolver(fn: RecordsLinkResolver): void {
+  if (!_linkResolvers.includes(fn)) _linkResolvers.push(fn)
+}
+
+export async function recordsLinkFor(tx: Tx, typeKey: string, recordId: string): Promise<string> {
+  for (const fn of _linkResolvers) {
+    const path = await fn(tx, { typeKey, recordId })
+    if (path) return path
+  }
+  return `/records/${typeKey}/${recordId}`
+}
+
 export function __resetRecordsRegistriesForTests(): void {
   if (process.env.NODE_ENV === 'production') {
     throw new Error('__resetRecordsRegistriesForTests is not callable in production')
@@ -325,4 +347,5 @@ export function __resetRecordsRegistriesForTests(): void {
   _patchGuards.length = 0
   _visibilitySources.clear()
   _refSources.clear()
+  _linkResolvers.length = 0
 }

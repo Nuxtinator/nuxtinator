@@ -27,6 +27,7 @@ import { createNotification } from '#core/server/utils/notifications'
 import {
   getRecordsRefSource,
   getRecordsStorageDriver,
+  recordsLinkFor,
   runRecordsClosingHooks,
   runRecordsFieldFilters,
   type RecordsFieldPatch,
@@ -823,13 +824,14 @@ async function notifyNewAssignees(
   const actor = await tx.selectFrom('users').select('display_name').where('id', '=', ctx.userId).executeTakeFirst()
   const noun = type.labelSingular.toLowerCase()
   const article = /^[aeiou]/.test(noun) ? 'an' : 'a'
+  const link = await recordsLinkFor(tx, type.key, record.id)
   await createNotification(tx, [...added].map(userId => ({
     userId,
     appId: type.app ?? 'records',
     title: `${actor?.display_name || 'Someone'} assigned you ${article} ${noun}`,
     body: record.name,
     icon: 'i-lucide-user-check',
-    link: `/records/${type.key}/${record.id}`,
+    link,
     actorId: ctx.userId,
     email: 'immediate' as const
   })))
@@ -859,13 +861,14 @@ async function notifyNewMentions(
   const actor = await tx.selectFrom('users').select('display_name').where('id', '=', ctx.userId).executeTakeFirst()
   const noun = type.labelSingular.toLowerCase()
   const article = /^[aeiou]/.test(noun) ? 'an' : 'a'
+  const link = await recordsLinkFor(tx, type.key, record.id)
   await createNotification(tx, recipients.map(userId => ({
     userId,
     appId: type.app ?? 'records',
     title: `${actor?.display_name || 'Someone'} mentioned you on ${article} ${noun}`,
     body: record.name,
     icon: 'i-lucide-at-sign',
-    link: `/records/${type.key}/${record.id}`,
+    link,
     actorId: ctx.userId,
     email: 'immediate' as const
   })))
