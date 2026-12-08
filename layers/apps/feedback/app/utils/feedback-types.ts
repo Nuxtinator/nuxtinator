@@ -46,7 +46,7 @@ export interface FeedbackInboxItem {
 export interface FeedbackInboxPage {
   items: FeedbackInboxItem[]
   hasMore: boolean
-  counts: { open: number, pending: number, closed: number }
+  counts: { open: number, pending: number, in_progress: number, closed: number }
 }
 
 export interface FeedbackMessage {
