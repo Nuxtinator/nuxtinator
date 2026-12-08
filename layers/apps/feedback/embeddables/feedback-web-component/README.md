@@ -77,7 +77,7 @@ Embedders can pass `"showByDefault": false` in `profile-config` to keep the widg
 
 ## Testing mode
 
-For sites being tested, the widget can stand out: a labelled "Give feedback" button set in from the corner, and on a visitor's first visit a note above it ("This site is being tested. Spot a problem or have an idea? Tell us here.") that stays dismissed once closed or once the panel is opened. The panel never opens by itself.
+For sites being tested, the widget can stand out: a labelled "Give feedback" button set in from the corner. The panel never opens by itself.
 
 Two switches turn it on:
 

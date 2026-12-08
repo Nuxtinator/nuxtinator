@@ -230,9 +230,10 @@ These entries are also the rules for their feature, with the components it's bui
 
 ## Feedback widget
 
-- **A site being tested shows the widget in testing mode: a labelled "Give feedback" pill set 16px in from the corner, and on a visitor's first visit a dark note above it** ("This site is being tested. Spot a problem or have an idea? Tell us here."). Clicking the note opens the panel; × or opening the panel dismisses it for good in that browser. Elsewhere the widget stays the small unlabelled corner button, which non-technical testers missed.
+- **A site being tested shows the widget in testing mode: a labelled "Give feedback" pill set 16px in from the corner.** Elsewhere the widget stays the small unlabelled corner button, which non-technical testers missed.
+  - A dark note above the pill on a visitor's first visit ("This site is being tested. Spot a problem or have an idea? Tell us here.") was built and dropped (2026-12): it was more than the labelled pill needed.
   - Opening the panel by itself on page load was rejected: it covers 360px by up to 70% of the screen (nearly all of a phone), and opening it takes a screenshot of the page each time.
-- **The testing-mode pill ends in a × that shrinks the widget back to the small corner button**, for that visitor in that browser, and takes the first-visit note with it. The pill sits over whatever a page puts in its bottom-right corner (a Save button, a chat composer's Send), and a tester who uses the site daily needs it out of the way. The small button still opens the panel.
+- **The testing-mode pill ends in a × that shrinks the widget back to the small corner button**, for that visitor in that browser. The pill sits over whatever a page puts in its bottom-right corner (a Save button, a chat composer's Send), and a tester who uses the site daily needs it out of the way. The small button still opens the panel.
   - Hiding the widget altogether was rejected: a tester who hid it would have no way to report anything or to get it back.
   - A way to bring the pill back was left out: someone who shrank it already knows where the button is.
 - **A visitor who isn't signed in is asked for an email, marked "(recommended)", under the required name.** It's saved on the card as the submitter's email, so Reply on the card opens already addressed, and the widget remembers it in that browser along with the name. Signed-in people see neither field: their card is tied to their account and carries its email.

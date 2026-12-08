@@ -232,7 +232,7 @@ async function copyKey() {
           <UFormField>
             <template #label>
               Testing mode
-              <InfoTip text="For sites being tested: the widget shows a labelled &quot;Give feedback&quot; button and, on a visitor's first visit, a note inviting them to report what they find. A site's embed settings can override this." />
+              <InfoTip text="For sites being tested: the widget shows a labelled &quot;Give feedback&quot; button. A site's embed settings can override this." />
             </template>
             <USwitch
               v-model="form.testingMode"

@@ -42,8 +42,7 @@ const submitOk = ref(false)
 const userMenuOpen = ref(false)
 const signingIn = ref(false)
 
-// Testing mode: a labelled button plus a first-visit note, for sites being
-// tested. The embed's `mode` wins over the project's switch. Until the project
+// Testing mode: a labelled button, for sites being tested. The embed's `mode` wins over the project's switch. Until the project
 // loads, the mode last seen for it is used so the button doesn't change shape
 // after the page appears.
 const embedModeRef = inject('embedMode', null)
@@ -67,11 +66,6 @@ const testing = computed(() =>
   (embedModeRef?.value || project.value?.widget_mode || cachedMode.value) === 'testing'
 )
 
-const INTRO_KEY = 'fw-testing-intro-dismissed'
-function readIntroDismissed() {
-  try { return localStorage.getItem(INTRO_KEY) === '1' } catch { return false }
-}
-const introDismissed = ref(readIntroDismissed())
 // A visitor can shrink the testing-mode pill to the small corner button; the
 // choice sticks in that browser.
 const SHRUNK_KEY = 'fw-testing-shrunk'
@@ -84,13 +78,6 @@ function shrink() {
   shrunk.value = true
   try { localStorage.setItem(SHRUNK_KEY, '1') } catch { /* ignore */ }
 }
-
-const showIntro = computed(() => prominent.value && !introDismissed.value && !open.value)
-function dismissIntro() {
-  introDismissed.value = true
-  try { localStorage.setItem(INTRO_KEY, '1') } catch { /* ignore */ }
-}
-watch(open, (v) => { if (v && testing.value) dismissIntro() })
 
 // Persisted across the sign-in full-page redirect so we can reopen the panel on
 // the user's return and drop them on the "My Submissions" tab.
@@ -799,29 +786,6 @@ watch(open, (v) => {
     </transition>
 
     <div
-      v-if="showIntro"
-      class="fw-intro"
-      role="note"
-    >
-      <button
-        type="button"
-        class="fw-intro-body"
-        @click="open = true"
-      >
-        <strong>This site is being tested.</strong>
-        Spot a problem or have an idea? Tell us here.
-      </button>
-      <button
-        type="button"
-        class="fw-intro-dismiss"
-        aria-label="Dismiss"
-        @click="dismissIntro"
-      >
-        ×
-      </button>
-    </div>
-
-    <div
       class="fw-launcher"
       :class="{ open }"
     >
@@ -1392,7 +1356,7 @@ watch(open, (v) => {
 .fw-panel-enter-from,
 .fw-panel-leave-to { opacity: 0; transform: translateY(8px); }
 
-/* Testing mode: labelled pill set in from the corner, plus the first-visit note. */
+/* Testing mode: labelled pill set in from the corner. */
 .fw-testing { padding: 0 16px 16px 0; }
 .fw-testing .fw-panel { margin-right: 0; }
 .fw-testing .fw-bubble {
@@ -1440,62 +1404,4 @@ watch(open, (v) => {
 }
 .fw-shrink:hover { background: #1d4ed8; }
 .fw-shrink:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
-
-.fw-intro {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  width: 264px;
-  max-width: calc(100vw - 32px);
-  background: #111827;
-  color: #fff;
-  border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
-  animation: fw-intro-in 0.25s ease 0.6s both;
-}
-.fw-intro::after {
-  content: '';
-  position: absolute;
-  bottom: -5px;
-  right: 28px;
-  width: 10px;
-  height: 10px;
-  background: #111827;
-  transform: rotate(45deg);
-  border-radius: 2px;
-}
-.fw-intro-body {
-  flex: 1;
-  min-width: 0;
-  padding: 12px 0 12px 14px;
-  background: transparent;
-  border: none;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.45;
-  text-align: left;
-  cursor: pointer;
-}
-.fw-intro-body strong { display: block; font-weight: 600; margin-bottom: 2px; }
-.fw-intro-dismiss {
-  padding: 8px 10px;
-  background: transparent;
-  border: none;
-  color: inherit;
-  font: inherit;
-  font-size: 18px;
-  line-height: 1;
-  opacity: 0.7;
-  cursor: pointer;
-}
-.fw-intro-dismiss:hover { opacity: 1; }
-.fw-intro button:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; border-radius: 8px; }
-@keyframes fw-intro-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .fw-intro { animation: none; }
-}
 </style>
