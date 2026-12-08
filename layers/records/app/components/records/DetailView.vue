@@ -332,6 +332,7 @@ async function removeRecord() {
         :status-field="hideStatusBadge ? null : statusField"
         :back-to="embedded ? null : backTo"
         :back-label="backLabel"
+        :back-in-history="!props.backTo && !!referrer"
         :closable="embedded"
         :can-edit="canEdit && !accountLinked"
         :can-share="canShare"

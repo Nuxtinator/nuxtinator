@@ -17,6 +17,8 @@ const props = defineProps<{
   /** Where the back link goes; without it there is no back link. */
   backTo?: string | null
   backLabel?: string
+  /** `backTo` is the previous history entry: a plain click steps back rather than pushing it again. */
+  backInHistory?: boolean
   /** Shows a close button, for a header inside a dialog. */
   closable?: boolean
   canEdit: boolean
@@ -59,6 +61,17 @@ function cancel() {
   editing.value = false
 }
 
+const router = useRouter()
+function onBack(event: MouseEvent, navigate: (e?: MouseEvent) => unknown) {
+  const plainClick = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+  if (props.backInHistory && plainClick) {
+    event.preventDefault()
+    router.back()
+  } else {
+    navigate(event)
+  }
+}
+
 function blurTarget(event: Event) {
   (event.target as HTMLElement).blur()
 }
@@ -68,14 +81,21 @@ function blurTarget(event: Event) {
   <div class="space-y-2">
     <NuxtLink
       v-if="backTo"
+      v-slot="{ href, navigate }"
       :to="backTo"
-      class="inline-flex items-center gap-1 text-sm text-(--ui-text-muted) hover:text-(--ui-text) transition-colors"
+      custom
     >
-      <UIcon
-        name="i-lucide-arrow-left"
-        class="size-4"
-      />
-      {{ backLabel }}
+      <a
+        :href="href ?? undefined"
+        class="inline-flex items-center gap-1 text-sm text-(--ui-text-muted) hover:text-(--ui-text) transition-colors"
+        @click="onBack($event, navigate)"
+      >
+        <UIcon
+          name="i-lucide-arrow-left"
+          class="size-4"
+        />
+        {{ backLabel }}
+      </a>
     </NuxtLink>
 
     <div class="flex flex-col-reverse gap-2 sm:flex-row sm:items-start sm:gap-3">
