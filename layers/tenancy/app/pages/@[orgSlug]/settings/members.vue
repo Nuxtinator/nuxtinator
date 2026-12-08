@@ -871,7 +871,7 @@ useHead({ title: 'Members' })
         </div>
         <form
           v-else
-          class="p-6 space-y-5"
+          class="p-6 space-y-5 overflow-y-auto"
           @submit.prevent="handleInvite"
         >
           <div class="flex items-start gap-3">
