@@ -92,8 +92,9 @@ export const RecordsHighlight = Mark.create({
     }
   },
 
+  // Tiptap's Markdown parser calls this without the extension as `this`, so the mark is named outright.
   parseMarkdown(token, helpers) {
-    return helpers.applyMark(this.name, helpers.parseInline(token.tokens || []), { color: toColor(token.color, 'yellow') })
+    return helpers.applyMark('highlight', helpers.parseInline(token.tokens || []), { color: toColor(token.color, 'yellow') })
   },
 
   renderMarkdown(node, helpers) {
@@ -144,8 +145,9 @@ export const RecordsTextColor = Mark.create({
     }
   },
 
+  // Tiptap's Markdown parser calls this without the extension as `this`, so the mark is named outright.
   parseMarkdown(token, helpers) {
-    return helpers.applyMark(this.name, helpers.parseInline(token.tokens || []), { color: toColor(token.color, 'red') })
+    return helpers.applyMark('textColor', helpers.parseInline(token.tokens || []), { color: toColor(token.color, 'red') })
   },
 
   renderMarkdown(node, helpers) {
