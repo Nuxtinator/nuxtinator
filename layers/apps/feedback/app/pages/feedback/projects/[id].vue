@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // One project's feedback. Inbox (the default) is a table of its items with
-// Open / Pending / Closed tabs, search, and type and assignee filters; Board
+// Open (New) / Pending / In progress / Closed tabs, search, and type and assignee filters; Board
 // is the project's built-in board from the views layer, with the statuses as
 // columns. The view and tab ride in the URL (?view=board, ?tab=pending), so
 // both can be linked to and Back returns to them.
@@ -22,9 +22,9 @@ const canManage = computed(() => hasPermission('feedback.write'))
 const canCreate = computed(() => hasPermission('feedback.create'))
 
 const view = computed<'inbox' | 'board'>(() => route.query.view === 'board' ? 'board' : 'inbox')
-const tab = computed<'open' | 'pending' | 'closed'>(() => {
+const tab = computed<'open' | 'pending' | 'in_progress' | 'closed'>(() => {
   const t = route.query.tab
-  return t === 'pending' || t === 'closed' ? t : 'open'
+  return t === 'pending' || t === 'in_progress' || t === 'closed' ? t : 'open'
 })
 
 function setQuery(patch: Record<string, string | undefined>) {
@@ -147,14 +147,16 @@ function clearFilters() {
 const tabs = computed(() => [
   { value: 'open', label: 'Open', count: page.value?.counts.open },
   { value: 'pending', label: 'Pending', count: page.value?.counts.pending },
+  { value: 'in_progress', label: 'In progress', count: page.value?.counts.in_progress },
   { value: 'closed', label: 'Closed', count: page.value?.counts.closed }
 ])
 
 const emptyText = computed(() => {
   if (filtersActive.value) return 'Nothing matches these filters.'
   if (tab.value === 'pending') return 'Nothing is waiting on a reply.'
+  if (tab.value === 'in_progress') return 'Nothing is in progress. Items moved to Discuss, Todo or Doing show here.'
   if (tab.value === 'closed') return 'Nothing has been closed yet.'
-  return 'No open feedback. New feedback from the widget lands here.'
+  return 'No new feedback. New feedback from the widget lands here.'
 })
 
 // ---- project and app settings ----

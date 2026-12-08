@@ -1,7 +1,8 @@
 /**
  * GET /api/feedback/projects/:id/items — one project's inbox.
  *
- * Query: `tab` open (default: everything not closed) | pending | closed;
+ * Query: `tab` open (default: New items) | pending | in_progress (every other
+ * status still open: Discuss, Todo, Doing) | closed;
  * `q` searches the title, what the person wrote, and their name or email;
  * `type` a type key; `assignee` 'me' | 'none' | a user id. Rows come newest
  * activity first (closed: most recently closed first), with whether the
@@ -17,7 +18,7 @@ import { FEEDBACK_RECORD_TYPE } from '../../../../../../app/utils/manifests/feed
 import { assertFeedbackProjectVisible } from '../../../../../utils/feedback-access'
 
 const Query = z.object({
-  tab: z.enum(['open', 'pending', 'closed']).default('open'),
+  tab: z.enum(['open', 'pending', 'in_progress', 'closed']).default('open'),
   q: z.string().trim().max(200).optional(),
   type: z.string().regex(/^[a-z0-9_-]{1,40}$/).optional(),
   assignee: z.union([z.literal('me'), z.literal('none'), z.string().uuid()]).optional(),
@@ -40,6 +41,11 @@ export default defineEventHandler(async (event) => {
     await assertFeedbackProjectVisible(event, tx, ctx, projectId)
 
     const inProject = sql<SqlBool>`re.record_type = ${FEEDBACK_RECORD_TYPE} and re.data->>'project' = ${projectId}`
+    // Open holds only New items; once someone moves one on (Discuss, Todo,
+    // Doing, or any other status that isn't Pending or closed) it shows under
+    // In progress instead.
+    const isNew = sql<SqlBool>`coalesce(re.status, 'new') = 'new'`
+    const inProgress = sql<SqlBool>`coalesce(re.status, 'new') not in ('new', 'pending')`
     const assigneeId = query.assignee === 'me' ? ctx.userId : query.assignee
     const like = query.q ? `%${escapeLike(query.q)}%` : null
 
@@ -66,8 +72,9 @@ export default defineEventHandler(async (event) => {
         sql<string[]>`coalesce((select array_agg(ur.user_id::text) from records_user_refs ur where ur.record_id = re.id and ur.field_key = 'assignee'), '{}')`.as('assignee_ids')
       ])
       .where(inProject)
-      .$if(query.tab === 'open', qb => qb.where('re.closed_at', 'is', null))
-      .$if(query.tab === 'pending', qb => qb.where('re.status', '=', 'pending'))
+      .$if(query.tab === 'open', qb => qb.where('re.closed_at', 'is', null).where(isNew))
+      .$if(query.tab === 'pending', qb => qb.where('re.closed_at', 'is', null).where('re.status', '=', 'pending'))
+      .$if(query.tab === 'in_progress', qb => qb.where('re.closed_at', 'is', null).where(inProgress))
       .$if(query.tab === 'closed', qb => qb.where('re.closed_at', 'is not', null))
       .$if(!!query.type, qb => qb.where(sql<SqlBool>`re.data->>'type' = ${query.type!}`))
       .$if(query.assignee === 'none', qb => qb.where(sql<SqlBool>`not exists (select 1 from records_user_refs ur where ur.record_id = re.id and ur.field_key = 'assignee')`))
@@ -90,8 +97,9 @@ export default defineEventHandler(async (event) => {
     const counts = await tx
       .selectFrom('records_entries as re')
       .select([
-        sql<number>`count(*) filter (where re.closed_at is null)::int`.as('open'),
+        sql<number>`count(*) filter (where re.closed_at is null and ${isNew})::int`.as('open'),
         sql<number>`count(*) filter (where re.status = 'pending' and re.closed_at is null)::int`.as('pending'),
+        sql<number>`count(*) filter (where re.closed_at is null and ${inProgress})::int`.as('in_progress'),
         sql<number>`count(*) filter (where re.closed_at is not null)::int`.as('closed')
       ])
       .where(inProject)

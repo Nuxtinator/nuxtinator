@@ -1,4 +1,4 @@
-// A project's inbox: Open / Pending / Closed tabs and their counts, search and
+// A project's inbox: Open (New) / Pending / In progress / Closed tabs and their counts, search and
 // type filter, and the unread flag that a submitter's answer raises and
 // opening the item clears.
 import { describe, it, expect, afterEach } from 'vitest'
@@ -15,7 +15,7 @@ import {
 
 interface InboxPage {
   items: Array<{ id: string, status: string, type: string, unread: boolean, submitter: { email: string | null } | null }>
-  counts: { open: number, pending: number, closed: number }
+  counts: { open: number, pending: number, in_progress: number, closed: number }
 }
 
 describe('feedback inbox', () => {
@@ -42,7 +42,7 @@ describe('feedback inbox', () => {
 
     const open = await s.inbox()
     expect(open.items.map(i => i.id).sort()).toEqual([s.a, s.b, s.c].sort())
-    expect(open.counts).toEqual({ open: 3, pending: 0, closed: 0 })
+    expect(open.counts).toEqual({ open: 3, pending: 0, in_progress: 0, closed: 0 })
 
     await $fetch(`/api/records/entries/feedback/${s.c}`, { method: 'PATCH', body: { fields: { status: 'done' } }, ...s.h })
     await $fetch(`/api/feedback/items/${s.a}/messages`, { method: 'POST', body: { body: 'Which browser?', wait: true }, ...s.h })
@@ -51,8 +51,21 @@ describe('feedback inbox', () => {
     expect(pending.items.map(i => i.id)).toEqual([s.a])
     const closed = await s.inbox({ tab: 'closed' })
     expect(closed.items.map(i => i.id)).toEqual([s.c])
-    expect(closed.counts).toEqual({ open: 2, pending: 1, closed: 1 })
-    expect((await s.inbox()).items.map(i => i.id)).not.toContain(s.c)
+    expect(closed.counts).toEqual({ open: 1, pending: 1, in_progress: 0, closed: 1 })
+    expect((await s.inbox()).items.map(i => i.id)).toEqual([s.b])
+  })
+
+  it('moves an item out of Open into In progress once it leaves New', async () => {
+    const s = await setup()
+
+    await $fetch(`/api/records/entries/feedback/${s.a}`, { method: 'PATCH', body: { fields: { status: 'todo' } }, ...s.h })
+    await $fetch(`/api/records/entries/feedback/${s.b}`, { method: 'PATCH', body: { fields: { status: 'discuss' } }, ...s.h })
+
+    const open = await s.inbox()
+    expect(open.items.map(i => i.id)).toEqual([s.c])
+    expect(open.counts).toEqual({ open: 1, pending: 0, in_progress: 2, closed: 0 })
+    const inProgress = await s.inbox({ tab: 'in_progress' })
+    expect(inProgress.items.map(i => i.id).sort()).toEqual([s.a, s.b].sort())
   })
 
   it('searches by the submitter\'s email and filters by type', async () => {
@@ -67,7 +80,11 @@ describe('feedback inbox', () => {
 
   it('marks an item unread when its submitter answers, until someone opens it', async () => {
     const s = await setup()
-    const unread = async () => (await s.inbox()).items.find(i => i.id === s.a)!.unread
+    // Waiting on them moves it to Pending; their answer brings it back to Open.
+    const unread = async () => {
+      const [open, pending] = await Promise.all([s.inbox(), s.inbox({ tab: 'pending' })])
+      return [...open.items, ...pending.items].find(i => i.id === s.a)!.unread
+    }
 
     // A new submission is unread until opened.
     expect(await unread()).toBe(true)

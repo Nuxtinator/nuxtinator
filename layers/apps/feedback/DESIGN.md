@@ -224,7 +224,7 @@ The person's avatar colour keys on their submitter id on every card (report and 
 - **Copy for AI** puts the item on the clipboard as Markdown (built by `GET /api/feedback/items/:id/ai-context`): title and fields, what they reported, the conversation with notes oldest first, Description / Plan / Testing results, signed file links, an action line chosen by status (Doing by its phase), and the machine data as JSON. The clipboard write starts inside the click (Safari). Toast "Copied for AI".
 - **Live refresh.** The inbox and sidebar counts reload quietly every 30 seconds while the browser tab is visible, and again on returning to it. Quiet reloads never show a spinner or replace the list with an error.
 - **Opening an item marks it read** and refreshes the sidebar counts.
-- **URL state.** `?view=board` (Inbox is the default, no param), `?tab=pending|closed` (Open default), `?q=`, `?type=`, `?assignee=me|none|<userId>`. Changes use `replace`, so Back leaves the project rather than stepping through filters; any URL reopens the same list. `/feedback` opens the project used last, else the first.
+- **URL state.** `?view=board` (Inbox is the default, no param), `?tab=pending|in_progress|closed` (Open default), `?q=`, `?type=`, `?assignee=me|none|<userId>`. Changes use `replace`, so Back leaves the project rather than stepping through filters; any URL reopens the same list. `/feedback` opens the project used last, else the first.
 - **Empty as button.** Long-text fields marked `emptyAsButton` (Description, Plan, Testing results) take no space until someone adds one; on the item page they sit in the sidebar under Team notes.
 - Board view is the views layer's built-in board for the project (status columns), embedded; Feedback adds no board UI of its own.
 
