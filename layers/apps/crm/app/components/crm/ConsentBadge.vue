@@ -1,9 +1,8 @@
 <script setup lang="ts">
-// Consent summary for one channel: a badge per purpose that has a state,
-// labelled with the purpose's title (hidden purposes left out), green for
-// opt-in and red for opt-out; one gray "No consent" badge when none has a
-// state. An active delivery suppression strikes the badges through. The
-// tooltip says each state in words.
+// Consent summary for one channel: one "Consents" badge with the number of
+// purposes opted in (hidden purposes left out), green when any is, gray
+// otherwise. An active delivery suppression strikes it through. The tooltip
+// says each purpose's state in words.
 import type { CrmConsentPurposeInfo, CrmConsentStateEntry } from '../../composables/useCrmChannels'
 
 const props = defineProps<{
@@ -33,30 +32,21 @@ const tooltip = computed(() => {
   if (props.suppressed) parts.push('delivery suppressed')
   return parts.join(' · ')
 })
+
+const optedIn = computed(() => shown.value.filter(p => p.optIn).length)
 </script>
 
 <template>
   <UTooltip :text="tooltip">
-    <span class="flex flex-wrap items-center gap-1">
-      <UBadge
-        v-for="p in shown"
-        :key="p.key"
-        :color="p.optIn ? 'success' : 'error'"
-        variant="subtle"
-        size="sm"
-        :class="suppressed ? 'line-through' : undefined"
-      >
-        {{ p.title }}
-      </UBadge>
-      <UBadge
-        v-if="shown.length === 0"
-        color="neutral"
-        variant="subtle"
-        size="sm"
-        :class="suppressed ? 'line-through' : undefined"
-      >
-        No consent
-      </UBadge>
-    </span>
+    <UBadge
+      :color="optedIn > 0 ? 'success' : 'neutral'"
+      variant="subtle"
+      size="sm"
+      class="whitespace-nowrap"
+      :class="suppressed ? 'line-through' : undefined"
+    >
+      Consents
+      <span class="tabular-nums font-semibold">{{ optedIn }}</span>
+    </UBadge>
   </UTooltip>
 </template>

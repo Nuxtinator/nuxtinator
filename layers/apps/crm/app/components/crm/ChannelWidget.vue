@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Channel-field editor for the record detail page: one row per linked
 // address with primary star, label badge, verified icon and inline edit,
-// then at the row's end the consent badges (click opens the consent panel)
+// then at the row's end the consent badge (click opens the consent panel)
 // and remove — plus an add-entry form. When the caller lacks edit
 // capability the widget renders read-only: no add/edit/remove/primary controls, a static star marks the
 // primary entry, and the consent panel opens without grant/revoke buttons.
