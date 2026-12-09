@@ -1,6 +1,6 @@
 {
   "name": "@nuxtinator/tenancy",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -12,7 +12,7 @@
   },
   "nuxtinator": {
     "requires": {
-      "@nuxtinator/core": ">=5.2.0"
+      "@nuxtinator/core": ">=5.5.0"
     }
   },
   "peerDependencies": {
