@@ -1,13 +1,16 @@
 // A feedback item as Markdown for an AI assistant: its fields, what the person
 // reported, the whole conversation with internal notes in order, the team's
-// write-up, signed links to its files and its machine data. The item page's
-// Copy for AI adds an action line chosen by status; the MCP card tool leaves
-// it out, since the agent already has its instructions. The caller has
-// already checked the item with `requireFeedbackItem`.
+// write-up, signed links to its files and its machine data, plus its fields as
+// data. The item page's Copy for AI adds an action line chosen by status and
+// names the person who sent it; the MCP card tool leaves out both, since the
+// agent has its own instructions and needs no one's name or email address to
+// work the card. The caller has already checked the item with
+// `requireFeedbackItem`.
 
 import type { Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
+import type { RecordsAttachmentValue } from '#records'
 import { getRecord, listComments, listRecordAttachments } from '#records/server'
 import { FEEDBACK_RECORD_TYPE } from '../../app/utils/manifests/feedback'
 import { listFeedbackMessages } from './feedback-messages'
@@ -43,7 +46,33 @@ function quote(text: string): string {
   return text.split(/\r?\n/).map(l => `> ${l}`).join('\n')
 }
 
-export async function feedbackItemMarkdown(tx: Tx, ctx: TenantContext, id: string, opts: { action?: boolean } = {}): Promise<string> {
+export interface FeedbackItemForAiOpts {
+  /** The closing action line chosen by status. */
+  action?: boolean
+  /** The name and email address of the person who sent it. */
+  submitter?: boolean
+}
+
+export interface FeedbackItemData {
+  id: string
+  project_id: string | null
+  project: string
+  title: string
+  post_type: string
+  status: string
+  phase: string | null
+  priority: string | null
+  assignees: string[]
+  tags: string[]
+  due_date: string | null
+  page_url: string | null
+  files: Array<{ name: string, url: string, mime: string }>
+  created_at: string
+  updated_at: string
+}
+
+export async function feedbackItemForAi(tx: Tx, ctx: TenantContext, id: string, opts: FeedbackItemForAiOpts = {}): Promise<{ text: string, item: FeedbackItemData }> {
+  const showSender = opts.submitter !== false
   const record = await getRecord(tx, ctx, FEEDBACK_RECORD_TYPE, id)
   const f = record.fields as Record<string, unknown>
   const item = await tx
@@ -55,14 +84,15 @@ export async function feedbackItemMarkdown(tx: Tx, ctx: TenantContext, id: strin
   const type = String(f.type ?? 'task')
   const status = record.status ?? 'new'
   const phase = typeof f.phase === 'string' ? f.phase : null
-  const project = (f.project as { label?: string } | null)?.label ?? 'Unknown'
+  const projectRef = f.project as { id?: string, label?: string } | null
+  const project = projectRef?.label ?? 'Unknown'
   const assigneeIds = Array.isArray(f.assignee) ? f.assignee as string[] : []
   const assignees = assigneeIds.length > 0
     ? (await tx.selectFrom('users').select(['display_name', 'email']).where('id', 'in', assigneeIds).execute()).map(u => u.display_name || u.email)
     : []
   const tags = Array.isArray(f.tags) ? (f.tags as unknown[]).map(String) : []
   const submission = item.submission ?? {}
-  const who = item.s_name || item.submitter_name
+  const who = showSender ? (item.s_name || item.submitter_name) : ''
 
   const lines: string[] = []
   lines.push(`# [${type}] ${record.name}`, '')
@@ -72,7 +102,7 @@ export async function feedbackItemMarkdown(tx: Tx, ctx: TenantContext, id: strin
   if (assignees.length > 0) lines.push(`**Assignees:** ${assignees.join(', ')}`)
   if (f.due_date) lines.push(`**Due:** ${String(f.due_date)}`)
   if (tags.length > 0) lines.push(`**Tags:** ${tags.join(', ')}`)
-  if (who || item.email) lines.push(`**From:** ${[who, item.email ? `<${item.email}>` : ''].filter(Boolean).join(' ')}`)
+  if (showSender && (who || item.email)) lines.push(`**From:** ${[who, item.email ? `<${item.email}>` : ''].filter(Boolean).join(' ')}`)
 
   const parts = originalFeedbackParts(type, submission)
   if (parts.length > 0 || submission.page_url) {
@@ -90,7 +120,7 @@ export async function feedbackItemMarkdown(tx: Tx, ctx: TenantContext, id: strin
   const thread = [
     ...messages.map(m => ({
       at: m.createdAt,
-      head: m.direction === 'out' ? `${m.authorName} → ${who || 'them'} (${m.kind === 'resolution' ? 'email, marked it done' : 'email'})` : `${m.authorName} (${m.via === 'link' ? 'on their feedback page' : m.via === 'email' ? 'by email' : 'in the widget'})`,
+      head: m.direction === 'out' ? `${m.authorName} → ${who || 'them'} (${m.kind === 'resolution' ? 'email, marked it done' : 'email'})` : `${showSender ? m.authorName : 'The person who sent it'} (${m.via === 'link' ? 'on their feedback page' : m.via === 'email' ? 'by email' : 'in the widget'})`,
       body: m.body,
       images: m.images
     })),
@@ -110,7 +140,7 @@ export async function feedbackItemMarkdown(tx: Tx, ctx: TenantContext, id: strin
   }
 
   const files = await listRecordAttachments(tx, [id], [SUBMISSION_FILES_KEY, 'attachments'])
-  const all = [...(files.get(id)?.get(SUBMISSION_FILES_KEY) ?? []), ...(files.get(id)?.get('attachments') ?? [])]
+  const all: RecordsAttachmentValue[] = [...(files.get(id)?.get(SUBMISSION_FILES_KEY) ?? []), ...(files.get(id)?.get('attachments') ?? [])]
   if (all.length > 0) {
     lines.push('', '## Files', '_Signed links; they expire._')
     for (const a of all) lines.push(`- [${a.name}](${a.url}) (${a.mime})`)
@@ -127,5 +157,24 @@ export async function feedbackItemMarkdown(tx: Tx, ctx: TenantContext, id: strin
     lines.push('', '## Machine data', '```json', JSON.stringify(meta, null, 2), '```')
   }
 
-  return lines.join('\n')
+  return {
+    text: lines.join('\n'),
+    item: {
+      id: record.id,
+      project_id: projectRef?.id ?? null,
+      project,
+      title: record.name,
+      post_type: type,
+      status,
+      phase,
+      priority: f.priority ? String(f.priority) : null,
+      assignees: assignees.filter((n): n is string => !!n),
+      tags,
+      due_date: f.due_date ? String(f.due_date) : null,
+      page_url: submission.page_url ?? null,
+      files: all.map(a => ({ name: a.name, url: a.url, mime: a.mime })),
+      created_at: record.createdAt.toISOString(),
+      updated_at: record.updatedAt.toISOString()
+    }
+  }
 }

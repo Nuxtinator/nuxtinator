@@ -35,7 +35,7 @@ import { createFeedbackItem } from '../utils/feedback-items'
 import { requireFeedbackItem } from '../utils/feedback-item-access'
 import { MESSAGE_CAP, sendFeedbackMessage } from '../utils/feedback-messages'
 import { saveFeedbackDraft } from '../utils/feedback-drafts'
-import { feedbackItemMarkdown } from '../utils/feedback-ai-context'
+import { feedbackItemForAi } from '../utils/feedback-ai-context'
 
 // The mcp-audit layer types its executor as `Kysely<CoreDatabase>` (core-only
 // schema), while feedback-layer transactions carry the augmented Database
@@ -210,7 +210,7 @@ export const listCardsTool = defineMcpTool({
 export const getCardTool = defineMcpTool({
   name: 'feedback_get_card',
   title: 'Read Card',
-  description: 'Read one card in full, as Markdown: its fields, what the person who sent it wrote, the page and device it came from, the conversation with them and the team\'s internal notes (oldest first), the Description, Plan and Testing results, and links to the screenshots and files sent with it or added to it. The file links are signed and work for at least 18 hours without signing in; open one to see the picture. feedback_list_cards shows only a summary of each card.',
+  description: 'Read one card in full, as Markdown: its fields, what the person who sent it wrote, the page and device it came from, the conversation with them and the team\'s internal notes (oldest first), the Description, Plan and Testing results, and links to the screenshots and files sent with it or added to it. The person who sent it is not named. The card\'s fields and file links also come back as data, with its column. The file links are signed and work for at least 18 hours without signing in; open one to see the picture. feedback_list_cards shows only a summary of each card.',
   appId: 'feedback',
   scope: 'feedback.read',
   readOnly: true,
@@ -220,11 +220,11 @@ export const getCardTool = defineMcpTool({
   }).strict(),
   handler: async (input, ctx) => {
     try {
-      const text = await withOrgPermission(ctx.event, { appId: 'feedback', org: input.org }, 'feedback.read', async (tx, tctx) => {
+      const { text, item } = await withOrgPermission(ctx.event, { appId: 'feedback', org: input.org }, 'feedback.read', async (tx, tctx) => {
         await requireFeedbackItem(ctx.event, tx, tctx, input.card_id)
-        return await feedbackItemMarkdown(tx, tctx, input.card_id, { action: false })
+        return await feedbackItemForAi(tx, tctx, input.card_id, { action: false, submitter: false })
       })
-      return textResult(text)
+      return textResult(text, { ...item, column: columnName(item.status) })
     } catch (err) {
       return mcpError(err)
     }
