@@ -1,6 +1,6 @@
 {
   "name": "@nuxtinator/inbox",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -24,7 +24,7 @@
   "nuxtinator": {
     "requires": {
       "@nuxtinator/core": ">=5.1.0",
-      "@nuxtinator/crm": ">=0.5.0",
+      "@nuxtinator/crm": ">=0.8.0",
       "@nuxtinator/records": ">=0.1.0",
       "@nuxtinator/mail": ">=1.2.0"
     }
