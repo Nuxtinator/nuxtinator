@@ -73,4 +73,29 @@ describe('MCP feedback card tools', () => {
     const rows = await sql<{ kind: string, body: string }[]>`SELECT kind, body FROM feedback_messages WHERE record_id = ${item}`
     expect(rows).toEqual([{ kind: 'resolution', body: 'The save button works again.' }])
   })
+
+  it('reads a card in full: what was sent, the conversation and the screenshot', async () => {
+    const user = await createFeedbackUser(sql)
+    const org = await createFeedbackOrg(sql)
+    await addTestMembership(sql, { user_id: user.id, org_id: org.id, roles: ['admin'] })
+    const token = await issueMcpBearer(sql, user.id, ['feedback.read', 'feedback.write'])
+    const project = await callMcpTool(token, 'feedback_create_project', { org: org.slug, name: 'test-feedback-mcp-read' })
+    const projectId = project.structuredContent?.id as string
+
+    const item = await submitTestFeedback(sql, projectId, { type: 'idea', idea: 'test-feedback the new section needs a video' })
+    await sql`
+      INSERT INTO records_attachments (record_id, field_key, storage_key, filename, mime, size_bytes, org_id)
+      VALUES (${item}, 'feedback:submission', 'test-feedback/read-shot.png', 'read-shot.png', 'image/png', 10, ${org.id})
+    `
+    const sent = await callMcpTool(token, 'feedback_message_submitter', { org: org.slug, card_id: item, body: 'Which section do you mean?', wait: true })
+    expect(sent.isError, sent.content[0]?.text).toBeFalsy()
+
+    const card = await callMcpTool(token, 'feedback_get_card', { org: org.slug, card_id: item })
+    expect(card.isError, card.content[0]?.text).toBeFalsy()
+    const text = card.content[0]!.text
+    expect(text).toContain('> test-feedback the new section needs a video')
+    expect(text).toContain('> Which section do you mean?')
+    expect(text).toMatch(/- \[read-shot\.png\]\(https?:\/\/[^)]+\) \(image\/png\)/)
+    expect(text).not.toContain('**Action:**')
+  })
 })

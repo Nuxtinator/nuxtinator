@@ -189,6 +189,7 @@ describe('feedback team-limited projects', () => {
 
     const refused: Array<[string, Record<string, unknown>]> = [
       ['feedback_list_cards', { org, project_id: s.project.id }],
+      ['feedback_get_card', { org, card_id: s.item }],
       ['feedback_create_card', { org, project_id: s.project.id, title: 'x' }],
       ['feedback_move_card', { org, card_id: s.item, column: 'TODO' }],
       ['feedback_update_card', { org, card_id: s.item, title: 'x' }]
