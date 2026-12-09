@@ -35,6 +35,7 @@ import { createFeedbackItem } from '../utils/feedback-items'
 import { requireFeedbackItem } from '../utils/feedback-item-access'
 import { MESSAGE_CAP, sendFeedbackMessage } from '../utils/feedback-messages'
 import { saveFeedbackDraft } from '../utils/feedback-drafts'
+import { feedbackItemForAi } from '../utils/feedback-ai-context'
 
 // The mcp-audit layer types its executor as `Kysely<CoreDatabase>` (core-only
 // schema), while feedback-layer transactions carry the augmented Database
@@ -143,7 +144,7 @@ export const listProjectsTool = defineMcpTool({
 export const listCardsTool = defineMcpTool({
   name: 'feedback_list_cards',
   title: 'List Cards',
-  description: 'List cards in the active org, optionally filtered to one project and/or one column (by name, e.g. "TODO"). Cards in PENDING wait on a reply from the person who sent them; cards in DISCUSS need more conversation or a decision before work starts; cards in TODO are approved and waiting to be worked; cards in ARCHIVE were rejected, deferred, or accepted as-is.',
+  description: 'List cards in the active org, optionally filtered to one project and/or one column (by name, e.g. "TODO"). Cards in PENDING wait on a reply from the person who sent them; cards in DISCUSS need more conversation or a decision before work starts; cards in TODO are approved and waiting to be worked; cards in ARCHIVE were rejected, deferred, or accepted as-is. Each card is a summary; feedback_get_card reads one in full, with its conversation and screenshots.',
   appId: 'feedback',
   scope: 'feedback.read',
   input: z.object({
@@ -203,6 +204,30 @@ export const listCardsTool = defineMcpTool({
       })
       return textResult(`${cards.length} card(s)`, { cards })
     })
+  }
+})
+
+export const getCardTool = defineMcpTool({
+  name: 'feedback_get_card',
+  title: 'Read Card',
+  description: 'Read one card in full, as Markdown: its fields, what the person who sent it wrote, the page and device it came from, the conversation with them and the team\'s internal notes (oldest first), the Description, Plan and Testing results, and links to the screenshots and files sent with it or added to it. The person who sent it is not named. The card\'s fields and file links also come back as data, with its column. The file links are signed and work for at least 18 hours without signing in; open one to see the picture. feedback_list_cards shows only a summary of each card.',
+  appId: 'feedback',
+  scope: 'feedback.read',
+  readOnly: true,
+  input: z.object({
+    org: orgInput,
+    card_id: z.string().uuid()
+  }).strict(),
+  handler: async (input, ctx) => {
+    try {
+      const { text, item } = await withOrgPermission(ctx.event, { appId: 'feedback', org: input.org }, 'feedback.read', async (tx, tctx) => {
+        await requireFeedbackItem(ctx.event, tx, tctx, input.card_id)
+        return await feedbackItemForAi(tx, tctx, input.card_id, { action: false, submitter: false })
+      })
+      return textResult(text, { ...item, column: columnName(item.status) })
+    } catch (err) {
+      return mcpError(err)
+    }
   }
 })
 
@@ -490,6 +515,7 @@ export const saveDraftTool = defineMcpTool({
 export const feedbackMcpTools = [
   listProjectsTool,
   listCardsTool,
+  getCardTool,
   createProjectTool,
   createCardTool,
   moveCardTool,
