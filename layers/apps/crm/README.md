@@ -60,6 +60,12 @@ A mail provider's unsubscribe revokes every purpose whose `mailStreams` lists th
 
 **A person's own opt-out stands.** `verbal`, `form` and `other` (`CRM_STAFF_CONSENT_SOURCES`) are the sources staff record consent under, and the only ones the consent route and `crm_set_consent` accept. A change under any other source is the person's own or a mail provider's: the inbox contact form's `contact_form`, a provider's unsubscribe (`mail`, `mail:<stream>`), a host's signup or unsubscribe page under a source of its choosing. While a (channel, purpose) is opted out under such a source, `grantConsent` refuses an opt-in that names a staff source or none (409, `data.code: 'consent_withdrawn'`); an opt-in under a person-facing source goes through only when the channel is verified, since anyone can type another person's address into a public form. The inbox contact form leaves such an opt-out in place and still takes the message. Staff can record an opt-out at any time. A host's person-facing flow must therefore pass its own source, never one of the three staff ones.
 
+## Saved filter tabs
+
+The contacts list ([app/pages/crm/contacts/index.vue](app/pages/crm/contacts/index.vue)) shows each person's saved filters as tabs under the search bar: All, then their filters in the order made ([CrmContactFilterTabs](app/components/crm/ContactFilterTabs.vue)). They are personal and kept per org, in core's per-user settings store as the user setting `crm:contact_filters` (`perOrg`, default `[]`), a list of `{ id, name, where }` with `where` a records filter tree. `parseCrmContactFilters` ([app/utils/contact-filters.ts](app/utils/contact-filters.ts)) keeps at most 50, cuts names to 80 characters and drops malformed entries; it doesn't check the tree against the type's fields, since those change. `useCrmContactFilters` reads and edits the list.
+
+The page keeps the filter itself (`RecordsListView`'s `where`), selects a tab with `?tab=<id>` and shows a `?where=` link without a tab as an unsaved tab. The Filter button opens the records filter builder with a Name field; on a saved tab Save updates it and "Save as new tab" adds one. Other record types keep the plain list: named, shared filters on them are views.
+
 ## Development
 
 Host wiring, tests, and seeds follow the monorepo conventions: `bun run test -- --project crm` from `dev/` runs the layer's vitest project; `bun run seed` seeds eight demo contacts with channels, consents, a shared address, a relation pair, and comments.

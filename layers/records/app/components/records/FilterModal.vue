@@ -3,7 +3,9 @@
 // matching all or any of its children. Edits a draft and saves the whole
 // tree at once; Clear saves no filter. A `base` filter shows read-only above
 // it (a view's, which a tab only narrows); `readonly` shows the whole modal
-// read-only.
+// read-only. `named` adds a Name field above the rules, which follows the
+// first rule until it's typed in, and then Save needs a name and a rule;
+// `saveAsLabel` adds a second save button.
 import { isRecordsFilterGroup, recordsFilterOpsFor, recordsFilterRuleCount } from '#records'
 import type { RecordsFieldSetting, RecordsFilterGroup, RecordsFilterNode, RecordsFilterRule } from '#records/client'
 
@@ -21,19 +23,42 @@ const props = defineProps<{
   saving?: boolean
   /** Where a tags field's rule gets its suggestions; null leaves it free text. */
   tagSuggestUrl?: (fieldKey: string) => string | null
+  /** Ask for a name for the filter. */
+  named?: boolean
+  /** The name the Name field starts with. */
+  name?: string
+  /** Label of a second save button, which emits `saveAs`. */
+  saveAsLabel?: string
 }>()
 
 const emit = defineEmits<{
-  save: [filter: RecordsFilterGroup | null]
+  save: [filter: RecordsFilterGroup | null, name: string]
+  saveAs: [filter: RecordsFilterGroup, name: string]
 }>()
 
 const filterFields = computed(() => recordsFilterFields(props.fields).map(f =>
   f.kind === 'tags' && props.tagSuggestUrl ? { ...f, suggestUrl: props.tagSuggestUrl(f.key) } : f))
 
 const draft = ref<RecordsFilterGroup>({ match: 'all', rules: [] })
+const draftName = ref('')
+const nameTyped = ref(false)
 watch(open, (v) => {
-  if (v) draft.value = structuredClone(toRaw(props.filter) ?? { match: 'all', rules: [] })
+  if (!v) return
+  draft.value = structuredClone(toRaw(props.filter) ?? { match: 'all', rules: [] })
+  draftName.value = props.name ?? ''
+  nameTyped.value = draftName.value !== ''
+  if (props.named && !nameTyped.value) draftName.value = suggestedName.value
 })
+
+const suggestedName = computed(() => recordsFilterSuggestedName(draft.value, filterFields.value))
+watch(suggestedName, (v) => {
+  if (props.named && !nameTyped.value) draftName.value = v
+}, { immediate: true })
+
+function onNameInput(v: string) {
+  draftName.value = v
+  nameTyped.value = v !== ''
+}
 
 const MATCH_ITEMS = [
   { label: 'all', value: 'all' },
@@ -66,16 +91,22 @@ function removeNode(group: RecordsFilterGroup, index: number) {
   }
 }
 
-const complete = computed(() => recordsFilterComplete(draft.value))
+const complete = computed(() => recordsFilterComplete(draft.value)
+  && (!props.named || (draft.value.rules.length > 0 && draftName.value.trim() !== '')))
 const baseCount = computed(() => recordsFilterRuleCount(props.base))
 
 function save() {
   if (!complete.value) return
-  emit('save', draft.value.rules.length > 0 ? structuredClone(toRaw(draft.value)) : null)
+  emit('save', draft.value.rules.length > 0 ? structuredClone(toRaw(draft.value)) : null, draftName.value.trim())
+}
+
+function saveAs() {
+  if (!complete.value) return
+  emit('saveAs', structuredClone(toRaw(draft.value)), draftName.value.trim())
 }
 
 function clear() {
-  emit('save', null)
+  emit('save', null, '')
 }
 </script>
 
@@ -87,6 +118,19 @@ function clear() {
   >
     <template #body>
       <div class="space-y-4">
+        <UFormField
+          v-if="named"
+          label="Name"
+        >
+          <UInput
+            :model-value="draftName"
+            :maxlength="80"
+            :disabled="readonly"
+            class="w-full sm:max-w-xs"
+            @update:model-value="onNameInput(String($event ?? ''))"
+          />
+        </UFormField>
+
         <div
           v-if="base && baseCount > 0"
           class="rounded-lg border border-dashed border-(--ui-border) p-3 space-y-2 opacity-75"
@@ -215,7 +259,7 @@ function clear() {
     <template #footer>
       <div class="flex w-full gap-2">
         <UButton
-          v-if="!readonly && filter"
+          v-if="!readonly && filter && !named"
           variant="ghost"
           color="neutral"
           :disabled="saving"
@@ -230,6 +274,14 @@ function clear() {
           @click="open = false"
         >
           {{ readonly ? 'Close' : 'Cancel' }}
+        </UButton>
+        <UButton
+          v-if="!readonly && saveAsLabel"
+          variant="outline"
+          :disabled="!complete || saving"
+          @click="saveAs"
+        >
+          {{ saveAsLabel }}
         </UButton>
         <UButton
           v-if="!readonly"

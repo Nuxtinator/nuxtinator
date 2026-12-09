@@ -4,14 +4,33 @@
 // modal. List state (q, status, where, sort, dir, page) lives in the URL via
 // useRecordsList. Rendered by the records app's type pages and by apps that
 // give a type its own home (the crm app's contacts list), which turn the type
-// switcher off.
+// switcher off. Such a page may also keep the filter itself (`where`, with the
+// builder's saves emitted as `filterSave` / `filterSaveAs`) and put its own
+// controls under the search bar (the `below-filters` slot).
+import type { RecordsFilterGroup } from '#records/client'
 import type { RecordsTypeFields } from '../../composables/useRecordsTypes'
+import type { RecordsFieldSetting } from '../../utils/field-kinds'
+import type { RecordsFilterModalOptions } from '../../utils/filter-builder'
 
 const props = withDefaults(defineProps<{
   typeKey: string
   /** Show the records type switcher beside the list. */
   switcher?: boolean
-}>(), { switcher: true })
+  /** The filter tree, kept by the page instead of the URL when given. */
+  where?: RecordsFilterGroup | null
+  /** The filter builder's naming options. */
+  filterModal?: RecordsFilterModalOptions
+}>(), { switcher: true, where: undefined, filterModal: undefined })
+
+const emit = defineEmits<{
+  'update:where': [filter: RecordsFilterGroup | null]
+  'filterSave': [filter: RecordsFilterGroup | null, name: string]
+  'filterSaveAs': [filter: RecordsFilterGroup, name: string]
+}>()
+
+defineSlots<{
+  'below-filters'?: (props: { fields: RecordsFieldSetting[], openFilter: () => void }) => unknown
+}>()
 
 const typeKey = computed(() => props.typeKey)
 const orgKey = useRecordsOrgKey()
@@ -51,8 +70,21 @@ watch([typeKey, orgKey], async ([key, org]) => {
 
 const {
   items, total, pending, error, page, pageSize,
-  q, status, where, sort, dir, toggleSort, refresh
-} = useRecordsList(typeKey)
+  q, status, where: listWhere, sort, dir, toggleSort, refresh
+} = useRecordsList(typeKey, { where: () => props.where })
+
+const where = computed<RecordsFilterGroup | null>({
+  get: () => listWhere.value,
+  set: (v) => {
+    if (props.where !== undefined) emit('update:where', v)
+    else listWhere.value = v
+  }
+})
+
+const filtersRef = ref<{ openFilter: () => void } | null>(null)
+function openFilter() {
+  filtersRef.value?.openFilter()
+}
 
 const statusField = computed(() =>
   fieldSettings.value?.fields.find(f => f.column === 'status') ?? null
@@ -116,6 +148,7 @@ const showEmpty = computed(() =>
 
       <div class="flex-1 overflow-y-auto p-4 space-y-4">
         <RecordsFilters
+          ref="filtersRef"
           v-model:q="q"
           v-model:status="status"
           v-model:where="where"
@@ -123,6 +156,15 @@ const showEmpty = computed(() =>
           :fields="fieldSettings?.fields ?? []"
           :type-label="typeLabel"
           :type-key="typeKey"
+          :modal="filterModal"
+          @save="(filter, name) => emit('filterSave', filter, name)"
+          @save-as="(filter, name) => emit('filterSaveAs', filter, name)"
+        />
+
+        <slot
+          name="below-filters"
+          :fields="fieldSettings?.fields ?? []"
+          :open-filter="openFilter"
         />
 
         <UAlert

@@ -1,8 +1,9 @@
 // Filter builder helpers (RecordsFilterModal): the fields a filter can name,
-// the empty rule for a field and operator, and whether a tree is complete
-// enough to save.
+// the empty rule for a field and operator, whether a tree is complete enough
+// to save, and a name a tree suggests for itself.
 import {
   isRecordsFilterGroup,
+  recordsFilterOpLabel,
   recordsFilterOpsFor,
   recordsFilterValueShape,
   RECORDS_FILTER_INTRINSIC_KINDS,
@@ -27,6 +28,13 @@ export interface RecordsFilterField {
   filterOps?: RecordsFilterExtraOp[]
   /** tags fields: GET endpoint answering `?q=` with the tags in use, `{ tags: string[] }`. */
   suggestUrl?: string | null
+}
+
+/** The builder's naming options a list page can pass through (RecordsFilterModal props). */
+export interface RecordsFilterModalOptions {
+  named?: boolean
+  name?: string
+  saveAsLabel?: string
 }
 
 const INTRINSIC_LABELS: Record<string, string> = {
@@ -98,4 +106,49 @@ export function recordsFilterComplete(group: RecordsFilterGroup): boolean {
   return group.rules.every(node => isRecordsFilterGroup(node)
     ? node.rules.length > 0 && recordsFilterComplete(node)
     : ruleComplete(node))
+}
+
+// Fields whose values are ids, which a name can't show readably.
+const ID_VALUED_KINDS = new Set(['user_select', 'connection', 'ref'])
+// Operators that read as "<field>: <values>".
+const PLAIN_OPS = new Set(['is', 'any_of', 'all_of', 'contains', 'eq', 'on', 'under'])
+const SUGGESTED_NAME_MAX = 60
+
+function firstRule(group: RecordsFilterGroup): RecordsFilterRule | null {
+  for (const node of group.rules) {
+    const rule = isRecordsFilterGroup(node) ? firstRule(node) : node
+    if (rule) return rule
+  }
+  return null
+}
+
+/** A short name for a filter from its first rule, e.g. "Tags: newsletter"; '' when there's none. */
+export function recordsFilterSuggestedName(group: RecordsFilterGroup, fields: RecordsFilterField[]): string {
+  const rule = firstRule(group)
+  const field = rule ? fields.find(f => f.key === rule.field) : null
+  if (!rule || !field) return ''
+  const op = recordsFilterOpLabel(rule.op, field)
+  const show = (v: unknown): string => {
+    if (typeof v === 'boolean') return v ? 'Yes' : 'No'
+    if (typeof v !== 'string' && typeof v !== 'number') return ''
+    return field.options?.[String(v)]?.label ?? String(v)
+  }
+  let values: string[] = []
+  const shape = recordsFilterValueShape(rule.op)
+  if (shape === 'choices') {
+    const params = field.filterOps?.find(o => o.op === rule.op)?.params ?? []
+    const chosen = (rule.value ?? {}) as Record<string, unknown>
+    values = params.map(p => p.choices.find(c => c.value === chosen[p.key])?.label ?? '')
+  } else if (!ID_VALUED_KINDS.has(field.kind)) {
+    if (shape === 'list' && Array.isArray(rule.value)) values = rule.value.map(show)
+    else if (shape === 'range' && Array.isArray(rule.value)) values = [rule.value.map(show).join(' – ')]
+    else if (shape === 'single') values = [show(rule.value)]
+  }
+  const text = values.filter(Boolean).join(', ')
+  let name: string
+  if (shape === 'none') name = `${field.label} ${op}`
+  else if (!text) name = field.label
+  else if (shape === 'choices') name = `${field.label} ${op}: ${text}`
+  else name = PLAIN_OPS.has(rule.op) ? `${field.label}: ${text}` : `${field.label} ${op} ${text}`
+  return name.length > SUGGESTED_NAME_MAX ? `${name.slice(0, SUGGESTED_NAME_MAX - 1)}…` : name
 }

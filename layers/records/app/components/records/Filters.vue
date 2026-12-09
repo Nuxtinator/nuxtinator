@@ -4,10 +4,12 @@
 // typing doesn't fire a request per keystroke. The status select appears
 // only when the type has a status field. Every other field is filtered
 // through the filter builder behind the "Filter · N" button, whose tree
-// (rules and groups, all or any) is `where`.
+// (rules and groups, all or any) is `where`. `modal` passes the builder's
+// naming options through; its saves are also emitted with the name.
 import { recordsFilterRuleCount } from '#records'
 import type { RecordsFilterGroup } from '#records/client'
 import type { RecordsFieldSetting } from '../../utils/field-kinds'
+import type { RecordsFilterModalOptions } from '../../utils/filter-builder'
 
 const props = defineProps<{
   statusField: RecordsFieldSetting | null
@@ -16,6 +18,13 @@ const props = defineProps<{
   typeLabel?: string
   /** The type's key, for tags fields' suggestions. */
   typeKey?: string
+  /** The filter builder's `named`, `name` and `saveAsLabel`. */
+  modal?: RecordsFilterModalOptions
+}>()
+
+const emit = defineEmits<{
+  save: [filter: RecordsFilterGroup | null, name: string]
+  saveAs: [filter: RecordsFilterGroup, name: string]
 }>()
 
 const q = defineModel<string>('q', { default: '' })
@@ -61,10 +70,18 @@ function tagSuggestUrl(fieldKey: string): string | null {
   return props.typeKey ? `/api/records/entries/${props.typeKey}/tags?field=${encodeURIComponent(fieldKey)}` : null
 }
 
-function onFilterSave(filter: RecordsFilterGroup | null) {
+function onFilterSave(filter: RecordsFilterGroup | null, name: string) {
   where.value = filter
   filterOpen.value = false
+  emit('save', filter, name)
 }
+
+function onFilterSaveAs(filter: RecordsFilterGroup, name: string) {
+  filterOpen.value = false
+  emit('saveAs', filter, name)
+}
+
+defineExpose({ openFilter: () => { filterOpen.value = true } })
 </script>
 
 <template>
@@ -100,7 +117,9 @@ function onFilterSave(filter: RecordsFilterGroup | null) {
       :fields="fields"
       :filter="where"
       :tag-suggest-url="tagSuggestUrl"
+      v-bind="modal ?? {}"
       @save="onFilterSave"
+      @save-as="onFilterSaveAs"
     />
   </div>
 </template>

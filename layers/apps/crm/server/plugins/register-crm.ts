@@ -2,9 +2,11 @@ import { registerPermissions } from '#core/server/utils/permissions-registry'
 import { registerDefaultGrants } from '#core/server/utils/default-grants-registry'
 import { registerApp } from '#core/server/utils/app-registry'
 import { registerNavItem } from '#core/server/utils/nav-registry'
+import { registerUserSetting } from '#core/server/utils/settings-registry'
 import { registerRecordType, registerRecordsClosingHook, registerRecordsLinkResolver, registerRecordsPatchGuard, registerRecordsStorageDriver } from '#records/server'
 import { CRM_PERMISSIONS, CRM_PERMISSION_META, CRM_DEFAULT_GRANTS } from '../../app/utils/permissions'
 import { contactsManifest } from '../../app/utils/manifests/contacts'
+import { CRM_CONTACT_FILTERS_KEY, CRM_CONTACT_FILTERS_NAMESPACE, parseCrmContactFilters, type CrmContactFilter } from '../../app/utils/contact-filters'
 import { consentPurposesForUnsubscribe, registerCrmChannelType, registerCrmConsentPurpose } from '../utils/crm-registry'
 import { channelStorageDriver } from '../utils/channel-storage'
 import { revokeConsentClosingHook } from '../utils/consent-on-close'
@@ -33,6 +35,14 @@ export default defineNitroPlugin(() => {
     icon: 'i-lucide-users',
     requiredPermission: 'crm.contacts.read',
     order: 10
+  })
+
+  registerUserSetting<CrmContactFilter[]>({
+    namespace: CRM_CONTACT_FILTERS_NAMESPACE,
+    key: CRM_CONTACT_FILTERS_KEY,
+    default: [],
+    perOrg: true,
+    parse: parseCrmContactFilters
   })
 
   registerRecordType(contactsManifest)

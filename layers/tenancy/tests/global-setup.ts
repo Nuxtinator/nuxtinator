@@ -39,8 +39,8 @@ const hooks = createTest({
       '/api/test-tenancy-framed/rule': { headers: { 'Content-Security-Policy': 'frame-ancestors https://embedder.example' } }
     },
     nitro: {
-      // A host app's org rules and `org.updated` listener.
-      plugins: [resolve(FIXTURES, 'host-org-rules.ts')],
+      // A host app's org rules and `org.updated` listener, and user settings.
+      plugins: [resolve(FIXTURES, 'host-org-rules.ts'), resolve(FIXTURES, 'user-settings.ts')],
       handlers: [{ route: '/api/test-tenancy-framed/:how', handler: resolve(FIXTURES, 'framed.ts') }],
       replace: {
         'process.env.NODE_ENV': JSON.stringify('development')

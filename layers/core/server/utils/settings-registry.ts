@@ -61,9 +61,40 @@ export function getRegisteredSetting(namespace: string, key: string): SettingDef
   return _settings.get(settingId(namespace, key)) ?? null
 }
 
+// A setting that belongs to one user (`core_user_settings`). Kept apart from
+// org and host settings so the user-facing routes can only ever reach these.
+// `perOrg` keeps a separate value per org with tenancy; otherwise one value
+// follows the user into every org. Without tenancy both are one value per user.
+export interface UserSettingDef<T = unknown> extends SettingDef<T> {
+  perOrg?: boolean
+}
+
+const _userSettings = new Map<string, UserSettingDef>()
+
+export function registerUserSetting<T>(def: UserSettingDef<T>): void {
+  if (!def || typeof def.namespace !== 'string' || def.namespace.length === 0) return
+  if (typeof def.key !== 'string' || def.key.length === 0) return
+  const id = settingId(def.namespace, def.key)
+  if (_userSettings.has(id)) {
+    console.warn(`[settings-registry] duplicate user setting "${id}" ignored — first registration wins`)
+    return
+  }
+  _userSettings.set(id, def as UserSettingDef)
+}
+
+export function getRegisteredUserSettings(namespace?: string): UserSettingDef[] {
+  const all = [..._userSettings.values()]
+  return namespace ? all.filter(s => s.namespace === namespace) : all
+}
+
+export function getRegisteredUserSetting(namespace: string, key: string): UserSettingDef | null {
+  return _userSettings.get(settingId(namespace, key)) ?? null
+}
+
 export function __resetSettingsRegistryForTests(): void {
   if (process.env.NODE_ENV === 'production') {
     throw new Error('__resetSettingsRegistryForTests is not callable in production')
   }
   _settings.clear()
+  _userSettings.clear()
 }

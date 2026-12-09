@@ -127,6 +127,20 @@ export interface CoreHostSettingsTable {
   updated_at: ColumnType<Date, string | undefined, string>
 }
 
+// Per-user settings store: a user's own overrides of settings registered with
+// `registerUserSetting()`, read and written through `getUserSetting` /
+// `setUserSetting` (user-settings.ts). With tenancy a nullable `org_id` holds
+// the org of a per-org setting; the store reaches it with raw SQL, so it is
+// absent from this type.
+export interface CoreUserSettingsTable {
+  id: Generated<string>
+  user_id: string
+  namespace: string
+  key: string
+  value: ColumnType<unknown, unknown, unknown>
+  updated_at: ColumnType<Date, string | undefined, string>
+}
+
 // Per-user additive permission grants — effective perms = role perms ∪ these
 // rows (see rbac + the tenant kernels). `permission` is a slug; the runtime
 // permissions registry decides whether a stored slug still grants anything.
@@ -253,6 +267,7 @@ export interface CoreDatabase extends MailDatabase {
   notifications: NotificationsTable
   core_settings: CoreSettingsTable
   core_host_settings: CoreHostSettingsTable
+  core_user_settings: CoreUserSettingsTable
   user_permission_grants: UserPermissionGrantsTable
   sessions: SessionsTable
   invites: InvitesTable

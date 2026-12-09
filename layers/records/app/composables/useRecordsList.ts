@@ -1,8 +1,9 @@
 // List state for one record type, bound to the URL query (q, status, where,
 // sort, dir, page) so views are shareable and survive reloads. `where` is a
 // JSON-encoded filter tree (RecordsFilterGroup); `status` stays its own param
-// and is sent as a field filter beside it. Every query change triggers a
-// refetch; stale responses are dropped.
+// and is sent as a field filter beside it. A page that keeps the filter itself
+// passes `opts.where`, which replaces the URL's whenever it returns other than
+// undefined. Every query change triggers a refetch; stale responses are dropped.
 
 import type { MaybeRefOrGetter } from 'vue'
 import type { RecordsFilterGroup } from '../../client/filters'
@@ -21,7 +22,10 @@ export interface RecordListItem {
 
 export const RECORDS_LIST_PAGE_SIZE = 25
 
-export function useRecordsList(typeKey: MaybeRefOrGetter<string>) {
+export function useRecordsList(
+  typeKey: MaybeRefOrGetter<string>,
+  opts: { where?: () => RecordsFilterGroup | null | undefined } = {}
+) {
   const route = useRoute()
   const router = useRouter()
 
@@ -58,6 +62,8 @@ export function useRecordsList(typeKey: MaybeRefOrGetter<string>) {
 
   const where = computed<RecordsFilterGroup | null>({
     get: () => {
+      const given = opts.where?.()
+      if (given !== undefined) return given
       const raw = queryString('where')
       if (!raw) return null
       try {
@@ -136,7 +142,7 @@ export function useRecordsList(typeKey: MaybeRefOrGetter<string>) {
   }
 
   watch(
-    () => [toValue(typeKey), q.value, status.value, queryString('where'), sort.value, dir.value, page.value],
+    () => [toValue(typeKey), q.value, status.value, JSON.stringify(where.value), sort.value, dir.value, page.value],
     () => {
       refresh()
     },

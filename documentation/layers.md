@@ -454,6 +454,34 @@ registerAdminSection({
 
 `/admin/...` routes don't get the `@<slug>` prefix — they're host-admin tooling.
 
+### Settings
+
+A layer keeps its settings in core's settings store instead of a table of its own. Code declares each setting and its default from the layer's Nitro plugin; the database holds only values someone chose, and reads merge the two through `defineSettings`. A row whose setting isn't registered is ignored, writing a setting that isn't registered throws, and `parse` normalizes values on read and write. There are three scopes, each with its own table:
+
+| Scope | Declare | Read / write / reset | Table |
+|---|---|---|---|
+| Org (the deployment, in single mode) | `registerSetting` | `getSetting` / `setSetting` / `clearSetting` | `core_settings` |
+| Deployment | `registerSetting` | `getHostSetting` / `setHostSetting` / `clearHostSetting` | `core_host_settings` |
+| One user | `registerUserSetting` | `getUserSetting` / `setUserSetting` / `clearUserSetting` | `core_user_settings` |
+
+The first two are in `#core/server/utils/settings-store`; user settings are in `#core/server/utils/user-settings`, declared through their own registry so the user-facing routes can only ever reach them:
+
+```ts
+import { registerUserSetting } from '#core/server/utils/settings-registry'
+
+registerUserSetting<string[]>({
+  namespace: 'tasks',
+  key: 'pinned_projects',
+  default: [],
+  perOrg: true, // one value per org; leave it out for one value that follows the user into every org
+  parse: v => Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 20) : []
+})
+```
+
+- **Per org or per user.** With tenancy a `perOrg` setting has one value per user per org, kept under the transaction's org, and needs a transaction with an org; any other has one value per user in every org. Without tenancy both are one value per user.
+- **Transactions.** RLS shows a row only to its user (`app.current_user`) and an org row only in its org, so read and write inside a handler of either tenant kernel, which set both.
+- **From the browser.** A signed-in user reads and writes their own registered settings at `GET` / `PUT { value }` / `DELETE /api/me/settings/<namespace>/<key>` (values up to 64 KB; `PUT` returns the value as `parse` stored it, `DELETE` the default). The routes take the session only: an OAuth token gets 403. In a component, `useUserSetting<T>(namespace, key)` returns `value` (undefined until loaded), `save(v)`, `reset()` and `pending`, and refetches when the org changes.
+
 ### Personal apps
 
 An app whose data belongs to each user, not to an org (a personal list, location sharing between people in different orgs), is a personal app. It is the same in every org and is turned on per user.
