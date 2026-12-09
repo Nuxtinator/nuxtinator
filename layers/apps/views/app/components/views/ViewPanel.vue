@@ -1027,6 +1027,12 @@ function onTabFilter(filter: RecordsFilterGroup | null) {
 }
 
 const viewFilterOpen = ref(false)
+// The record type's tags fields suggest the tags in use; the view's own take free text.
+function tagSuggestUrl(fieldKey: string): string | null {
+  if (!view.value || viewFields.value.some(f => f.key === fieldKey)) return null
+  return `/api/records/entries/${view.value.recordTypeKey}/tags?field=${encodeURIComponent(fieldKey)}`
+}
+
 async function onViewFilter(filter: RecordsFilterGroup | null) {
   const saved = await patchView({ definition: { filter: filter ?? undefined } }, 'Failed to save the view filter')
   if (saved) viewFilterOpen.value = false
@@ -1761,13 +1767,14 @@ const menuItems = computed(() => {
       @save="onTabSave"
     />
 
-    <ViewsFilterModal
+    <RecordsFilterModal
       v-if="view"
       v-model:open="viewFilterOpen"
       :title="isOwner ? 'Filter for every tab' : 'This view\'s filter'"
       :fields="allFields"
       :filter="view.definition.filter ?? null"
       :readonly="!isOwner"
+      :tag-suggest-url="tagSuggestUrl"
       :saving="saving"
       @save="onViewFilter"
     />

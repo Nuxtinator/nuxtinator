@@ -3,7 +3,8 @@
 // (`RecordsListOpts.where`) and the views filter builder edits it. Rules
 // address a record's own fields; `@me` in a people rule means whoever is
 // looking. The operator catalog below decides which operators each field
-// kind offers, on the server and in the builder alike.
+// kind offers, on the server and in the builder alike. A storage driver may
+// add operators of its own to its fields (`RecordsFilterExtraOp`).
 
 export type RecordsFilterOp =
   | 'is'
@@ -27,14 +28,32 @@ export type RecordsFilterOp =
   | 'gt'
   | 'under'
 
+/** A kernel operator, or one a field's storage driver adds. */
+export type RecordsFilterRuleOp = RecordsFilterOp | (string & {})
+
 export interface RecordsFilterRule {
   field: string
-  op: RecordsFilterOp
+  op: RecordsFilterRuleOp
   /**
    * A scalar for single-value ops, a list for any/none/all of, [from, to] for
-   * between, a number of days for next_days.
+   * between, a number of days for next_days, and for a driver's operator an
+   * object holding one choice per param.
    */
   value?: unknown
+}
+
+/**
+ * An operator a storage driver adds to its fields, e.g. an address field's
+ * consent. Its value is an object with one of the listed choices per param.
+ */
+export interface RecordsFilterExtraOp {
+  op: string
+  label: string
+  params: Array<{
+    key: string
+    label: string
+    choices: Array<{ value: string, label: string }>
+  }>
 }
 
 export interface RecordsFilterGroup {
@@ -77,8 +96,9 @@ export const RECORDS_FILTER_OP_LABELS: Record<RecordsFilterOp, string> = {
   under: 'is anywhere under'
 }
 
-// What each op's value is: none, one value, a list, or a [from, to] pair.
-export type RecordsFilterValueShape = 'none' | 'single' | 'list' | 'range'
+// What each op's value is: none, one value, a list, a [from, to] pair, or
+// (a driver's operator) an object of chosen params.
+export type RecordsFilterValueShape = 'none' | 'single' | 'list' | 'range' | 'choices'
 
 export const RECORDS_FILTER_VALUE_SHAPE: Record<RecordsFilterOp, RecordsFilterValueShape> = {
   is: 'single',
@@ -101,6 +121,16 @@ export const RECORDS_FILTER_VALUE_SHAPE: Record<RecordsFilterOp, RecordsFilterVa
   lt: 'single',
   gt: 'single',
   under: 'single'
+}
+
+/** Whether `op` is one of the kernel's own operators. */
+export function isRecordsKernelFilterOp(op: string): op is RecordsFilterOp {
+  return Object.hasOwn(RECORDS_FILTER_VALUE_SHAPE, op)
+}
+
+/** The value shape of any operator; a driver's operators take choices. */
+export function recordsFilterValueShape(op: string): RecordsFilterValueShape {
+  return isRecordsKernelFilterOp(op) ? RECORDS_FILTER_VALUE_SHAPE[op] : 'choices'
 }
 
 /** Filterable record columns every type has, whatever its fields. */
@@ -151,11 +181,23 @@ export function recordsFilterOps(kind: string): RecordsFilterOp[] {
 
 /**
  * The operators `field` offers: its kind's, plus "is anywhere under" on the
- * parent field of a hierarchy, which matches at any depth.
+ * parent field of a hierarchy, which matches at any depth, plus any its
+ * storage driver adds.
  */
-export function recordsFilterOpsFor(field: { kind: string, hierarchy?: string | null }): RecordsFilterOp[] {
-  const ops = recordsFilterOps(field.kind)
-  return field.kind === 'connection' && field.hierarchy === 'parent' ? [...ops, 'under'] : ops
+export function recordsFilterOpsFor(field: {
+  kind: string
+  hierarchy?: string | null
+  filterOps?: RecordsFilterExtraOp[] | null
+}): RecordsFilterRuleOp[] {
+  const ops: RecordsFilterRuleOp[] = recordsFilterOps(field.kind)
+  const withUnder = field.kind === 'connection' && field.hierarchy === 'parent' ? [...ops, 'under'] : ops
+  return [...withUnder, ...(field.filterOps ?? []).map(o => o.op)]
+}
+
+/** An operator's label, a driver's own from `field` when it isn't the kernel's. */
+export function recordsFilterOpLabel(op: string, field?: { filterOps?: RecordsFilterExtraOp[] | null } | null): string {
+  if (isRecordsKernelFilterOp(op)) return RECORDS_FILTER_OP_LABELS[op]
+  return field?.filterOps?.find(o => o.op === op)?.label ?? op
 }
 
 /** The number of rules in a tree, counting into groups. */

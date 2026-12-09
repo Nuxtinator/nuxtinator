@@ -9,6 +9,7 @@ import type { Database } from '#core/server/database/schema'
 import type { RecordTypeManifest, RecordsFieldDef, RecordsFieldKind, RecordsFieldOption } from '#records'
 import type { TenantContext } from '#tenant/server'
 import type { RecordsFieldSetting } from './definition-settings'
+import type { RecordsFilterExtraOp } from '../../client/filters'
 
 type Tx = Transaction<Database>
 type Eb = ExpressionBuilder<Database, 'records_entries'>
@@ -141,6 +142,16 @@ export interface RecordsStorageDriver {
   /** Values per record per field key, for the given fields and records. */
   hydrate: (tx: Tx, defs: RecordsFieldSetting[], recordIds: string[]) => Promise<Map<string, Map<string, unknown[]>>>
   filter: (eb: Eb, def: RecordsFieldSetting, cond: RecordsFilterCond, helpers: RecordsFilterHelpers) => Expression<SqlBool>
+  /**
+   * Filter-tree operators the driver adds to `def`, listed after its kind's.
+   * The field settings endpoint serves them, so the filter builder offers them.
+   */
+  filterOps?: (def: RecordsFieldSetting) => RecordsFilterExtraOp[]
+  /**
+   * Compiles a rule with one of `filterOps`' operators. `value` holds a string
+   * for every declared param; the driver checks them and 400s on bad ones.
+   */
+  filterOp?: (eb: Eb, def: RecordsFieldSetting, op: string, value: Record<string, string>, helpers: RecordsFilterHelpers) => Expression<SqlBool>
   /** Free-text search over the driver's values, ORed with the name match. */
   search?: (eb: Eb, pattern: string) => Expression<SqlBool>
   /** Validates (and may normalize) one patch item; throws a 400 on bad input. */

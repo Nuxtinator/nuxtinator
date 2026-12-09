@@ -17,9 +17,12 @@ export { RECORDS_PERMISSIONS, RECORDS_PERMISSION_META } from './permissions'
 // The filter tree's runtime helpers, importable from '#records' in client code.
 export {
   isRecordsFilterGroup,
+  isRecordsKernelFilterOp,
+  recordsFilterOpLabel,
   recordsFilterOps,
   recordsFilterOpsFor,
   recordsFilterRuleCount,
+  recordsFilterValueShape,
   RECORDS_FILTER_INTRINSIC_KINDS,
   RECORDS_FILTER_MAX_DEPTH,
   RECORDS_FILTER_ME,

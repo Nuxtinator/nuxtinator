@@ -1,16 +1,16 @@
 <script setup lang="ts">
 // Channel-field editor for the record detail page: one row per linked
-// address with primary star, label badge, verified icon, consent badge
-// (click opens the consent panel), inline edit, and remove — plus an
-// add-entry form. When the caller lacks edit capability the widget renders
-// read-only: no add/edit/remove/primary controls, a static star marks the
+// address with primary star, label badge, verified icon and inline edit,
+// then at the row's end the consent badges (click opens the consent panel)
+// and remove — plus an add-entry form. When the caller lacks edit
+// capability the widget renders read-only: no add/edit/remove/primary controls, a static star marks the
 // primary entry, and the consent panel opens without grant/revoke buttons.
 // Mutations go through the record channel routes and emit 'refresh' so the
 // page refetches the record; the consent overview is fetched here once and
 // reloaded after changes.
 import type { CrmChannelEntry } from '#crm'
 import type { RecordsFieldSetting } from '#records/client'
-import type { CrmChannelConsentInfo } from '../../composables/useCrmChannels'
+import type { CrmChannelConsentInfo, CrmConsentPurposeInfo } from '../../composables/useCrmChannels'
 
 const props = defineProps<{
   recordId: string
@@ -40,11 +40,13 @@ const { addChannel, updateChannel, removeChannel, fetchConsent } = useCrmChannel
 // --- Consent badges ---------------------------------------------------------
 
 const consentByChannel = ref<Record<string, CrmChannelConsentInfo>>({})
+const consentPurposes = ref<CrmConsentPurposeInfo[]>([])
 
 async function loadConsent() {
   try {
     const res = await fetchConsent()
     consentByChannel.value = Object.fromEntries(res.channels.map(c => [c.channelId, c]))
+    consentPurposes.value = res.purposes
   } catch {
     // Badges fall back to "No consent" when the overview can't load.
   }
@@ -227,18 +229,6 @@ function remove(entry: CrmChannelEntry) {
             class="size-4 text-(--ui-success) shrink-0"
           />
         </UTooltip>
-        <button
-          type="button"
-          class="shrink-0"
-          :aria-label="`Consent for ${entry.value}`"
-          @click="openConsent(entry)"
-        >
-          <CrmConsentBadge
-            :consents="consentByChannel[entry.channelId]?.consents ?? []"
-            :suppressed="consentByChannel[entry.channelId]?.suppressed"
-          />
-        </button>
-        <span class="flex-1" />
         <UButton
           v-if="editable"
           icon="i-lucide-pencil"
@@ -248,6 +238,19 @@ function remove(entry: CrmChannelEntry) {
           :aria-label="`Edit ${entry.value}`"
           @click="startEdit(entry)"
         />
+        <span class="flex-1" />
+        <button
+          type="button"
+          class="shrink-0"
+          :aria-label="`Consent for ${entry.value}`"
+          @click="openConsent(entry)"
+        >
+          <CrmConsentBadge
+            :consents="consentByChannel[entry.channelId]?.consents ?? []"
+            :purposes="consentPurposes"
+            :suppressed="consentByChannel[entry.channelId]?.suppressed"
+          />
+        </button>
         <UButton
           v-if="canChangeAddresses"
           icon="i-lucide-x"

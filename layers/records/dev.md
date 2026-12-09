@@ -231,7 +231,9 @@ app/utils/permissions.ts         ← slugs + meta + default grants + #permission
 app/utils/field-kinds.ts         ← client kind dispatcher (renderer component + formatter + filter ops)
 app/composables/useRecords*.ts   ← types, list, record, users, shares, timeline, schema-admin,
                                    permissions-admin, sidebar, org-key (cache key for org-scoped state)
-app/components/records/          ← UI (auto-named Records*); fields/ = one editor per kind; settings/ = builder
+app/utils/filter-builder.ts      ← filter builder helpers (fields a filter names, empty rules, completeness)
+app/components/records/          ← UI (auto-named Records*); fields/ = one editor per kind; settings/ = builder;
+                                   FilterModal / FilterGroupEditor / FilterRuleRow = the filter builder
 app/pages/records/               ← index, [type]/index, [type]/[id], settings/…
 client/                          ← #records/client: field settings, formatters, filters
 server/utils/                    ← kernel: records-registry, definition-settings, record-storage

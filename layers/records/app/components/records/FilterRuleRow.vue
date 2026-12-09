@@ -2,21 +2,21 @@
 // One rule of the filter builder: field, operator, and a value editor that
 // fits the field's kind — options for selects, people (with "Me") for user
 // fields, records for connections, a ref source's targets for refs, dates,
-// numbers, or free text. Changing
-// the field or operator resets the value to that shape's empty value.
+// numbers, or free text; tags suggest the tags in use as you type; a storage
+// driver's operator gets one select per param. Changing the field or operator resets the value to that shape's
+// empty value.
 import {
   RECORDS_FILTER_ME,
-  RECORDS_FILTER_OP_LABELS,
-  RECORDS_FILTER_VALUE_SHAPE,
-  recordsFilterOps,
-  recordsFilterOpsFor
+  recordsFilterOpLabel,
+  recordsFilterOpsFor,
+  recordsFilterValueShape
 } from '#records'
-import type { RecordsFilterOp, RecordsFilterRule } from '#records/client'
-import type { ViewsFilterField } from '../../utils/views-filters'
+import type { RecordsFilterRule, RecordsFilterRuleOp } from '#records/client'
+import type { RecordsFilterField } from '../../utils/filter-builder'
 
 const props = defineProps<{
   rule: RecordsFilterRule
-  fields: ViewsFilterField[]
+  fields: RecordsFilterField[]
   readonly?: boolean
 }>()
 
@@ -27,10 +27,10 @@ const emit = defineEmits<{
 
 const field = computed(() => props.fields.find(f => f.key === props.rule.field) ?? null)
 const ops = computed(() => field.value ? recordsFilterOpsFor(field.value) : [])
-const shape = computed(() => RECORDS_FILTER_VALUE_SHAPE[props.rule.op])
+const shape = computed(() => recordsFilterValueShape(props.rule.op))
 
 const fieldItems = computed(() => props.fields.map(f => ({ label: f.label, value: f.key })))
-const opItems = computed(() => ops.value.map(op => ({ label: RECORDS_FILTER_OP_LABELS[op], value: op })))
+const opItems = computed(() => ops.value.map(op => ({ label: recordsFilterOpLabel(op, field.value), value: op })))
 
 function update(patch: Partial<RecordsFilterRule>) {
   emit('update:rule', { ...props.rule, ...patch })
@@ -39,15 +39,26 @@ function update(patch: Partial<RecordsFilterRule>) {
 function onField(key: string) {
   const next = props.fields.find(f => f.key === key)
   if (!next) return
-  const op = recordsFilterOps(next.kind)[0]!
-  emit('update:rule', viewsEmptyRule(key, op, next.kind))
+  emit('update:rule', recordsEmptyRule(next, recordsFilterOpsFor(next)[0]!))
 }
 
-function onOp(op: RecordsFilterOp) {
+function onOp(op: RecordsFilterRuleOp) {
   if (!field.value) return
-  // A number of days and a date are both one value, but not the same kind.
-  const keep = RECORDS_FILTER_VALUE_SHAPE[op] === shape.value && (op === 'next_days') === (props.rule.op === 'next_days')
-  emit('update:rule', keep ? { ...props.rule, op } : viewsEmptyRule(props.rule.field, op, field.value.kind))
+  // A number of days and a date are both one value, but not the same kind;
+  // a driver's operators each take their own params.
+  const nextShape = recordsFilterValueShape(op)
+  const keep = nextShape === shape.value && nextShape !== 'choices' && (op === 'next_days') === (props.rule.op === 'next_days')
+  emit('update:rule', keep ? { ...props.rule, op } : recordsEmptyRule(field.value, op))
+}
+
+// A driver's operator: one select per declared param.
+const choiceParams = computed(() => field.value?.filterOps?.find(o => o.op === props.rule.op)?.params ?? [])
+function choiceValue(key: string): string | undefined {
+  const v = (props.rule.value as Record<string, unknown> | undefined)?.[key]
+  return typeof v === 'string' && v !== '' ? v : undefined
+}
+function setChoice(key: string, v: string) {
+  update({ value: { ...(props.rule.value as Record<string, string> | undefined), [key]: v } })
 }
 
 // --- value editors -------------------------------------------------------------
@@ -173,6 +184,62 @@ const singleOption = computed<string | undefined>({
   set: v => update({ value: v ?? '' })
 })
 
+// Tags rules suggest the tags in use, most used first; a typed tag that
+// names one in any case picks it, anything else is added as typed.
+const tagSuggestUrl = computed(() => field.value?.kind === 'tags' ? field.value.suggestUrl ?? null : null)
+const tagSearchTerm = ref('')
+const tagSuggestions = ref<string[]>([])
+
+async function loadTags(url: string, q: string): Promise<void> {
+  try {
+    const res = await $fetch<{ tags: string[] }>(url, { query: q ? { q } : {} })
+    if (url === tagSuggestUrl.value && q === tagSearchTerm.value.trim()) tagSuggestions.value = res.tags
+  } catch {
+    // No suggestions on a failed fetch; typed tags still go in.
+  }
+}
+
+watch(tagSuggestUrl, (url) => {
+  tagSuggestions.value = []
+  tagSearchTerm.value = ''
+  if (url && !props.readonly) loadTags(url, '')
+}, { immediate: true })
+
+let tagTimer: ReturnType<typeof setTimeout> | null = null
+watch(tagSearchTerm, (q) => {
+  if (tagTimer) clearTimeout(tagTimer)
+  const url = tagSuggestUrl.value
+  if (!url) return
+  tagTimer = setTimeout(() => loadTags(url, q.trim()), 200)
+})
+onBeforeUnmount(() => {
+  if (tagTimer) clearTimeout(tagTimer)
+})
+
+const tagItems = computed<string[]>(() => {
+  const typed = tagSearchTerm.value.trim().toLowerCase()
+  const out = [...tagSuggestions.value]
+  for (const tag of list.value) {
+    if (!out.includes(tag) && tag.toLowerCase().includes(typed)) out.push(tag)
+  }
+  return out
+})
+
+const tagCreateItem = computed(() => {
+  const typed = tagSearchTerm.value.trim().toLowerCase()
+  if (typed === '' || tagItems.value.some(t => t.toLowerCase() === typed)) return false
+  return { position: 'bottom' as const, when: 'always' as const }
+})
+
+function setTags(values: string[]) {
+  const next: string[] = []
+  for (const raw of values.map(t => t.trim())) {
+    const tag = tagItems.value.find(t => t.toLowerCase() === raw.toLowerCase()) ?? raw
+    if (tag !== '' && !next.includes(tag)) next.push(tag)
+  }
+  list.value = next
+}
+
 const list = computed<string[]>({
   get: () => Array.isArray(props.rule.value) ? props.rule.value.map(String) : [],
   set: v => update({ value: v })
@@ -215,11 +282,29 @@ const booleanValue = computed<boolean>({
       size="sm"
       class="w-36 shrink-0"
       :disabled="readonly"
-      @update:model-value="onOp($event as RecordsFilterOp)"
+      @update:model-value="onOp($event as RecordsFilterRuleOp)"
     />
 
     <div class="flex-1 min-w-40">
       <template v-if="shape === 'none'" />
+
+      <div
+        v-else-if="shape === 'choices'"
+        class="flex items-center gap-2"
+      >
+        <USelect
+          v-for="param in choiceParams"
+          :key="param.key"
+          :model-value="choiceValue(param.key)"
+          :items="param.choices"
+          :placeholder="param.label"
+          :aria-label="param.label"
+          size="sm"
+          class="flex-1"
+          :disabled="readonly"
+          @update:model-value="setChoice(param.key, $event as string)"
+        />
+      </div>
 
       <USelect
         v-else-if="field?.kind === 'boolean'"
@@ -228,6 +313,23 @@ const booleanValue = computed<boolean>({
         size="sm"
         class="w-full"
         :disabled="readonly"
+      />
+
+      <UInputMenu
+        v-else-if="tagSuggestUrl && shape === 'list'"
+        v-model:search-term="tagSearchTerm"
+        :model-value="list"
+        :items="tagItems"
+        multiple
+        ignore-filter
+        open-on-focus
+        :create-item="tagCreateItem"
+        size="sm"
+        placeholder="Type a tag…"
+        class="w-full"
+        :disabled="readonly"
+        @update:model-value="setTags($event as string[])"
+        @create="(tag: string) => setTags([...list, tag])"
       />
 
       <USelectMenu

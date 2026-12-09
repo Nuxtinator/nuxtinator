@@ -92,6 +92,49 @@ describe('filters', () => {
   })
 })
 
+describe('where (filter tree)', () => {
+  it('filters by a tree, ANDed with filters', async () => {
+    const { org, auth } = await createRecordsOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    await createContact(opts, { name: 'test-records Ana', status: 'active', tags: ['donor'] })
+    await createContact(opts, { name: 'test-records Ben', status: 'paused', tags: ['donor', 'board'] })
+    await createContact(opts, { name: 'test-records Cy', status: 'active', tags: ['board'] })
+    await createContact(opts, { name: 'test-records Di', status: 'active' })
+
+    const anyTag = { match: 'any', rules: [
+      { field: 'tags', op: 'any_of', value: ['donor'] },
+      { field: 'name', op: 'contains', value: 'Di' }
+    ] }
+    const res = await list(opts, { where: JSON.stringify(anyTag) })
+    expect(res.items.map(i => i.name).sort()).toEqual(['test-records Ana', 'test-records Ben', 'test-records Di'])
+
+    const both = await list(opts, { where: JSON.stringify(anyTag), filters: JSON.stringify({ status: 'active' }) })
+    expect(both.items.map(i => i.name).sort()).toEqual(['test-records Ana', 'test-records Di'])
+
+    const nested = { match: 'all', rules: [
+      { field: 'status', op: 'is', value: 'active' },
+      { match: 'any', rules: [{ field: 'tags', op: 'all_of', value: ['board'] }, { field: 'tags', op: 'empty' }] }
+    ] }
+    const n = await list(opts, { where: JSON.stringify(nested) })
+    expect(n.items.map(i => i.name).sort()).toEqual(['test-records Cy', 'test-records Di'])
+  })
+
+  it('400s on malformed JSON, a bad tree, an unknown field or an op the field lacks', async () => {
+    const { org, auth } = await createRecordsOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    for (const where of [
+      '{not json',
+      JSON.stringify({ rules: [] }),
+      JSON.stringify({ match: 'all', rules: [{ field: 'bogus', op: 'is', value: 'x' }] }),
+      JSON.stringify({ match: 'all', rules: [{ field: 'name', op: 'consent', value: { purpose: 'marketing', status: 'opt_in' } }] }),
+      JSON.stringify({ match: 'all', rules: [{ field: 'tags', op: 'any_of', value: [] }] })
+    ]) {
+      const err = await list(opts, { where }).catch(e => e)
+      expect(err.statusCode, where).toBe(400)
+    }
+  })
+})
+
 describe('free-text search', () => {
   it('matches record names and linked channel values', async () => {
     const { org, auth } = await createRecordsOrgWith(sql, ['admin'])

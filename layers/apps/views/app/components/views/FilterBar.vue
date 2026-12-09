@@ -37,6 +37,12 @@ const filterOpen = ref(false)
 const filterCount = computed(() => recordsFilterRuleCount(props.view.definition.filter))
 const baseCount = computed(() => recordsFilterRuleCount(props.viewDefinition.filter))
 
+// The record type's tags fields suggest the tags in use; the view's own take free text.
+function tagSuggestUrl(fieldKey: string): string | null {
+  if (props.viewDefinition.fields?.some(f => f.key === fieldKey)) return null
+  return `/api/records/entries/${props.view.recordTypeKey}/tags?field=${encodeURIComponent(fieldKey)}`
+}
+
 function onFilterSave(filter: RecordsFilterGroup | null) {
   emit('definitionFilter', filter)
   filterOpen.value = false
@@ -190,12 +196,14 @@ function toggleSortDir() {
       </template>
     </div>
 
-    <ViewsFilterModal
+    <RecordsFilterModal
       v-model:open="filterOpen"
       :title="canEditDefinition ? 'Filter this tab' : 'This tab\'s filter'"
       :fields="fields"
       :filter="view.definition.filter ?? null"
       :base="viewDefinition.filter ?? null"
+      base-label="The view's filter (applies to every tab)"
+      :tag-suggest-url="tagSuggestUrl"
       :readonly="!canEditDefinition"
       :saving="saving"
       @save="onFilterSave"

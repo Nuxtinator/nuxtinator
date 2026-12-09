@@ -5,7 +5,7 @@
 // bounce/complaint webhooks arrive with sender layers; only manual
 // suppressions are user-clearable.
 
-import type { Selectable, Transaction } from 'kysely'
+import type { RawBuilder, Selectable, SqlBool, Transaction } from 'kysely'
 import { sql } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
@@ -120,6 +120,14 @@ export async function forceClearSuppression(tx: Tx, channelId: string): Promise<
   return Number(result.numUpdatedRows) > 0
 }
 
+// Joins a mail kernel suppression `s` to email channel `c`: active, on the
+// channel's address, and in the kernel's scope for the transaction's org.
+const KERNEL_SUPPRESSION_MATCH = sql`s.address_hash = encode(sha256(convert_to(lower(btrim(c.normalized_value)), 'UTF8')), 'hex')
+     and s.cleared_at is null
+     and (s.scope = 'global'
+       or (s.scope = 'org' and s.org_id = nullif(current_setting('app.current_org', true), '')::uuid)
+       or (s.scope = 'host' and nullif(current_setting('app.current_org', true), '') is null))`
+
 // The mail kernel's own list (bounces and complaints learned from providers)
 // for email channels, as rows shaped like CRM's. Applies the kernel's scope
 // rule for the transaction's org.
@@ -129,12 +137,7 @@ async function kernelSuppressions(tx: Tx, channelIds: string[]): Promise<Map<str
   const res = await sql<{ channel_id: string, id: string, reason: 'hard_bounce' | 'complaint', detail: string | null, source: string | null, created_at: Date }>`
     select distinct on (c.id) c.id as channel_id, s.id, s.reason, s.detail, s.source, s.created_at
     from crm_channels c
-    join mail_suppressions s
-      on s.address_hash = encode(sha256(convert_to(lower(btrim(c.normalized_value)), 'UTF8')), 'hex')
-     and s.cleared_at is null
-     and (s.scope = 'global'
-       or (s.scope = 'org' and s.org_id = nullif(current_setting('app.current_org', true), '')::uuid)
-       or (s.scope = 'host' and nullif(current_setting('app.current_org', true), '') is null))
+    join mail_suppressions s on ${KERNEL_SUPPRESSION_MATCH}
     where c.id in (${sql.join(channelIds)}) and c.channel_type = 'email'
     order by c.id, (s.reason = 'complaint') desc
   `.execute(tx)
@@ -148,6 +151,16 @@ async function kernelSuppressions(tx: Tx, channelIds: string[]): Promise<Map<str
 export async function isSuppressed(tx: Tx, channelId: string): Promise<boolean> {
   if ((await activeSuppression(tx, channelId)) !== undefined) return true
   return (await kernelSuppressions(tx, [channelId])).size > 0
+}
+
+// isSuppressed as a SQL condition on a channel id column, for list filters.
+export function channelSuppressedSql(channelId: RawBuilder<unknown>): RawBuilder<SqlBool> {
+  return sql<SqlBool>`(exists (
+      select 1 from crm_channel_suppressions cs where cs.channel_id = ${channelId} and cs.cleared_at is null
+    ) or exists (
+      select 1 from crm_channels c join mail_suppressions s on ${KERNEL_SUPPRESSION_MATCH}
+      where c.id = ${channelId} and c.channel_type = 'email'
+    ))`
 }
 
 // Batched active-suppression read for overview endpoints — absent key means

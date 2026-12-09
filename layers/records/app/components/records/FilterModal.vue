@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // The filter builder: rules and groups of rules one level deep, each level
 // matching all or any of its children. Edits a draft and saves the whole
-// tree at once; Clear saves no filter. A tab's builder shows the view's base
-// filter read-only above it, since the tab only narrows it. People who can
-// only view see the same modal read-only.
-import { isRecordsFilterGroup, recordsFilterOps, recordsFilterRuleCount } from '#records'
+// tree at once; Clear saves no filter. A `base` filter shows read-only above
+// it (a view's, which a tab only narrows); `readonly` shows the whole modal
+// read-only.
+import { isRecordsFilterGroup, recordsFilterOpsFor, recordsFilterRuleCount } from '#records'
 import type { RecordsFieldSetting, RecordsFilterGroup, RecordsFilterNode, RecordsFilterRule } from '#records/client'
 
 const open = defineModel<boolean>('open', { default: false })
@@ -13,17 +13,22 @@ const props = defineProps<{
   title: string
   fields: RecordsFieldSetting[]
   filter: RecordsFilterGroup | null
-  /** The view's base filter, shown read-only when editing a tab's. */
+  /** A filter this one narrows, shown read-only above it. */
   base?: RecordsFilterGroup | null
+  /** The base filter's caption. */
+  baseLabel?: string
   readonly?: boolean
   saving?: boolean
+  /** Where a tags field's rule gets its suggestions; null leaves it free text. */
+  tagSuggestUrl?: (fieldKey: string) => string | null
 }>()
 
 const emit = defineEmits<{
   save: [filter: RecordsFilterGroup | null]
 }>()
 
-const filterFields = computed(() => viewsFilterFields(props.fields))
+const filterFields = computed(() => recordsFilterFields(props.fields).map(f =>
+  f.kind === 'tags' && props.tagSuggestUrl ? { ...f, suggestUrl: props.tagSuggestUrl(f.key) } : f))
 
 const draft = ref<RecordsFilterGroup>({ match: 'all', rules: [] })
 watch(open, (v) => {
@@ -37,7 +42,7 @@ const MATCH_ITEMS = [
 
 function newRule(): RecordsFilterRule {
   const first = filterFields.value[0]!
-  return viewsEmptyRule(first.key, recordsFilterOps(first.kind)[0]!, first.kind)
+  return recordsEmptyRule(first, recordsFilterOpsFor(first)[0]!)
 }
 
 function addRule(group: RecordsFilterGroup) {
@@ -61,7 +66,7 @@ function removeNode(group: RecordsFilterGroup, index: number) {
   }
 }
 
-const complete = computed(() => viewsFilterComplete(draft.value))
+const complete = computed(() => recordsFilterComplete(draft.value))
 const baseCount = computed(() => recordsFilterRuleCount(props.base))
 
 function save() {
@@ -91,9 +96,9 @@ function clear() {
               name="i-lucide-lock"
               class="size-3.5"
             />
-            The view's filter (applies to every tab)
+            {{ baseLabel ?? 'Also applies' }}
           </p>
-          <ViewsFilterGroupEditor
+          <RecordsFilterGroupEditor
             :group="base"
             :fields="filterFields"
             readonly
@@ -149,7 +154,7 @@ function clear() {
                   @click="draft.rules.splice(i, 1)"
                 />
               </div>
-              <ViewsFilterRuleRow
+              <RecordsFilterRuleRow
                 v-for="(rule, j) in node.rules"
                 :key="j"
                 :rule="rule as RecordsFilterRule"
@@ -168,7 +173,7 @@ function clear() {
                 Add rule
               </UButton>
             </div>
-            <ViewsFilterRuleRow
+            <RecordsFilterRuleRow
               v-else
               :rule="node"
               :fields="filterFields"

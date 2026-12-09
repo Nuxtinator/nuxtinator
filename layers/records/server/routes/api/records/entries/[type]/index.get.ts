@@ -1,7 +1,8 @@
-// GET /api/records/entries/:type?q=&sort=&dir=&limit=&offset=&filters=<json>
+// GET /api/records/entries/:type?q=&sort=&dir=&limit=&offset=&filters=<json>&where=<json>
 // Lists records of a type through the list engine. `filters` is a
 // JSON-encoded object keyed by field key: a bare value filters by equality,
-// an object supports { in, contains, gte, lte }.
+// an object supports { in, contains, gte, lte }. `where` is a JSON-encoded
+// filter tree ({ match, rules }, see #records/client), ANDed with `filters`.
 // Returns { items: RecordSummary[], total } where RecordSummary =
 // { id, name, status, updatedAt, createdAt, assignedTo, data } — `data` is
 // the record's raw jsonb map so list columns for jsonb fields render without
@@ -10,7 +11,7 @@
 
 import { z } from 'zod'
 import { withOrgContext } from '#tenant/server'
-import { listRecords, requireRecordType, requireTypePermission } from '#records/server'
+import { listRecords, requireRecordType, requireTypePermission, type RecordsFilterGroup } from '#records/server'
 
 const Query = z.object({
   q: z.string().optional(),
@@ -18,7 +19,8 @@ const Query = z.object({
   dir: z.enum(['asc', 'desc']).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   offset: z.coerce.number().int().min(0).optional(),
-  filters: z.string().optional()
+  filters: z.string().optional(),
+  where: z.string().optional()
 })
 
 const Filters = z.record(z.string(), z.unknown())
@@ -49,8 +51,18 @@ export default defineEventHandler(async (event) => {
       filters = parsedFilters.data
     }
 
+    let where: unknown[] | undefined
+    if (parsed.data.where) {
+      try {
+        where = [JSON.parse(parsed.data.where)]
+      } catch {
+        throw createError({ statusCode: 400, statusMessage: 'where must be a JSON filter tree' })
+      }
+    }
+
     const { items, total } = await listRecords(tx, ctx, typeKey, {
       filters,
+      where: where as RecordsFilterGroup[] | undefined,
       q: parsed.data.q,
       sort: parsed.data.sort,
       dir: parsed.data.dir,

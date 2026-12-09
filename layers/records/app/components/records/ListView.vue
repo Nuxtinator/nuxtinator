@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Records list for one type: optional sidebar type switcher, search/status
-// filters, sortable table, pagination, and the create modal. List state (q,
-// status, sort, dir, page) lives in the URL via useRecordsList. Rendered by
-// the records app's type pages and by apps that give a type its own home
-// (the crm app's contacts list), which turn the type switcher off.
+// filters with the filter builder, sortable table, pagination, and the create
+// modal. List state (q, status, where, sort, dir, page) lives in the URL via
+// useRecordsList. Rendered by the records app's type pages and by apps that
+// give a type its own home (the crm app's contacts list), which turn the type
+// switcher off.
 import type { RecordsTypeFields } from '../../composables/useRecordsTypes'
 
 const props = withDefaults(defineProps<{
@@ -50,7 +51,7 @@ watch([typeKey, orgKey], async ([key, org]) => {
 
 const {
   items, total, pending, error, page, pageSize,
-  q, status, filters, sort, dir, toggleSort, refresh
+  q, status, where, sort, dir, toggleSort, refresh
 } = useRecordsList(typeKey)
 
 const statusField = computed(() =>
@@ -63,7 +64,7 @@ const sidebarShown = computed(() => props.switcher && switcherAvailable.value)
 const createOpen = ref(false)
 
 const isFiltered = computed(() =>
-  q.value !== '' || status.value !== null || Object.keys(filters.value).length > 0
+  q.value !== '' || status.value !== null || where.value !== null
 )
 const showEmpty = computed(() =>
   !pending.value && total.value === 0 && !isFiltered.value && !error.value && !fieldsError.value
@@ -117,9 +118,11 @@ const showEmpty = computed(() =>
         <RecordsFilters
           v-model:q="q"
           v-model:status="status"
-          v-model:filters="filters"
+          v-model:where="where"
           :status-field="statusField"
           :fields="fieldSettings?.fields ?? []"
+          :type-label="typeLabel"
+          :type-key="typeKey"
         />
 
         <UAlert

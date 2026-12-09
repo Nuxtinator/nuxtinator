@@ -8,7 +8,7 @@ Six tables: `crm_channels` (one row per distinct address, shared by every record
 
 ## How crm plugs into records
 
-- A storage driver for `communication_channel` fields ([server/utils/channel-storage.ts](server/utils/channel-storage.ts)): hydration, filters, search and writes go through the channel service.
+- A storage driver for `communication_channel` fields ([server/utils/channel-storage.ts](server/utils/channel-storage.ts)): hydration, filters, search and writes go through the channel service. It adds a `consent` filter operator to every address field ([server/utils/consent-filter.ts](server/utils/consent-filter.ts)), value `{ purpose, status: 'opt_in' | 'opt_out' | 'none' }`: a record matches when any one of the field's addresses does; a suppressed address (a CRM block or the mail kernel's list, as `isSuppressed`) isn't opted in; `none` means the field has addresses and none of them has a consent row for the purpose. Hidden purposes aren't offered; an unregistered one is a 400.
 - A closing hook ([server/utils/consent-on-close.ts](server/utils/consent-on-close.ts)): closing a contact with a reason flagged `revokesConsent` ("Asked to be removed") revokes every opted-in consent on its addresses.
 - A patch guard ([server/utils/account-link.ts](server/utils/account-link.ts)): a contact linked to a user account takes its name and email addresses from that account, so the record routes refuse to change them.
 - Client registrations ([app/plugins/register-crm-ui.ts](app/plugins/register-crm-ui.ts)): contacts live under `/crm/contacts`, channel fields render through the channel widget, the schema builder picks a channel type for new channel fields, and the records settings page lists channel types.

@@ -1,13 +1,13 @@
 <script setup lang="ts">
-// A read-only rendering of a filter tree, used for the view's base filter
-// inside a tab's filter builder.
+// A read-only rendering of a filter tree, used for the base filter inside
+// the filter builder.
 import { isRecordsFilterGroup } from '#records'
 import type { RecordsFilterGroup } from '#records/client'
-import type { ViewsFilterField } from '../../utils/views-filters'
+import type { RecordsFilterField } from '../../utils/filter-builder'
 
 defineProps<{
   group: RecordsFilterGroup
-  fields: ViewsFilterField[]
+  fields: RecordsFilterField[]
   readonly?: boolean
 }>()
 </script>
@@ -25,13 +25,13 @@ defineProps<{
         v-if="isRecordsFilterGroup(node)"
         class="rounded-md border border-(--ui-border) p-2"
       >
-        <ViewsFilterGroupEditor
+        <RecordsFilterGroupEditor
           :group="node"
           :fields="fields"
           readonly
         />
       </div>
-      <ViewsFilterRuleRow
+      <RecordsFilterRuleRow
         v-else
         :rule="node"
         :fields="fields"

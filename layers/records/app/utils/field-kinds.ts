@@ -8,6 +8,7 @@
 
 import type { RecordsAttachmentValue, RecordsFieldKind, RecordsFieldOption, RecordsLinkValue, RecordsRefValue } from '#records'
 import { recordsStripColorMarks } from '#records/editor'
+import type { RecordsFilterExtraOp } from '../../client/filters'
 
 /** A merged field definition as served by GET /api/records/schema/types/:type/fields. */
 export interface RecordsFieldSetting {
@@ -43,6 +44,8 @@ export interface RecordsFieldSetting {
   readOnly?: boolean
   /** Long text shown as an add button while empty. */
   emptyAsButton?: boolean
+  /** Filter operators the field's storage driver adds (an address field's consent). */
+  filterOps?: RecordsFilterExtraOp[]
 }
 
 /** Section map as served alongside the fields (`sections` in the response). */

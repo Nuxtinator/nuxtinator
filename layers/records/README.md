@@ -12,6 +12,10 @@ A record the system wrote rather than a person has no creator (`created_by` is n
 
 Where a field's values live is decided by its kind (`storageOf` in [app/utils/records-manifest.ts](app/utils/records-manifest.ts)): promoted column, jsonb key, entry rows, user refs, connection edges, attachment rows, or a registered storage driver (`channels`, provided by crm).
 
+## Lists and filters
+
+A type's list page (`RecordsListView`) has a search box, a status select and a "Filter · N" button that opens the filter builder (`RecordsFilterModal`): rules and groups one level deep, each matching all or any, over the record's own columns and every field kind. Views use the same builder for their tabs. The tree lives in the page URL as `?where=<json>` and goes to `GET /api/records/entries/:type?where=<json>`, which compiles it through the list engine (`RecordsListOpts.where`) and ANDs it with `filters`; a malformed tree is a 400. A tags rule suggests the tags already used on records the caller can see (`GET /api/records/entries/:type/tags?field=`). The operators each kind offers are in [client/filters.ts](client/filters.ts); a storage driver may add its own to its fields with `filterOps` / `filterOp` (crm adds an address field's consent), and the field settings endpoint serves them as `filterOps`, so the builder and `records_list_types` offer them.
+
 ## Refs
 
 A `ref` field points at one thing another layer owns, not a record: a task's meeting. It stores the target's id as a jsonb key and names a `source` the owning layer registers with `registerRecordsRefSource({ source, label, resolve, search })`. `resolve` turns ids into `{ label, url }` for the caller (or says a target is hidden); `search` feeds the picker. A ref reads back as `{ id, label, url }`, or `{ id, label: '', hidden: true }` / `{ id, label: '', missing: true }` when the caller can't see the target or it's gone. Writes accept only targets the caller can see; a value the record already holds is left alone. Filters offer is / is not / empty / not empty. `GET /api/records/refs/:source?q=` lists targets for pickers; `?ids=` resolves chosen ones. Ref fields are code-declared only (the schema builder doesn't offer them), usually added to another layer's type with `registerRecordFieldExtension`.
@@ -77,7 +81,7 @@ Server, from a Nitro plugin, via `#records/server`:
 
 - `registerRecordType(manifest)` — a code-declared type. A field marked `readOnly` is set only by system writes: people see its value and their writes to it are refused, on create too. A long text field marked `emptyAsButton` is an add button under the record's main text while empty, instead of an open editor. A manifest may name `permissionPrefix` (its own slug namespace; contacts use `crm.contacts`), `app` (the app whose per-org switch gates its records), `boardsGrantVisibility: false` (opt out of board-granted visibility), and a default `card` layout (with an optional `cover` attachments field). A `user_select` field with `grantsAccess: true` lets the people it names see the record; every people field an admin adds in the schema builder does. A `communication_channel` field with `single: true` holds at most one address. A connection to the type itself with `hierarchy: 'parent'` makes it a tree (see Hierarchies).
 - `registerRecordFieldExtension(typeKey, owner, fields)` — add fields to a type another layer owns.
-- `registerRecordsStorageDriver(driver)` — implement a storage class (hydrate, filter, search, validate, write).
+- `registerRecordsStorageDriver(driver)` — implement a storage class (hydrate, filter, search, validate, write); `filterOps` / `filterOp` add filter-tree operators of its own (see Lists and filters).
 - `registerRecordsClosingHook(fn)` — run when a record closes.
 - `registerRecordsRepeatHook(fn)` — run for each record a repeat copies (see Repeat).
 - `registerRecordsPatchGuard(fn)` — refuse a PATCH through the record route.

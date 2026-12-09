@@ -65,8 +65,9 @@ const FILTER_OPS = [
 
 const filterRule = z.object({
   field: z.string().min(1).max(80).describe('Field key (see records_list_types, and views_list_fields for the view\'s own), or name, status, created_at, updated_at, closed_at.'),
-  op: z.enum(FILTER_OPS),
-  value: z.unknown().optional().describe('One value; a list for any_of / none_of / all_of; [from, to] for between; a number of days for next_days; none for empty / not_empty / past / today / this_week. "@me" in a people field means whoever is looking.')
+  op: z.union([z.enum(FILTER_OPS), z.string().min(1).max(40)])
+    .describe('One of the ops listed on the filter, or an op a field lists under filterOps in records_list_types.'),
+  value: z.unknown().optional().describe('One value; a list for any_of / none_of / all_of; [from, to] for between; a number of days for next_days; none for empty / not_empty / past / today / this_week; for an op from a field\'s filterOps, an object with one choice per param, e.g. { "purpose": "marketing", "status": "opt_in" }. "@me" in a people field means whoever is looking.')
 }).strict()
 
 const filterInnerGroup = z.object({
@@ -79,7 +80,7 @@ const filterInput = z.object({
   rules: z.array(z.union([filterRule, filterInnerGroup])).max(50)
     .describe('Rules, and groups of rules one level deep, e.g. status is open AND (assignee is @me OR assignee is empty).')
 }).strict()
-  .describe('A filter. Ops by field kind: text contains/is/empty; dropdown is/is_not/any_of/none_of/empty; multi-select and tags any_of/all_of/none_of/empty; people is/any_of/none_of/empty; dates on/before/after/between/empty (YYYY-MM-DD), past/today/this_week, next_days (a number of days, today included); numbers eq/lt/gt/between/empty; checkbox is; connections any_of/none_of/empty (record ids); a field naming a record\'s parent (a task\'s parent, or its deliverable) also takes under (one record id: everything below that record, at any depth). Pass { match: "all", rules: [] } to clear it.')
+  .describe('A filter. Ops by field kind: text contains/is/empty; dropdown is/is_not/any_of/none_of/empty; multi-select and tags any_of/all_of/none_of/empty; people is/any_of/none_of/empty; dates on/before/after/between/empty (YYYY-MM-DD), past/today/this_week, next_days (a number of days, today included); numbers eq/lt/gt/between/empty; checkbox is; connections any_of/none_of/empty (record ids); a field naming a record\'s parent (a task\'s parent, or its deliverable) also takes under (one record id: everything below that record, at any depth); fields with filterOps in records_list_types (an email or phone field\'s consent) also take those. Pass { match: "all", rules: [] } to clear it.')
 
 const shareInput = z.boolean().optional()
   .describe('Set true to assign someone who can\'t see the card yet, or to move an existing record under one other people can see; either shares it. Without it the call is refused and says who it would be shared with, so confirm with the user first.')

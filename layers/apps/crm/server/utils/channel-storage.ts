@@ -8,6 +8,7 @@ import type { RecordsStorageDriver } from '#records/server'
 import type { CrmChannelEntry } from '#crm'
 import { getChannelType } from './channel-settings'
 import { claimChannel, findChannel, linkChannel, unlinkChannel } from './channels'
+import { consentFilter, consentFilterOps } from './consent-filter'
 
 function badValue(key: string, message: string): never {
   throw createError({ statusCode: 400, statusMessage: `${key}: ${message}` })
@@ -86,6 +87,10 @@ export const channelStorageDriver: RecordsStorageDriver = {
         return badFilter(def.key, `'${cond.op}' is not supported for channel fields`)
     }
   },
+
+  filterOps: () => consentFilterOps(),
+
+  filterOp: (_eb, def, op, value, helpers) => consentFilter(def, op, value, helpers),
 
   search(eb, pattern) {
     return eb.exists(

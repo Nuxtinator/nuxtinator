@@ -33,11 +33,13 @@ import { anyAncestor } from './ancestors'
 import type { RecordRow } from './record-storage'
 import {
   isRecordsFilterGroup,
+  isRecordsKernelFilterOp,
   recordsFilterOpsFor,
+  recordsFilterValueShape,
   RECORDS_FILTER_INTRINSIC_KINDS,
   RECORDS_FILTER_MAX_DEPTH,
   RECORDS_FILTER_ME,
-  RECORDS_FILTER_VALUE_SHAPE,
+  type RecordsFilterExtraOp,
   type RecordsFilterGroup,
   type RecordsFilterRule
 } from '../../client/filters'
@@ -375,12 +377,11 @@ function filterPredicate(eb: Eb, typeKey: string, def: RecordsFieldSetting, raw:
 
 const MAX_TREE_RULES = 50
 
+// Which ops a field takes is checked per field (recordsFilterOpsFor), since
+// storage drivers add their own.
 const filterRuleSchema = z.object({
   field: z.string().min(1).max(80),
-  op: z.enum([
-    'is', 'is_not', 'any_of', 'none_of', 'all_of', 'contains', 'empty', 'not_empty',
-    'before', 'after', 'on', 'between', 'past', 'today', 'this_week', 'next_days', 'eq', 'lt', 'gt', 'under'
-  ]),
+  op: z.string().min(1).max(40),
   value: z.unknown().optional()
 }).strict()
 
@@ -408,6 +409,11 @@ function resolveTreeDef(defsByKey: Map<string, RecordsFieldSetting>, key: string
     return { ...def, kind: RECORDS_FILTER_INTRINSIC_KINDS[key] ?? def.kind }
   }
   return def
+}
+
+// The operators a driver-backed field's storage driver adds.
+function driverFilterOps(def: RecordsFieldSetting): RecordsFilterExtraOp[] {
+  return getRecordsStorageDriver(def.storage)?.filterOps?.(def) ?? []
 }
 
 function ruleValues(rule: RecordsFilterRule): unknown[] {
@@ -439,10 +445,11 @@ export function parseRecordsFilterGroup(
       if (++count > MAX_TREE_RULES) badTree(`at most ${MAX_TREE_RULES} rules`)
       const def = resolveTreeDef(defsByKey, node.field)
       if (!def) badTree(`unknown field "${node.field}"`)
-      if (!recordsFilterOpsFor(def).includes(node.op)) {
+      const extra = driverFilterOps(def)
+      if (!recordsFilterOpsFor({ ...def, filterOps: extra }).includes(node.op)) {
         badTree(`${node.field}: '${node.op}' is not available for ${def.kind} fields`)
       }
-      const shape = RECORDS_FILTER_VALUE_SHAPE[node.op]
+      const shape = recordsFilterValueShape(node.op)
       if (shape === 'none' && node.value !== undefined) badTree(`${node.field}: '${node.op}' takes no value`)
       if (shape === 'single' && (node.value === undefined || node.value === null || Array.isArray(node.value))) {
         badTree(`${node.field}: '${node.op}' needs one value`)
@@ -452,6 +459,14 @@ export function parseRecordsFilterGroup(
       }
       if (shape === 'range' && (!Array.isArray(node.value) || node.value.length !== 2)) {
         badTree(`${node.field}: '${node.op}' needs a from and a to value`)
+      }
+      if (shape === 'choices') {
+        const params = extra.find(o => o.op === node.op)!.params.map(p => p.key)
+        const value = node.value
+        const ok = typeof value === 'object' && value !== null && !Array.isArray(value)
+          && Object.keys(value).length === params.length
+          && params.every(k => typeof (value as Record<string, unknown>)[k] === 'string')
+        if (!ok) badTree(`${node.field}: '${node.op}' needs { ${params.join(', ')} }`)
       }
     }
   }
@@ -600,6 +615,11 @@ function compileVirtualRule(eb: Eb, vf: RecordsVirtualField, rule: RecordsFilter
 
 function compileRule(eb: Eb, typeKey: string, def: RecordsFieldSetting, rule: RecordsFilterRule, userId: string): Expression<SqlBool> {
   if (rule.op === 'under') return underCond(def, rule.value)
+  if (!isRecordsKernelFilterOp(rule.op)) {
+    const filterOp = getRecordsStorageDriver(def.storage)?.filterOp
+    if (!filterOp) badTree(`${def.key}: '${rule.op}' is not available for ${def.kind} fields`)
+    return filterOp(eb, def, rule.op, rule.value as Record<string, string>, { likePattern, badFilter })
+  }
   switch (def.storage) {
     case 'promoted':
     case 'jsonb':

@@ -52,6 +52,7 @@ import {
   requireRecordUpdate,
   requireTypePermission,
   resolveTypeCapabilities,
+  getRecordsStorageDriver,
   resolveTypePermission,
   runRecordsPatchGuards,
   updateComment,
@@ -244,6 +245,12 @@ function primaryAddresses(record: RecordsHydratedRecord, defs: RecordsFieldSetti
   return out
 }
 
+// Filter operators a field's storage driver adds (an address field's consent), for views filters.
+function filterOpsOf(def: RecordsFieldSetting) {
+  const ops = getRecordsStorageDriver(def.storage)?.filterOps?.(def) ?? []
+  return ops.length > 0 ? { filterOps: ops } : {}
+}
+
 async function lastActivity(tx: Tx, ids: string[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map()
   const rows = await tx
@@ -260,7 +267,7 @@ async function lastActivity(tx: Tx, ids: string[]): Promise<Map<string, string>>
 export const listRecordTypesTool = defineMcpTool({
   name: 'records_list_types',
   title: 'List Record Types',
-  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown, where ==text== highlights in yellow, =={red}text== highlights in another color and {red}text{/red} colors the text (colors: yellow, red, teal, green, purple); records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
+  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown, where ==text== highlights in yellow, =={red}text== highlights in another color and {red}text{/red} colors the text (colors: yellow, red, teal, green, purple); records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. A field\'s filterOps are filter operators it takes beyond its kind\'s (an address field\'s consent), each with the choices its params accept. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
   appId: 'records',
   scope: 'records.read',
   readOnly: true,
@@ -293,6 +300,7 @@ export const listRecordTypesTool = defineMcpTool({
             ...(d.channelType ? { channelType: d.channelType } : {}),
             ...(d.single ? { single: true } : {}),
             ...(d.target ? { target: d.target } : {}),
+            ...filterOpsOf(d),
             ...(d.options
               ? {
                   options: Object.fromEntries(Object.entries(d.options)

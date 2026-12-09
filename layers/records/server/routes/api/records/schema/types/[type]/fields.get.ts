@@ -5,13 +5,19 @@
 // (null unless the type can be closed with a reason), dueField (null unless
 // the type has a due date), fields: [{ key, kind, label, icon, section,
 //   required, hidden, order, options, custom, orphan, channelType, single, target,
-//   hierarchy, reverseKey, source, multiple, column, due }] } sorted by order. `column` and
+//   hierarchy, reverseKey, source, multiple, column, due, filterOps? }] } sorted by order.
+// `filterOps` lists the filter operators the field's storage driver adds. `column` and
 // `statusField` carry the promoted-column flags so clients never infer them
 // from key conventions. Hidden and stale (orphan) fields only appear for
 // schema managers. Permission: org membership.
 
 import { withOrgContext } from '#tenant/server'
-import { closingRulesOf, getRecordTypeFields, requireRecordType } from '#records/server'
+import { closingRulesOf, getRecordsStorageDriver, getRecordTypeFields, requireRecordType, type RecordsFieldSetting } from '#records/server'
+
+function filterOpsOf(f: RecordsFieldSetting) {
+  const ops = getRecordsStorageDriver(f.storage)?.filterOps?.(f) ?? []
+  return ops.length > 0 ? { filterOps: ops } : {}
+}
 
 export default defineEventHandler(async (event) => {
   const typeKey = getRouterParam(event, 'type')!
@@ -44,7 +50,8 @@ export default defineEventHandler(async (event) => {
         default: f.default ?? null,
         due: f.due ?? false,
         readOnly: f.readOnly ?? false,
-        emptyAsButton: f.emptyAsButton ?? false
+        emptyAsButton: f.emptyAsButton ?? false,
+        ...filterOpsOf(f)
       }))
     return {
       sections: type.sections,

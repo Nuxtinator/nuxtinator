@@ -104,7 +104,7 @@ export { listRecords, listRecordsTagValues, requireRecordType, requireAnyRecordT
 export { canOrderRecordsUnder, lockRecordsOrderUnder, placeRecordUnder, recordsOrderedUnder } from '../utils/child-order'
 export type { RecordsListOpts, RecordListItem, RecordsListResult, RecordsVisibilityScope, RecordsVirtualField } from '../utils/list-records'
 export { RECORDS_FILTER_ME, recordsFilterRuleCount } from '../../client/filters'
-export type { RecordsFilterGroup, RecordsFilterNode, RecordsFilterRule, RecordsFilterOp } from '../../client/filters'
+export type { RecordsFilterGroup, RecordsFilterNode, RecordsFilterRule, RecordsFilterOp, RecordsFilterRuleOp, RecordsFilterExtraOp } from '../../client/filters'
 
 export { closingRulesOf, isClosedStatus } from '../utils/closing'
 

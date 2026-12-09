@@ -1,10 +1,11 @@
-// List state for one record type, bound to the URL query (q, status,
-// filters, sort, dir, page) so views are shareable and survive reloads.
-// `filters` is a JSON-encoded object of field-keyed list-engine conditions;
-// `status` stays its own param and merges into it at request time. Every
-// query change triggers a refetch; stale responses are dropped.
+// List state for one record type, bound to the URL query (q, status, where,
+// sort, dir, page) so views are shareable and survive reloads. `where` is a
+// JSON-encoded filter tree (RecordsFilterGroup); `status` stays its own param
+// and is sent as a field filter beside it. Every query change triggers a
+// refetch; stale responses are dropped.
 
 import type { MaybeRefOrGetter } from 'vue'
+import type { RecordsFilterGroup } from '../../client/filters'
 
 /** A list row as served by GET /api/records/entries/:type. */
 export interface RecordListItem {
@@ -55,22 +56,22 @@ export function useRecordsList(typeKey: MaybeRefOrGetter<string>) {
     set: v => setQuery({ status: v || undefined, page: undefined })
   })
 
-  const filters = computed<Record<string, unknown>>({
+  const where = computed<RecordsFilterGroup | null>({
     get: () => {
-      const raw = queryString('filters')
-      if (!raw) return {}
+      const raw = queryString('where')
+      if (!raw) return null
       try {
         const parsed: unknown = JSON.parse(raw)
-        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          return parsed as Record<string, unknown>
+        if (parsed !== null && typeof parsed === 'object' && Array.isArray((parsed as { rules?: unknown }).rules)) {
+          return parsed as RecordsFilterGroup
         }
       } catch {
-        // Malformed hand-edited URLs read as "no filters".
+        // Malformed hand-edited URLs read as "no filter".
       }
-      return {}
+      return null
     },
     set: v => setQuery({
-      filters: Object.keys(v).length > 0 ? JSON.stringify(v) : undefined,
+      where: v && v.rules.length > 0 ? JSON.stringify(v) : undefined,
       page: undefined
     })
   })
@@ -106,8 +107,7 @@ export function useRecordsList(typeKey: MaybeRefOrGetter<string>) {
     if (!key) return
     const id = ++requestId
     pending.value = true
-    const combined: Record<string, unknown> = { ...filters.value }
-    if (status.value) combined.status = status.value
+    const tree = where.value
     try {
       const res = await $fetch<{ items: RecordListItem[], total: number }>(
         `/api/records/entries/${key}`,
@@ -118,7 +118,8 @@ export function useRecordsList(typeKey: MaybeRefOrGetter<string>) {
             dir: dir.value,
             limit: RECORDS_LIST_PAGE_SIZE,
             offset: (page.value - 1) * RECORDS_LIST_PAGE_SIZE,
-            filters: Object.keys(combined).length > 0 ? JSON.stringify(combined) : undefined
+            filters: status.value ? JSON.stringify({ status: status.value }) : undefined,
+            where: tree ? JSON.stringify(tree) : undefined
           }
         }
       )
@@ -135,7 +136,7 @@ export function useRecordsList(typeKey: MaybeRefOrGetter<string>) {
   }
 
   watch(
-    () => [toValue(typeKey), q.value, status.value, queryString('filters'), sort.value, dir.value, page.value],
+    () => [toValue(typeKey), q.value, status.value, queryString('where'), sort.value, dir.value, page.value],
     () => {
       refresh()
     },
@@ -151,7 +152,7 @@ export function useRecordsList(typeKey: MaybeRefOrGetter<string>) {
     pageSize: RECORDS_LIST_PAGE_SIZE,
     q,
     status,
-    filters,
+    where,
     sort,
     dir,
     toggleSort,
