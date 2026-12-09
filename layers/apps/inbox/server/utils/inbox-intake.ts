@@ -12,7 +12,7 @@
 // swallowed and logged. Kernel-style: never imports `db` (inboxWithScopeTx does).
 import type { Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
-import { claimChannel, grantConsent, issueChannelVerificationToken } from '#crm/server'
+import { claimChannel, grantConsent, isRegisteredConsentPurpose, issueChannelVerificationToken } from '#crm/server'
 
 type Tx = Transaction<Database>
 
@@ -26,8 +26,11 @@ export interface InboxIntakeInput {
   bodyHtml?: string | null
   // How the conversation entered the inbox, e.g. 'contact_form', 'helpinator'.
   source: string
-  // Only `true` records a marketing opt-in — consent is never inferred.
+  // Only `true` records an opt-in — consent is never inferred.
   consent?: boolean
+  // The purpose `consent` opts in to; an unregistered one is refused (400).
+  // Unset means `marketing`, and no opt-in while that isn't registered.
+  consentPurpose?: string
   // Normalized ISO alpha-2 (see inboxNormalizeCountry), or null.
   country?: string | null
   ip?: string | null
@@ -69,15 +72,17 @@ export async function inboxRecordIntake(tx: Tx, input: InboxIntakeInput): Promis
   const country = input.country ?? null
 
   const channel = await claimChannel(tx, { channelType: 'email', value: email })
-  // Explicit consent checkbox → a marketing opt-in on the channel, through the
-  // CRM consent kernel (compliance log with the submission's origin as evidence;
+  // Explicit consent checkbox → an opt-in on the channel, through the CRM
+  // consent kernel (compliance log with the submission's origin as evidence;
   // no session, so the actor is null). An opt-out the person made stands
   // against a submission from an unverified address; the message still lands.
-  if (input.consent === true) {
+  const consentPurpose = input.consentPurpose
+    ?? (isRegisteredConsentPurpose('marketing') ? 'marketing' : null)
+  if (input.consent === true && consentPurpose) {
     try {
       await grantConsent(tx, { userId: null }, {
         channelId: channel.id,
-        purpose: 'marketing',
+        purpose: consentPurpose,
         source,
         captureMeta: country ? { country } : {},
         ip: input.ip ?? null,

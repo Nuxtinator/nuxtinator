@@ -45,7 +45,8 @@ never do). "Authenticated" is the mail kernel's `isAuthenticated(mail)`: the rec
 provider's verdict, or the kernel's own DKIM check of the raw message. The inbox reads
 no authentication header itself. Bounces and complaints land on the mail kernel's suppression list (CRM's
 `isSuppressed` includes it); CRM's own event handler turns `unsubscribed` into
-`revokeConsent({userId: null}, purpose 'marketing')`. The inbox's event handler
+`revokeConsent({userId: null}, …)` for the purposes mapped to the mail's stream
+(`marketing` by default). The inbox's event handler
 (`inbox:delivery`, [inbox-delivery.ts](server/utils/inbox-delivery.ts)) only flips
 message state by `ref` in the event's org scope. Outbound gate is
 **`isSuppressed()` only, never `canSend()`**: consent must not block 1:1

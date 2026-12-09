@@ -161,7 +161,9 @@ export const getAddressesTool = defineMcpTool({
           }))
         })
       }
-      const consentPurposes = getRegisteredConsentPurposes().map(p => ({ key: p.key, title: p.title, description: p.description ?? null }))
+      const consentPurposes = getRegisteredConsentPurposes()
+        .filter(p => !p.hidden)
+        .map(p => ({ key: p.key, title: p.title, description: p.description ?? null }))
       return text(`${channels.length} address(es)`, {
         channels,
         consentPurposes,

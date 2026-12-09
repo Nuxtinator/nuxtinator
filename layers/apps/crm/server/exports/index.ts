@@ -7,6 +7,9 @@ export {
   registerCrmChannelType,
   getRegisteredChannelTypes,
   registerCrmConsentPurpose,
+  configureCrmConsentPurpose,
+  unregisterCrmConsentPurpose,
+  isRegisteredConsentPurpose,
   getRegisteredConsentPurposes
 } from '../utils/crm-registry'
 export type { CrmChannelTypeEntry, CrmConsentPurposeMeta } from '../utils/crm-registry'

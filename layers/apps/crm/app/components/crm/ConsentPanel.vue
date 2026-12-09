@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Per-channel consent editor in a slideover: capture context (source select +
 // optional note, applied to the next change), one opt-in/opt-out toggle row
-// per code-registered purpose, and the channel's recent compliance events
+// per code-registered purpose that isn't hidden, and the channel's recent compliance events
 // below. When the caller lacks edit capability the panel is read-only: the
 // capture-context block and grant/revoke buttons give way to plain status
 // badges; state and history stay visible. Reads and writes through the
@@ -65,6 +65,7 @@ watch([open, () => props.channelId], ([isOpen]) => {
 })
 
 const events = computed(() => channel.value?.events ?? [])
+const shownPurposes = computed(() => purposes.value.filter(p => !p.hidden))
 
 function statusOf(purposeKey: string): CrmConsentStatus | null {
   return channel.value?.consents.find(c => c.purpose === purposeKey)?.status ?? null
@@ -162,7 +163,7 @@ async function apply(purposeKey: string, status: CrmConsentStatus) {
 
         <div class="divide-y divide-(--ui-border)">
           <div
-            v-for="purpose in purposes"
+            v-for="purpose in shownPurposes"
             :key="purpose.key"
             class="flex items-center justify-between gap-3 py-3"
           >

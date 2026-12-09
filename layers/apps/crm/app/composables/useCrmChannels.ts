@@ -38,6 +38,7 @@ export interface CrmConsentPurposeInfo {
   key: string
   title: string
   description?: string
+  hidden: boolean
 }
 
 /** Response of GET /api/crm/records/:type/:id/consent. */

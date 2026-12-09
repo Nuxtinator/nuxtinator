@@ -17,7 +17,7 @@ Contacts carry their own slugs (`crm.contacts.*`, plus `crm.access` for the app)
 
 ## Server surface
 
-`#crm/server` exports the channel functions (`claimChannel`, `findChannel`, `linkChannel`, `unlinkChannel`, …), consent (`grantConsent`, `revokeConsent`, `getConsentState`, `getConsentEvents`, `canSend` — **the** delivery gate), suppression, and the channel-type catalog. Register more channel types and consent purposes with `registerCrmChannelType` / `registerCrmConsentPurpose`.
+`#crm/server` exports the channel functions (`claimChannel`, `findChannel`, `linkChannel`, `unlinkChannel`, …), consent (`grantConsent`, `revokeConsent`, `getConsentState`, `getConsentEvents`, `canSend` — **the** delivery gate), suppression, and the channel-type catalog. Register more channel types and consent purposes with `registerCrmChannelType` / `registerCrmConsentPurpose`, and shape the consent purposes with `configureCrmConsentPurpose` / `unregisterCrmConsentPurpose` (see [Consent purposes](#channels-consent-suppression)).
 
 ## MCP tools
 
@@ -43,6 +43,20 @@ export default defineNitroPlugin(() => {
   })
 })
 ```
+
+**Consent purposes.** The layer registers `marketing` and `transactional`; a layer or host adds its own with `registerCrmConsentPurpose(key, { title, description?, hidden?, mailStreams? })`. From any Nitro plugin, in either order relative to this layer's, a host removes a default with `unregisterCrmConsentPurpose('transactional')` or changes one with `configureCrmConsentPurpose(key, { hidden: true })`. A hidden purpose stays valid: consent for it can be recorded and shows in the panel's history, but the consent panel and `crm_get_addresses` don't offer it. A removed purpose is refused by `grantConsent` / `revokeConsent` (400); its earlier events still show, under its key.
+
+```ts
+import { configureCrmConsentPurpose, registerCrmConsentPurpose, unregisterCrmConsentPurpose } from '#crm/server'
+
+export default defineNitroPlugin(() => {
+  unregisterCrmConsentPurpose('marketing')
+  unregisterCrmConsentPurpose('transactional')
+  registerCrmConsentPurpose('news', { title: 'News', mailStreams: ['news'] })
+})
+```
+
+A mail provider's unsubscribe revokes every purpose whose `mailStreams` lists the mail's stream; for a stream no purpose lists, it revokes `marketing` while that is registered, and nothing otherwise. The inbox contact form's consent checkbox opts in to the purpose the form names (`consentPurpose`), else `marketing` while it is registered.
 
 **A person's own opt-out stands.** `verbal`, `form` and `other` (`CRM_STAFF_CONSENT_SOURCES`) are the sources staff record consent under, and the only ones the consent route and `crm_set_consent` accept. A change under any other source is the person's own or a mail provider's: the inbox contact form's `contact_form`, a provider's unsubscribe (`mail`, `mail:<stream>`), a host's signup or unsubscribe page under a source of its choosing. While a (channel, purpose) is opted out under such a source, `grantConsent` refuses an opt-in that names a staff source or none (409, `data.code: 'consent_withdrawn'`); an opt-in under a person-facing source goes through only when the channel is verified, since anyone can type another person's address into a public form. The inbox contact form leaves such an opt-out in place and still takes the message. Staff can record an opt-out at any time. A host's person-facing flow must therefore pass its own source, never one of the three staff ones.
 

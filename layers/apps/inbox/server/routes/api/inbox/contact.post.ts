@@ -14,9 +14,11 @@ const Body = z.object({
   name: z.string().max(300).optional(),
   subject: z.string().max(500).optional(),
   message: z.string().min(1).max(500_000),
-  // An explicit marketing-consent checkbox on the form. Only `true` grants;
+  // An explicit consent checkbox on the form. Only `true` grants;
   // absent/false records nothing (consent is never inferred from submitting).
   consent: z.boolean().optional(),
+  // The CRM consent purpose the checkbox opts in to; defaults to `marketing`.
+  consentPurpose: z.string().min(1).max(41).optional(),
   // ISO 3166-1 alpha-2 or alpha-3; normalized to alpha-2. Anything unknown or
   // malformed becomes null — a bad country never rejects the submission.
   country: z.string().max(64).optional()
@@ -34,7 +36,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid submission', data: parsed.error.flatten() })
   }
-  const { email, name, subject, message, consent } = parsed.data
+  const { email, name, subject, message, consent, consentPurpose } = parsed.data
 
   const created = await inboxWithScopeTx(scope, tx => inboxRecordIntake(tx, {
     email,
@@ -43,6 +45,7 @@ export default defineEventHandler(async (event) => {
     message,
     source: 'contact_form',
     consent,
+    consentPurpose,
     country: inboxNormalizeCountry(parsed.data.country),
     ip: getClientIp(event),
     userAgent: getHeader(event, 'user-agent') ?? null

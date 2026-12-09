@@ -23,8 +23,8 @@ set up under **Admin → Email** in production, Mailpit (`localhost:1025`, UI on
   acknowledgment for new conversations (per-org toggle).
 - **CRM integration**: DKIM/DMARC-authenticated inbound marks the channel
   *verified*; hard bounces/complaints land on the mail kernel's suppression list
-  (blocking future sends); provider unsubscribes flip the channel's marketing
-  consent (CRM's event handler); contact
+  (blocking future sends); provider unsubscribes revoke the channel's consent
+  for the purposes mapped to the mail's stream (CRM's event handler); contact
   chips + create-contact-from-conversation on every thread.
 - **Triage UI**: 3-pane inbox (scope folders / list / thread) with search,
   status strip, assignment, review queue, bulk actions (close / assign / tag a

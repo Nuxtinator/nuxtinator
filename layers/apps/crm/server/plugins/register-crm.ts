@@ -5,7 +5,7 @@ import { registerNavItem } from '#core/server/utils/nav-registry'
 import { registerRecordType, registerRecordsClosingHook, registerRecordsLinkResolver, registerRecordsPatchGuard, registerRecordsStorageDriver } from '#records/server'
 import { CRM_PERMISSIONS, CRM_PERMISSION_META, CRM_DEFAULT_GRANTS } from '../../app/utils/permissions'
 import { contactsManifest } from '../../app/utils/manifests/contacts'
-import { registerCrmChannelType, registerCrmConsentPurpose } from '../utils/crm-registry'
+import { consentPurposesForUnsubscribe, registerCrmChannelType, registerCrmConsentPurpose } from '../utils/crm-registry'
 import { channelStorageDriver } from '../utils/channel-storage'
 import { revokeConsentClosingHook } from '../utils/consent-on-close'
 import { accountLinkPatchGuard } from '../utils/account-link'
@@ -53,17 +53,21 @@ export default defineNitroPlugin(() => {
     description: 'Operational messages tied to the recipient\'s own activity.'
   })
 
-  // An unsubscribe reported by a mail provider revokes marketing consent in
-  // the org the mail came from (an org-owned account's own org, never one an
-  // event names).
+  // An unsubscribe reported by a mail provider revokes the purposes its stream
+  // maps to (consentPurposesForUnsubscribe) in the org the mail came from (an
+  // org-owned account's own org, never one an event names).
   registerMailEventHandler({
     id: 'crm:unsubscribe',
     types: ['unsubscribed'],
     handle: async (event) => {
+      const purposes = consentPurposesForUnsubscribe(event.stream)
+      if (!purposes.length) return
       await txScopeFor(event.orgId)(async (tx) => {
         const channel = await findChannel(tx, { channelType: 'email', value: event.recipient })
         if (!channel) return
-        await revokeConsent(tx, { userId: null }, { channelId: channel.id, purpose: 'marketing', source: event.stream ? `mail:${event.stream}` : 'mail' })
+        for (const purpose of purposes) {
+          await revokeConsent(tx, { userId: null }, { channelId: channel.id, purpose, source: event.stream ? `mail:${event.stream}` : 'mail' })
+        }
       })
     }
   })

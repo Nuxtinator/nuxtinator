@@ -120,6 +120,41 @@ describe('contact form', () => {
     expect(event!.source).toBe('contact_form')
   })
 
+  it('grants the purpose the form names in consentPurpose instead of marketing', async () => {
+    const { org } = await createInboxOrgWith(sql)
+    const apiKey = `test-inbox-key-${randomUUID()}`
+    await setInboxOrgSetting(sql, org.id, 'contact_form_api_key', apiKey)
+    const email = `test-inbox-purpose-${randomUUID().slice(0, 8)}@example.com`
+
+    await $fetch('/api/inbox/contact', {
+      method: 'POST',
+      headers: { 'x-api-key': apiKey },
+      body: { email, message: 'Sign me up', consent: true, consentPurpose: 'transactional' }
+    })
+
+    const rows = await sql`
+      SELECT cc.purpose, cc.status FROM crm_channel_consents cc
+      JOIN crm_channels ch ON ch.id = cc.channel_id WHERE ch.value = ${email}
+    `
+    expect(rows.map(r => [r.purpose, r.status])).toEqual([['transactional', 'opt_in']])
+  })
+
+  it('rejects an unregistered consentPurpose with 400 and stores nothing', async () => {
+    const { org } = await createInboxOrgWith(sql)
+    const apiKey = `test-inbox-key-${randomUUID()}`
+    await setInboxOrgSetting(sql, org.id, 'contact_form_api_key', apiKey)
+    const email = `test-inbox-badpurpose-${randomUUID().slice(0, 8)}@example.com`
+
+    await expect($fetch('/api/inbox/contact', {
+      method: 'POST',
+      headers: { 'x-api-key': apiKey },
+      body: { email, message: 'Sign me up', consent: true, consentPurpose: 'no_such_purpose' }
+    })).rejects.toMatchObject({ statusCode: 400 })
+
+    const rows = await sql`SELECT id FROM crm_channels WHERE value = ${email}`
+    expect(rows).toHaveLength(0)
+  })
+
   it('keeps the person\'s own opt-out against a submission from an unverified address, and still takes the message', async () => {
     const { org } = await createInboxOrgWith(sql)
     const apiKey = `test-inbox-key-${randomUUID()}`

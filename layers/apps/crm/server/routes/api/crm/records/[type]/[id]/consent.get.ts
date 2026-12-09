@@ -2,7 +2,8 @@
 // Consent overview for every channel linked to the record: current
 // per-purpose state, active-suppression flag, and the 20 most recent
 // compliance events per channel — plus the code-registered purpose catalog so
-// capture UIs can offer purposes that have no state rows yet. A channel
+// capture UIs can offer purposes that have no state rows yet (hidden ones are
+// listed for their titles, not to be offered). A channel
 // linked under several fields appears once. Permission: the type evaluator's
 // read answer plus the record-visibility rule.
 
@@ -46,7 +47,7 @@ export default defineEventHandler(async (event) => {
     }
 
     return {
-      purposes: getRegisteredConsentPurposes(),
+      purposes: getRegisteredConsentPurposes().map(p => ({ key: p.key, title: p.title, description: p.description, hidden: p.hidden ?? false })),
       channels: channels.map(c => ({
         channelId: c.channel_id,
         channelType: c.channel_type,
