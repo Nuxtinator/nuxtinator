@@ -23,8 +23,10 @@ export interface RecordsLinkTarget {
   /** The chip or link that was clicked; the card sits under it. */
   el: HTMLElement
   kind: 'record' | 'link'
-  /** An in-app path, or the URL of another site. */
+  /** An in-app path, another path of this site, or the URL of another site. */
   href: string
+  /** Whether `href` is a page of this app, opened by its router. */
+  inApp: boolean
   label: string
   /** For a record: its type key, for the type's icon and name. */
   typeKey?: string
@@ -41,6 +43,11 @@ export function recordsSitePath(href: string): string | null {
   }
 }
 
+/** Whether a link may be opened: a path or URL of this site, or an http(s) or mailto link. */
+export function recordsOpenableHref(href: string): boolean {
+  return !!recordsSitePath(href) || /^(https?:|mailto:)/i.test(href)
+}
+
 /** A chip's label sits inside `label="…"` in the stored Markdown. */
 export const recordsChipLabel = (name: string) => name.replace(/["[\]]/g, '\'')
 
@@ -55,21 +62,27 @@ export function useRecordsRichTextChips(opts: { readonly?: () => boolean } = {})
   const typePath = useRecordsTypePath()
   const { types, ensureTypes } = useRecordsTypes()
   const { searchUsers } = useRecordsUsers()
+  const router = useRouter()
 
-  /** The in-app path for a link on this site, with record paths sent to their type's page. */
+  /**
+   * The in-app path for a link to a page of this app, with record paths sent to
+   * their type's page; null for other sites and for paths the server serves.
+   */
   function appPath(href: string): string | null {
     const path = recordsSitePath(href)
-    const record = path ? RECORD_PATH_RE.exec(path) : null
-    return record ? typePath(record[1]!, record[2]!) : path
+    if (!path) return null
+    const record = RECORD_PATH_RE.exec(path)
+    if (record) return typePath(record[1]!, record[2]!)
+    return router.resolve(path).matched.length ? path : null
   }
 
-  /** Opens a link: this site's pages in the app (a new tab with Cmd/Ctrl), others in a new tab. */
+  /** Opens a link: this app's pages in the app (a new tab with Cmd/Ctrl), others in a new tab. */
   function openHref(href: string, event: MouseEvent) {
     const internal = appPath(href)
     const newTab = event.metaKey || event.ctrlKey
     if (internal) {
       navigateTo(internal, newTab ? { open: { target: '_blank' } } : undefined)
-    } else if (/^(https?:|mailto:)/i.test(href)) {
+    } else if (recordsOpenableHref(href)) {
       window.open(href, '_blank', 'noopener,noreferrer')
     }
   }
@@ -87,13 +100,16 @@ export function useRecordsRichTextChips(opts: { readonly?: () => boolean } = {})
     if (chip && (!typeKey || !id)) return false
     event.preventDefault()
     const href = chip ? typePath(typeKey!, id!) : anchor!.getAttribute('href')!
-    if (event.metaKey || event.ctrlKey) {
+    if (!chip && !recordsOpenableHref(href)) {
+      linkTarget.value = null
+    } else if (event.metaKey || event.ctrlKey) {
       linkTarget.value = null
       openHref(href, event)
     } else if (chip) {
-      linkTarget.value = { el: chip, kind: 'record', href, label: chip.dataset.label || chip.textContent?.replace(/^#/, '') || '', typeKey }
+      linkTarget.value = { el: chip, kind: 'record', href, inApp: true, label: chip.dataset.label || chip.textContent?.replace(/^#/, '') || '', typeKey }
     } else {
-      linkTarget.value = { el: anchor!, kind: 'link', href: appPath(href) ?? href, label: anchor!.textContent?.trim() || href }
+      const inApp = appPath(href)
+      linkTarget.value = { el: anchor!, kind: 'link', href: inApp ?? recordsSitePath(href) ?? href, inApp: !!inApp, label: anchor!.textContent?.trim() || href }
     }
     return true
   }

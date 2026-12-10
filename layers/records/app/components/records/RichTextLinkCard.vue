@@ -24,15 +24,16 @@ const open = computed({
   }
 })
 
-const internal = computed(() => !!props.target && props.target.href.startsWith('/') && !props.target.href.startsWith('//'))
+const sameSite = computed(() => !!props.target?.href.startsWith('/'))
 const type = computed(() => props.target?.typeKey ? types.value.find(t => t.key === props.target!.typeKey) : undefined)
 const icon = computed(() => props.target?.kind === 'record'
   ? type.value?.icon ?? 'i-lucide-hash'
-  : internal.value ? 'i-lucide-link' : /^mailto:/i.test(props.target?.href ?? '') ? 'i-lucide-mail' : 'i-lucide-globe')
+  : sameSite.value ? 'i-lucide-link' : /^mailto:/i.test(props.target?.href ?? '') ? 'i-lucide-mail' : 'i-lucide-globe')
 const absoluteUrl = computed(() => {
   const t = props.target
   if (!t) return ''
-  return internal.value ? new URL(router.resolve(t.href).href, window.location.origin).href : t.href
+  if (t.inApp) return new URL(router.resolve(t.href).href, window.location.origin).href
+  return sameSite.value ? new URL(t.href, window.location.origin).href : t.href
 })
 const caption = computed(() => {
   const t = props.target
@@ -51,7 +52,8 @@ function openHere() {
   const t = props.target
   if (!t) return
   emit('close')
-  if (internal.value) navigateTo(t.href)
+  if (t.inApp) navigateTo(t.href)
+  else if (sameSite.value) window.location.assign(t.href)
   else window.open(t.href, '_blank', 'noopener,noreferrer')
 }
 
@@ -76,7 +78,7 @@ async function copy() {
   <UPopover
     v-model:open="open"
     :reference="target?.el"
-    :content="{ side: 'bottom', align: 'start', sideOffset: 6 }"
+    :content="{ side: 'bottom', align: 'start', sideOffset: 6, onOpenAutoFocus: (e: Event) => e.preventDefault(), onCloseAutoFocus: (e: Event) => e.preventDefault() }"
     :ui="{ content: 'w-80 p-1' }"
   >
     <template #content>
