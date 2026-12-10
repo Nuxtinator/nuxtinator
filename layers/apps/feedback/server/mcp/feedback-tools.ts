@@ -210,7 +210,7 @@ export const listCardsTool = defineMcpTool({
 export const getCardTool = defineMcpTool({
   name: 'feedback_get_card',
   title: 'Read Card',
-  description: 'Read one card in full, as Markdown: its fields, what the person who sent it wrote, the page and device it came from, the conversation with them and the team\'s internal notes (oldest first), the Description, Plan and Testing results, and links to the screenshots and files sent with it or added to it. The person who sent it is not named. The card\'s fields and file links also come back as data, with its column. The file links are signed and work for at least 18 hours without signing in; open one to see the picture. feedback_list_cards shows only a summary of each card.',
+  description: 'Read one card in full, as Markdown: its fields, what the person who sent it wrote, the page and device it came from, the conversation with them and the team\'s internal notes (oldest first), the Description, Plan and Testing results, and links to the screenshots and files sent with it or added to it. The person who sent it is not named. The card\'s fields (Description, Plan and Testing results included) and file links also come back as data, with its column, and the whole Markdown as `markdown`. The file links are signed and work for at least 18 hours without signing in; open one to see the picture. feedback_list_cards shows only a summary of each card.',
   appId: 'feedback',
   scope: 'feedback.read',
   readOnly: true,
@@ -224,7 +224,8 @@ export const getCardTool = defineMcpTool({
         await requireFeedbackItem(ctx.event, tx, tctx, input.card_id)
         return await feedbackItemForAi(tx, tctx, input.card_id, { action: false, submitter: false })
       })
-      return textResult(text, { ...item, column: columnName(item.status) })
+      // Clients that read only structuredContent skip the text, so the Markdown is in the data too.
+      return textResult(text, { ...item, column: columnName(item.status), markdown: text })
     } catch (err) {
       return mcpError(err)
     }

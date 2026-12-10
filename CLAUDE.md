@@ -352,3 +352,4 @@ Database is Postgres via Kysely + `kysely-postgres-js`. Schema composed: core ta
 - Server route handlers that need user identity / permissions use `defineTenantHandler` from `#tenant/server`. In single mode it's just `requireAuth` + a transaction; in multi mode it adds the org context.
 - Run dev/build/test commands from `dev/`, not from the repo root.
 - Never squash, edit, rename or delete a committed migration — add a new one (see [Migrations](#migrations)).
+- Use comments sparingly, in code and specs alike. When one is warranted, keep it to one or two lines saying what the code does and why it's needed. Write it for a reader who knows nothing of the edit: describe the code as it is now, never the change that produced it (no old behavior, nothing "added", "removed", "moved", "now" or "intentionally"), and leave out background and the story of how a bug was found. If a comment needs a paragraph, make the code clearer instead.
