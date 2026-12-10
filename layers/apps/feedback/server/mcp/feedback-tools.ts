@@ -31,7 +31,7 @@ import {
   getFeedbackTeamScope,
   withFeedbackProjectTeams
 } from '../utils/project-teams'
-import { createFeedbackItem } from '../utils/feedback-items'
+import { accountAsSubmitter, createFeedbackItem } from '../utils/feedback-items'
 import { requireFeedbackItem } from '../utils/feedback-item-access'
 import { MESSAGE_CAP, sendFeedbackMessage } from '../utils/feedback-messages'
 import { saveFeedbackDraft } from '../utils/feedback-drafts'
@@ -291,7 +291,7 @@ export const createProjectTool = defineMcpTool({
 export const createCardTool = defineMcpTool({
   name: 'feedback_create_card',
   title: 'Create Card',
-  description: 'Create a card on a project board in the active org. New findings/ideas belong in the default FEEDBACK INBOX column for human triage — only target another column when explicitly asked. Start the description with a "## What happens" section in plain behavior-first language a teammate can read without opening code (when someone does X, Y goes wrong — instead of Z; no function names or jargon there), then "## Why it matters", then "## Technical detail" with file:line evidence. Put the proposed fix as concrete steps in post_meta.plan (not in the description); use post_meta for machine data too (repo, branch, file, line, category, dedupe_key).',
+  description: 'Create a card on a project board in the active org. The card is from the person you act for: they become its sender, so a teammate can answer them in its conversation. New findings/ideas belong in the default FEEDBACK INBOX column for human triage — only target another column when explicitly asked. Start the description with a "## What happens" section in plain behavior-first language a teammate can read without opening code (when someone does X, Y goes wrong — instead of Z; no function names or jargon there), then "## Why it matters", then "## Technical detail" with file:line evidence. Put the proposed fix as concrete steps in post_meta.plan (not in the description); use post_meta for machine data too (repo, branch, file, line, category, dedupe_key).',
   appId: 'feedback',
   scope: 'feedback.write',
   input: z.object({
@@ -317,6 +317,7 @@ export const createCardTool = defineMcpTool({
           projectId: input.project_id,
           type,
           title: input.title.trim(),
+          submitter: await accountAsSubmitter(tx, tctx.userId),
           source: 'mcp',
           meta: rest,
           fields: {

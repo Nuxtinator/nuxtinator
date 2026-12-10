@@ -14,7 +14,7 @@ import {
 } from '../helpers'
 
 interface InboxPage {
-  items: Array<{ id: string, status: string, type: string, unread: boolean, submitter: { email: string | null } | null }>
+  items: Array<{ id: string, status: string, type: string, unread: boolean, submitter: { email: string | null } | null, creator: { id: string, name: string } | null }>
   counts: { open: number, pending: number, in_progress: number, closed: number }
 }
 
@@ -26,7 +26,7 @@ describe('feedback inbox', () => {
   })
 
   async function setup() {
-    const { org, auth } = await createFeedbackOrgWith(sql, ['admin'])
+    const { org, user, auth } = await createFeedbackOrgWith(sql, ['admin'])
     const h = withOrgHeader(auth, org.slug)
     const project = await createTestProject(sql, { org_id: org.id })
     const a = await submitTestFeedback(sql, project.id, { email: 'test-feedback-alpha@example.com', type: 'bug' })
@@ -34,7 +34,7 @@ describe('feedback inbox', () => {
     const c = await submitTestFeedback(sql, project.id, { email: null, type: 'bug' })
     const inbox = (query: Record<string, string> = {}) =>
       $fetch<InboxPage>(`/api/feedback/projects/${project.id}/items`, { query, ...h })
-    return { org, auth, h, project, a, b, c, inbox }
+    return { org, user, auth, h, project, a, b, c, inbox }
   }
 
   it('lists open items with tab counts, and moves them between tabs by status', async () => {
@@ -53,6 +53,16 @@ describe('feedback inbox', () => {
     expect(closed.items.map(i => i.id)).toEqual([s.c])
     expect(closed.counts).toEqual({ open: 1, pending: 1, in_progress: 0, closed: 1 })
     expect((await s.inbox()).items.map(i => i.id)).toEqual([s.b])
+  })
+
+  it('makes the team member who adds an item its sender and creator, and gives what was sent no creator', async () => {
+    const s = await setup()
+    const { id } = await $fetch<{ id: string }>('/api/feedback/items', { method: 'POST', body: { projectId: s.project.id, title: 'Team task' }, ...s.h })
+
+    const items = (await s.inbox()).items
+    expect(items.find(i => i.id === id)).toMatchObject({ submitter: { email: s.user.email }, creator: { id: s.user.id, name: s.user.display_name } })
+    expect(items.find(i => i.id === s.a)?.creator).toBeNull()
+    expect((await s.inbox({ q: s.user.display_name })).items.map(i => i.id)).toContain(id)
   })
 
   it('moves an item out of Open into In progress once it leaves New', async () => {

@@ -38,6 +38,10 @@ describe('MCP feedback card tools', () => {
     expect(created.isError, created.content[0]?.text).toBeFalsy()
     const cardId = created.structuredContent?.id as string
 
+    const read = await callMcpTool(token, 'feedback_get_card', { org: org.slug, card_id: cardId })
+    expect(read.content[0]!.text).toContain(`**Added by:** ${user.display_name} (via MCP)`)
+    expect(read.structuredContent).toMatchObject({ created_by: user.display_name })
+
     const todo = await callMcpTool(token, 'feedback_list_cards', { org: org.slug, project_id: projectId, column: 'TODO' })
     const cards = todo.structuredContent?.cards as Array<{ id: string, column: string, post_type: string, post_meta: Record<string, unknown> }>
     expect(cards.map(c => c.id)).toEqual([cardId])
@@ -54,7 +58,7 @@ describe('MCP feedback card tools', () => {
     expect(unknown.isError).toBe(true)
   })
 
-  it('emails the person who sent a card and marks it DONE', async () => {
+  it('makes the caller the sender of a card they create, and emails the person who sent a card and marks it DONE', async () => {
     const user = await createFeedbackUser(sql)
     const org = await createFeedbackOrg(sql)
     await addTestMembership(sql, { user_id: user.id, org_id: org.id, roles: ['admin'] })
@@ -63,8 +67,11 @@ describe('MCP feedback card tools', () => {
     const projectId = project.structuredContent?.id as string
 
     const team = await callMcpTool(token, 'feedback_create_card', { org: org.slug, project_id: projectId, title: 'Team work' })
-    const noOne = await callMcpTool(token, 'feedback_message_submitter', { org: org.slug, card_id: team.structuredContent?.id, body: 'Done.' })
-    expect(noOne.isError).toBe(true)
+    const [sender] = await sql<{ email: string, user_id: string, from_field: boolean }[]>`
+      SELECT s.email, s.user_id, re.data->>'submitter' = s.id::text AS from_field
+      FROM feedback_items fi JOIN feedback_submitters s ON s.id = fi.submitter_id JOIN records_entries re ON re.id = fi.record_id
+      WHERE fi.record_id = ${team.structuredContent?.id as string}`
+    expect(sender).toEqual({ email: user.email, user_id: user.id, from_field: true })
 
     const item = await submitTestFeedback(sql, projectId, { email: 'test-feedback-mcp-done@example.com' })
     const sent = await callMcpTool(token, 'feedback_message_submitter', { org: org.slug, card_id: item, body: 'The **save** button works again.', mark_done: true })

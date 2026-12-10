@@ -41,6 +41,8 @@ export interface FeedbackInboxItem {
   assigneeIds: string[]
   source: string
   submitter: { id: string | null, name: string, email: string | null } | null
+  /** The team member who added it; null for what came in through the widget or email. */
+  creator: { id: string, name: string } | null
 }
 
 export interface FeedbackInboxPage {
@@ -92,6 +94,8 @@ export interface FeedbackItemInfo {
     /** What the caller may do to put them in the CRM; both false once a contact holds their address. */
     contactActions: { create: boolean, link: boolean }
   } | null
+  /** The team member who added it; null for what came in through the widget or email. */
+  creator: { id: string, name: string } | null
 }
 
 /** A feedback item listed on a CRM contact's page. */

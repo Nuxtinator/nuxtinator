@@ -74,6 +74,8 @@ export interface FeedbackItemData {
   plan: string | null
   testing_results: string | null
   files: Array<{ name: string, url: string, mime: string }>
+  /** The team member who added it; null for what came in through the widget or email. */
+  created_by: string | null
   created_at: string
   updated_at: string
 }
@@ -85,7 +87,7 @@ export async function feedbackItemForAi(tx: Tx, ctx: TenantContext, id: string, 
   const item = await tx
     .selectFrom('feedback_items as fi')
     .leftJoin('feedback_submitters as s', 's.id', 'fi.submitter_id')
-    .select(['fi.submission', 'fi.meta', 'fi.submitter_name', 's.name as s_name', 's.email'])
+    .select(['fi.submission', 'fi.meta', 'fi.source', 'fi.submitter_name', 's.name as s_name', 's.email'])
     .where('fi.record_id', '=', id)
     .executeTakeFirstOrThrow()
   const type = String(f.type ?? 'task')
@@ -100,6 +102,10 @@ export async function feedbackItemForAi(tx: Tx, ctx: TenantContext, id: string, 
   const tags = Array.isArray(f.tags) ? (f.tags as unknown[]).map(String) : []
   const submission = item.submission ?? {}
   const who = showSender ? (item.s_name || item.submitter_name) : ''
+  const creator = record.createdBy
+    ? await tx.selectFrom('users').select(['display_name', 'email']).where('id', '=', record.createdBy).executeTakeFirst()
+    : undefined
+  const createdBy = creator ? (creator.display_name || creator.email) : null
 
   const lines: string[] = []
   lines.push(`# [${type}] ${record.name}`, '')
@@ -110,6 +116,7 @@ export async function feedbackItemForAi(tx: Tx, ctx: TenantContext, id: string, 
   if (f.due_date) lines.push(`**Due:** ${String(f.due_date)}`)
   if (tags.length > 0) lines.push(`**Tags:** ${tags.join(', ')}`)
   if (showSender && (who || item.email)) lines.push(`**From:** ${[who, item.email ? `<${item.email}>` : ''].filter(Boolean).join(' ')}`)
+  if (createdBy) lines.push(`**Added by:** ${createdBy}${item.source === 'mcp' ? ' (via MCP)' : ''}`)
 
   const parts = originalFeedbackParts(type, submission)
   if (parts.length > 0 || submission.page_url) {
@@ -183,6 +190,7 @@ export async function feedbackItemForAi(tx: Tx, ctx: TenantContext, id: string, 
       plan: textField(f.plan),
       testing_results: textField(f.testing_results),
       files: all.map(a => ({ name: a.name, url: a.url, mime: a.mime })),
+      created_by: createdBy,
       created_at: record.createdAt.toISOString(),
       updated_at: record.updatedAt.toISOString()
     }

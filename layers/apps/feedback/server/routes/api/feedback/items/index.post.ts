@@ -1,5 +1,5 @@
 /**
- * POST /api/feedback/items — a team member files an item on a project.
+ * POST /api/feedback/items — a team member files an item on a project, as its sender.
  * Body: { projectId, title, type?, description? }. Returns the new item's id.
  */
 import { readBody } from 'h3'
@@ -8,7 +8,7 @@ import { withOrgPermission } from '#tenant/server'
 import { requireRecordType, requireTypePermission } from '#records/server'
 import { FEEDBACK_RECORD_TYPE } from '../../../../../app/utils/manifests/feedback'
 import { assertFeedbackProjectVisible } from '../../../../utils/feedback-access'
-import { createFeedbackItem } from '../../../../utils/feedback-items'
+import { accountAsSubmitter, createFeedbackItem } from '../../../../utils/feedback-items'
 
 const Body = z.object({
   projectId: z.string().uuid(),
@@ -30,6 +30,7 @@ export default defineEventHandler(async (event) => {
       projectId: input.projectId,
       type: input.type,
       title: input.title,
+      submitter: await accountAsSubmitter(tx, ctx.userId),
       source: 'team',
       fields: input.description ? { description: input.description } : {}
     }, { sharing: 'ask' })

@@ -118,6 +118,12 @@ export interface SubmitterInput {
   userId?: string | null
 }
 
+// A team member's account as the sender of an item they add, so a teammate can answer them.
+export async function accountAsSubmitter(tx: Tx, userId: string): Promise<SubmitterInput | null> {
+  const user = await tx.selectFrom('users').select(['email', 'display_name']).where('id', '=', userId).executeTakeFirst()
+  return user ? { email: user.email, name: user.display_name, userId } : null
+}
+
 // The submitter row for an email address (or, without one, a signed-in user),
 // made on first sight. Null when there's nothing to know them by. A signed-in
 // person's latest name wins; an address typed into the form isn't checked, so
@@ -195,6 +201,8 @@ export async function createFeedbackItem(
   item: NewFeedbackItem,
   opts: ApplyFieldPatchOpts
 ): Promise<{ recordId: string, submitterId: string | null }> {
+  // Every item names who it came from: the person who sent it, or the team member who added it.
+  if (!item.submitter && opts.system && !item.legacyCardId) throw new Error('A feedback item needs a submitter or a creator')
   const submission = item.submission ?? {}
   const submitterId = item.submitter ? await ensureSubmitter(tx, item.submitter) : null
   const title = item.title?.trim() || feedbackHeadline(item.type, submission)
@@ -203,8 +211,12 @@ export async function createFeedbackItem(
     name: title,
     type: item.type,
     project: item.projectId,
-    ...(submitterId ? { submitter: submitterId } : {})
+    ...(submitterId && opts.system ? { submitter: submitterId } : {})
   }, opts)
+  // From is read-only to a person's patch, so their own item gets its sender written directly.
+  if (submitterId && !opts.system) {
+    await tx.updateTable('records_entries').set({ data: sql`jsonb_set(data, '{submitter}', to_jsonb(${submitterId}::text))` }).where('id', '=', record.id).execute()
+  }
   if (item.createdAt) {
     await tx.updateTable('records_entries').set({ created_at: item.createdAt }).where('id', '=', record.id).execute()
   }

@@ -53,6 +53,7 @@ export default defineEventHandler(async (event) => {
       .selectFrom('records_entries as re')
       .leftJoin('feedback_items as fi', 'fi.record_id', 're.id')
       .leftJoin('feedback_submitters as s', 's.id', 'fi.submitter_id')
+      .leftJoin('users as cu', 'cu.id', 're.created_by')
       .leftJoin('feedback_reads as fr', join => join.onRef('fr.record_id', '=', 're.id').on('fr.user_id', '=', ctx.userId))
       .select([
         're.id', 're.name', 're.status', 're.created_at', 're.closed_at',
@@ -60,6 +61,7 @@ export default defineEventHandler(async (event) => {
         'fi.submitter_id', 'fi.submitter_name', 'fi.source',
         sql<Date>`coalesce(fi.last_activity_at, re.updated_at)`.as('last_activity_at'),
         's.name as s_name', 's.email as s_email',
+        're.created_by', sql<string>`coalesce(nullif(cu.display_name, ''), cu.email, '')`.as('creator_name'),
         sql<boolean>`coalesce(fi.last_inbound_at > coalesce(fr.read_at, '-infinity'::timestamptz), false)`.as('unread'),
         sql<number>`(select count(*)::int from feedback_messages m where m.record_id = re.id)`.as('message_count'),
         sql<boolean>`exists (select 1 from feedback_drafts d where d.record_id = re.id)`.as('has_draft'),
@@ -81,6 +83,7 @@ export default defineEventHandler(async (event) => {
       .$if(!!assigneeId && query.assignee !== 'none', qb => qb.where(sql<SqlBool>`exists (select 1 from records_user_refs ur where ur.record_id = re.id and ur.field_key = 'assignee' and ur.user_id = ${assigneeId!}::uuid)`))
       .$if(!!like, qb => qb.where(sql<SqlBool>`(
         re.name ilike ${like} or s.name ilike ${like} or s.email ilike ${like} or fi.submitter_name ilike ${like}
+        or cu.display_name ilike ${like}
         or fi.submission->>'problem_description' ilike ${like} or fi.submission->>'suggested_fix' ilike ${like}
       )`))
       .$if(query.tab === 'closed', qb => qb.orderBy('re.closed_at', 'desc'))
@@ -123,7 +126,8 @@ export default defineEventHandler(async (event) => {
         source: r.source ?? 'team',
         submitter: r.submitter_id || r.submitter_name
           ? { id: r.submitter_id, name: r.s_name || r.submitter_name || '', email: r.s_email }
-          : null
+          : null,
+        creator: r.created_by ? { id: r.created_by, name: r.creator_name } : null
       })),
       hasMore,
       counts

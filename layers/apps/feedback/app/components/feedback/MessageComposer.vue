@@ -163,7 +163,7 @@ async function send() {
     v-else-if="!who"
     class="px-3 py-3 text-sm text-(--ui-text-muted)"
   >
-    The team added this item, so there's no one to write to. Add an internal note instead.
+    {{ info.creator ? `${info.creator.name || 'A team member'} added this item${info.source === 'mcp' ? ' via MCP' : ''}` : 'The team added this item' }}, so there's no one to write to. Add an internal note instead.
   </div>
   <div
     v-else-if="!who.email"

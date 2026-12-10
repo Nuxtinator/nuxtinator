@@ -81,7 +81,28 @@ function avatar(item: FeedbackInboxItem) {
                 {{ item.submitter.name || item.submitter.email }}
               </div>
               <div class="truncate text-xs text-(--ui-text-muted)">
-                {{ item.submitter.email || 'No email left' }}
+                {{ item.submitter.email || 'No email left' }}{{ item.source === 'mcp' ? ' · via MCP' : '' }}
+              </div>
+            </div>
+          </div>
+          <div
+            v-else-if="item.creator"
+            class="flex items-center gap-2.5 min-w-0 max-w-56"
+          >
+            <UAvatar
+              v-bind="userAvatarProps({ id: item.creator.id, name: item.creator.name || null })"
+              size="sm"
+              class="shrink-0"
+            />
+            <div class="min-w-0">
+              <div class="truncate text-(--ui-text-highlighted)">
+                {{ item.creator.name }}
+              </div>
+              <div
+                v-if="item.source === 'mcp'"
+                class="truncate text-xs text-(--ui-text-muted)"
+              >
+                via MCP
               </div>
             </div>
           </div>

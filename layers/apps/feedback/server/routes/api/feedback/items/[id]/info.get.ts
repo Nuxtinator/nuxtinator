@@ -4,7 +4,8 @@
  * it came from, the images they sent with it, and who sent it, with their page's
  * link, how many open items they have in projects the caller can see, the CRM
  * contacts holding their address that the caller can open, and whether the
- * caller may make one or add the address to one (only when no contact holds it).
+ * caller may make one or add the address to one (only when no contact holds it),
+ * and the team member who added it.
  */
 import { getRouterParam } from 'h3'
 import { sql, type SqlBool } from 'kysely'
@@ -22,11 +23,13 @@ export default defineEventHandler(async (event) => {
       .selectFrom('feedback_items as fi')
       .innerJoin('records_entries as re', 're.id', 'fi.record_id')
       .leftJoin('feedback_submitters as s', 's.id', 'fi.submitter_id')
+      .leftJoin('users as u', 'u.id', 're.created_by')
       .select([
         'fi.submission', 'fi.source', 'fi.submitter_id', 'fi.submitter_name', 'fi.meta', 're.created_at',
         sql<string>`re.data->>'type'`.as('type'),
         sql<string>`re.data->>'project'`.as('project_id'),
-        's.name as s_name', 's.email as s_email'
+        's.name as s_name', 's.email as s_email',
+        're.created_by', sql<string>`coalesce(nullif(u.display_name, ''), u.email, '')`.as('creator_name')
       ])
       .where('fi.record_id', '=', id)
       .executeTakeFirstOrThrow()
@@ -81,7 +84,8 @@ export default defineEventHandler(async (event) => {
       createdAt: item.created_at,
       submission: item.submission ?? {},
       images: files.filter(f => f.mime.startsWith('image/')),
-      submitter
+      submitter,
+      creator: item.created_by ? { id: item.created_by, name: item.creator_name } : null
     }
   })
 })
