@@ -3,37 +3,9 @@
 // back to the previous snapshot if the server rejects it.
 
 import type { MaybeRefOrGetter } from 'vue'
-import type { RecordsAttachmentValue } from '#records'
+import type { RecordCapabilities, RecordDetail } from '../../client/types'
 
-/**
- * The caller's server-evaluated capabilities for one record. canEdit is the
- * type-level update answer OR an edit-level share on this record; canShare
- * and canDelete are type-level. Per-type role-grant rows make client-side
- * slug checks unreliable — these flags are the only truthful source.
- */
-export interface RecordCapabilities {
-  canEdit: boolean
-  canShare: boolean
-  canDelete: boolean
-}
-
-/** Record detail as served by GET/POST/PATCH /api/records/entries/:type[/:id]. */
-export interface RecordDetail {
-  id: string
-  typeKey: string
-  name: string
-  status: string | null
-  /** Hydrated values keyed by field key — includes name and status. */
-  fields: Record<string, unknown>
-  createdAt: string
-  updatedAt: string
-  createdBy: string | null
-  /** The linked user account; its name and email addresses are read-only here. */
-  userId: string | null
-  /** The files the record's rich text fields show as images. */
-  images: RecordsAttachmentValue[]
-  capabilities: RecordCapabilities
-}
+export type { RecordCapabilities, RecordDetail }
 
 export function useRecordsRecord(typeKey: MaybeRefOrGetter<string>, id: MaybeRefOrGetter<string>) {
   const record = ref<RecordDetail | null>(null)

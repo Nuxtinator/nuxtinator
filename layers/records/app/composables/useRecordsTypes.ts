@@ -4,46 +4,9 @@
 // navigation, so an unkeyed copy would serve one org's schema inside another.
 
 import { getRecordsTypeRoute } from '#records'
-import type { RecordsCardLayout } from '#records'
-import type { RecordsFieldSetting, RecordsTypeSections } from '../utils/field-kinds'
+import type { RecordsTypeSummary, RecordsTypeFields } from '../../client/types'
 
-/** A record type as served by GET /api/records/schema/types. */
-export interface RecordsTypeSummary {
-  key: string
-  label: string
-  labelSingular: string
-  icon: string | null
-  hidden: boolean
-  custom: boolean
-  orphan: boolean
-  /** Field key promoted to the status column, or null when the type has none. */
-  statusField: string | null
-  /** Field key picked to hold why a closed record was closed, or null. */
-  closedReasonField: string | null
-  /** Date field holding when a record is due (which lets records repeat), or null. */
-  dueField: string | null
-  /** Whether a record on a shared board becomes visible to the board's viewers. */
-  boardsGrantVisibility: boolean
-  /** Default card layout boards and tables over this type start from. */
-  card: RecordsCardLayout | null
-  /** The caller's type-evaluator answers — the server is the only truthful source. */
-  canRead: boolean
-  canCreate: boolean
-  canDelete: boolean
-  canViewAll: boolean
-}
-
-/** Response of GET /api/records/schema/types/:type/fields. */
-export interface RecordsTypeFields {
-  sections: RecordsTypeSections
-  /** Field key promoted to the status column, or null when the type has none. */
-  statusField: string | null
-  /** Reason field asked for when closing; null unless the type can be closed with a reason. */
-  closedReasonField: string | null
-  /** Date field holding when a record is due, or null when its records can't repeat. */
-  dueField: string | null
-  fields: RecordsFieldSetting[]
-}
+export type { RecordsTypeSummary, RecordsTypeFields }
 
 // In-flight request dedupe, keyed like the caches (org for the catalog,
 // org:type for fields). SSR is off, so plain module state is safe.
