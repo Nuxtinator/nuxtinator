@@ -142,7 +142,7 @@ export async function feedbackItemForAi(tx: Tx, ctx: TenantContext, id: string, 
   }
 
   for (const [key, label] of [['description', 'Description'], ['plan', 'Plan'], ['testing_results', 'Testing results']] as const) {
-    const text = typeof f[key] === 'string' ? (f[key] as string).trim() : ''
+    const text = textField(f[key])
     if (text) lines.push('', `## ${label}`, text)
   }
 

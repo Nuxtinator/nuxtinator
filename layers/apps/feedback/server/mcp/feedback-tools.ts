@@ -224,10 +224,7 @@ export const getCardTool = defineMcpTool({
         await requireFeedbackItem(ctx.event, tx, tctx, input.card_id)
         return await feedbackItemForAi(tx, tctx, input.card_id, { action: false, submitter: false })
       })
-      // The Markdown goes in the data too: clients that read
-      // structuredContent (Claude does) skip the text content, which left
-      // them without the conversation, internal notes, Description, Plan
-      // and Testing results.
+      // Clients that read only structuredContent skip the text, so the Markdown is in the data too.
       return textResult(text, { ...item, column: columnName(item.status), markdown: text })
     } catch (err) {
       return mcpError(err)
