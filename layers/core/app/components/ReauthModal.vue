@@ -36,25 +36,27 @@ const loading = ref(false)
 const error = ref('')
 const startingMethod = ref<string | null>(null)
 const methodMessage = ref('')
+const methodError = ref('')
 
 watch(open, (v) => {
   if (v) {
     password.value = ''
     error.value = ''
     methodMessage.value = ''
+    methodError.value = ''
     refresh()
   }
 })
 
 async function startMethod(id: string) {
-  error.value = ''
+  methodError.value = ''
   startingMethod.value = id
   try {
     const res = await $fetch<{ url?: string, message?: string }>(`/api/auth/reauth/${encodeURIComponent(id)}`, { method: 'POST', body: { redirect: route.fullPath } })
     if (res.url) window.location.assign(res.url)
     else methodMessage.value = res.message || ''
   } catch (err: any) {
-    error.value = err?.data?.statusMessage || 'Could not start that'
+    methodError.value = err?.data?.statusMessage || 'Could not start that'
   } finally {
     startingMethod.value = null
   }
@@ -154,10 +156,10 @@ async function confirmPassword() {
         </UButton>
 
         <UAlert
-          v-if="error && !methods.password"
+          v-if="methodError"
           color="error"
           variant="soft"
-          :title="error"
+          :title="methodError"
         />
       </div>
     </template>
