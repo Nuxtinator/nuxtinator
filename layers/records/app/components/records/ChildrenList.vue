@@ -5,12 +5,15 @@
 // shows how many are done, then any controls other layers registered for it
 // (a link to the board of them). Closed ones are left out until asked for,
 // and a long list shows its first rows with a control for the rest. The tick box needs a type with exactly one closed
-// status and no closing reason; other types show each record's status
-// instead. The children may be of another type than the record (a
+// status and no closing reason; other types show each record's status as a
+// chip that opens a menu of the statuses, asking for the reason when it
+// closes one. Clicking the avatars opens the people field's editor in a
+// popover. The children may be of another type than the record (a
 // deliverable's tasks). Lists what the caller may see in the order set under
 // the record, the ones nobody placed after them, oldest first.
 import { getRecordsChildrenActions } from '#records'
 import type { RecordListItem } from '../../composables/useRecordsList'
+import type { RecordsTypeFields } from '../../composables/useRecordsTypes'
 import type { RecordsFieldSetting } from '../../utils/field-kinds'
 
 const props = defineProps<{
@@ -43,26 +46,36 @@ const items = ref<RecordListItem[]>([])
 const { types, ensureTypes, getFields } = useRecordsTypes()
 const childType = computed(() => props.field.target ?? props.typeKey)
 const sameType = computed(() => childType.value === props.typeKey)
-const childSettings = ref<{ statusField: RecordsFieldSetting | null, needsReason: boolean } | null>(null)
+const childFields = ref<RecordsTypeFields | null>(null)
 watch(childType, async (key) => {
-  childSettings.value = null
+  childFields.value = null
   ensureTypes().catch(() => {
     // The add line stays hidden until the catalog loads.
   })
-  if (sameType.value) return
   try {
     const res = await getFields(key)
-    if (key !== childType.value) return
-    childSettings.value = {
-      statusField: res.fields.find(f => f.column === 'status') ?? null,
-      needsReason: !!res.closedReasonField
-    }
+    if (key === childType.value) childFields.value = res
   } catch {
-    // Rows show without a tick box or status.
+    // Rows show without a tick box, status menu or assignee picker.
   }
 }, { immediate: true })
-const childStatus = computed(() => sameType.value ? props.statusField : childSettings.value?.statusField ?? null)
-const childNeedsReason = computed(() => sameType.value ? props.needsReason : childSettings.value?.needsReason ?? true)
+const childStatus = computed(() => sameType.value
+  ? props.statusField
+  : childFields.value?.fields.find(f => f.column === 'status') ?? null)
+const childNeedsReason = computed(() => sameType.value
+  ? props.needsReason
+  : childFields.value ? !!childFields.value.closedReasonField : true)
+const childReasonField = computed(() => {
+  const key = childFields.value?.closedReasonField
+  return key ? childFields.value?.fields.find(f => f.key === key) ?? null : null
+})
+// The people field the avatars set: the one that shares the record (a task's
+// assignees), else the first people field.
+const assigneeField = computed(() => {
+  const people = (childFields.value?.fields ?? [])
+    .filter(f => f.kind === 'user_select' && !f.hidden && !f.orphan && !f.readOnly)
+  return people.find(f => f.grantsAccess) ?? people[0] ?? null
+})
 const canAddChild = computed(() =>
   props.canAdd && (types.value.find(t => t.key === childType.value)?.canCreate ?? false))
 
@@ -130,6 +143,58 @@ async function toggle(item: RecordListItem, done: boolean) {
   }
 }
 
+const statusItems = computed(() => Object.entries(childStatus.value?.options ?? {})
+  .filter(([, o]) => !o.deleted)
+  .map(([value, o]) => ({ label: o.label, value, chip: { color: recordsOptionColor(childStatus.value!, value) } })))
+
+// A closed status on a type that asks why goes through the closing dialog.
+const closing = ref<{ item: RecordListItem, status: string } | null>(null)
+const closingOpen = ref(false)
+const closingSaving = ref(false)
+
+async function setStatus(item: RecordListItem, status: unknown) {
+  if (typeof status !== 'string' || status === item.status || !childStatus.value) return
+  if (childReasonField.value && childStatus.value.options?.[status]?.closed && !isClosed(item)) {
+    closing.value = { item, status }
+    closingOpen.value = true
+    return
+  }
+  await saveStatus(item, { [childStatus.value.key]: status })
+}
+
+async function closeWithReason(reason: string) {
+  if (!closing.value || !childStatus.value || !childReasonField.value) return
+  closingSaving.value = true
+  const ok = await saveStatus(closing.value.item, {
+    [childStatus.value.key]: closing.value.status,
+    [childReasonField.value.key]: reason
+  })
+  closingSaving.value = false
+  if (ok) closingOpen.value = false
+}
+
+async function saveStatus(item: RecordListItem, fields: Record<string, unknown>): Promise<boolean> {
+  const previous = item.status
+  item.status = fields[childStatus.value!.key] as string
+  try {
+    const url: string = `/api/records/entries/${childType.value}/${item.id}`
+    await $fetch(url, { method: 'PATCH', body: { fields } })
+    // A repeating record's next one joins the list.
+    refresh()
+    emit('changed')
+    return true
+  } catch (err) {
+    item.status = previous
+    toast.add({ title: recordsErrorMessage(err, 'Failed to update the record'), color: 'error' })
+    return false
+  }
+}
+
+function onAssigneesChanged() {
+  refresh()
+  emit('changed')
+}
+
 const draft = ref('')
 const adding = ref(false)
 
@@ -186,7 +251,7 @@ async function add() {
       <li
         v-for="item in listed"
         :key="item.id"
-        class="flex items-center gap-3 px-4 py-2"
+        class="group flex items-center gap-3 px-4 py-2"
       >
         <UCheckbox
           v-if="doneStatus"
@@ -201,16 +266,41 @@ async function add() {
         >
           {{ item.name }}
         </NuxtLink>
-        <UBadge
+        <USelectMenu
           v-if="!doneStatus && childStatus && item.status"
-          :color="recordsOptionColor(childStatus, item.status)"
-          variant="subtle"
-          size="sm"
+          :model-value="item.status"
+          :items="statusItems"
+          value-key="value"
+          label-key="label"
+          :search-input="false"
+          variant="none"
+          trailing-icon=""
+          :content="{ align: 'end' }"
+          :ui="{ base: 'p-0 rounded-md focus-visible:outline-2 focus-visible:outline-(--ui-primary)', content: 'w-44' }"
+          :aria-label="`Status of ${item.name}`"
+          class="shrink-0"
+          @update:model-value="setStatus(item, $event)"
         >
-          {{ recordsOptionLabel(childStatus, item.status) }}
-        </UBadge>
+          <UBadge
+            :color="recordsOptionColor(childStatus, item.status)"
+            variant="subtle"
+            size="sm"
+            class="cursor-pointer"
+          >
+            {{ recordsOptionLabel(childStatus, item.status) }}
+          </UBadge>
+        </USelectMenu>
+        <RecordsChildrenListAssignees
+          v-if="assigneeField"
+          :type-key="childType"
+          :record-id="item.id"
+          :record-name="item.name"
+          :field="assigneeField"
+          :assigned-to="item.assignedTo"
+          @changed="onAssigneesChanged"
+        />
         <span
-          v-if="item.assignedTo.length > 0"
+          v-else-if="item.assignedTo.length > 0"
           class="flex items-center gap-1 shrink-0"
         >
           <UAvatar
@@ -261,5 +351,13 @@ async function add() {
         </form>
       </li>
     </ul>
+    <RecordsCloseRecordModal
+      v-if="childReasonField && closing"
+      v-model:open="closingOpen"
+      :record-name="closing.item.name"
+      :reason-field="childReasonField"
+      :saving="closingSaving"
+      @confirm="closeWithReason"
+    />
   </section>
 </template>
