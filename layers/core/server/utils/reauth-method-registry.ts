@@ -1,11 +1,5 @@
-// Extra ways to confirm identity in the step-up prompt (`<ReauthModal />`),
-// beside the password and linked providers: e.g. a host whose people sign in
-// by emailed link. A layer registers one from a Nitro plugin.
-//
-// `start` answers with a `url` to send the browser to, or a `message` to show
-// in the prompt (e.g. "We sent a link to …"). Either way the method marks the
-// session as recently authenticated itself, or signs the user in afresh, and
-// brings them back to `redirect`, where they repeat the action.
+// Extra ways to confirm identity that layers register, shown in `<ReauthModal />`
+// beside the password and linked providers (documentation/layers.md).
 import type { H3Event } from 'h3'
 
 export type ReauthStart = { url: string } | { message: string }
