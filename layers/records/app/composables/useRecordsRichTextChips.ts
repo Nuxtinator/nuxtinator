@@ -1,6 +1,7 @@
 // People ("@") and record links ("#") in a rich text editor: the searches
 // behind each one's menu, the toolbar and "/" handlers that type their
-// character, and opening what a click lands on. Shared by the rich text
+// character, and the card a click on a link or "#" chip shows
+// (`<RecordsRichTextLinkCard>`). Shared by the rich text
 // field and other editors that should behave the same way (meeting notes).
 //
 // In Markdown a chip is the editor's mention node: `[@ id="<user id>"
@@ -17,6 +18,29 @@ export interface RecordsChipNode {
 
 const RECORD_PATH_RE = /^\/records\/([^/]+)\/([0-9a-f-]{36})$/i
 
+/** What a click on a link or "#" chip in the text points at. */
+export interface RecordsLinkTarget {
+  /** The chip or link that was clicked; the card sits under it. */
+  el: HTMLElement
+  kind: 'record' | 'link'
+  /** An in-app path, or the URL of another site. */
+  href: string
+  label: string
+  /** For a record: its type key, for the type's icon and name. */
+  typeKey?: string
+}
+
+/** The path within this site that `href` names (a path, or a URL on this site), or null. */
+export function recordsSitePath(href: string): string | null {
+  if (href.startsWith('/') && !href.startsWith('//')) return href
+  try {
+    const url = new URL(href)
+    return url.origin === window.location.origin ? url.pathname + url.search + url.hash : null
+  } catch {
+    return null
+  }
+}
+
 /** A chip's label sits inside `label="…"` in the stored Markdown. */
 export const recordsChipLabel = (name: string) => name.replace(/["[\]]/g, '\'')
 
@@ -32,15 +56,54 @@ export function useRecordsRichTextChips(opts: { readonly?: () => boolean } = {})
   const { types, ensureTypes } = useRecordsTypes()
   const { searchUsers } = useRecordsUsers()
 
-  /** Opens a link: app paths in the app (a new tab with Cmd/Ctrl), others in a new tab. */
+  /** The in-app path for a link on this site, with record paths sent to their type's page. */
+  function appPath(href: string): string | null {
+    const path = recordsSitePath(href)
+    const record = path ? RECORD_PATH_RE.exec(path) : null
+    return record ? typePath(record[1]!, record[2]!) : path
+  }
+
+  /** Opens a link: this site's pages in the app (a new tab with Cmd/Ctrl), others in a new tab. */
   function openHref(href: string, event: MouseEvent) {
-    const record = RECORD_PATH_RE.exec(href)
-    const internal = record ? typePath(record[1]!, record[2]!) : href.startsWith('/') && !href.startsWith('//') ? href : null
+    const internal = appPath(href)
     const newTab = event.metaKey || event.ctrlKey
     if (internal) {
       navigateTo(internal, newTab ? { open: { target: '_blank' } } : undefined)
     } else if (/^(https?:|mailto:)/i.test(href)) {
       window.open(href, '_blank', 'noopener,noreferrer')
+    }
+  }
+
+  // A click on a link or "#" chip shows the link card, as Google Docs does;
+  // Cmd/Ctrl-click opens it in a new tab at once. It reads the clicked
+  // element, so it works whether or not the text can be edited.
+  const linkTarget = shallowRef<RecordsLinkTarget | null>(null)
+  function onLinkClick(event: MouseEvent): boolean {
+    const el = event.target as HTMLElement | null
+    const chip = el?.closest<HTMLElement>('[data-type="mention"][data-mention-suggestion-char="#"]')
+    const anchor = chip ? null : el?.closest<HTMLAnchorElement>('a[href]')
+    if (!chip && !anchor) return false
+    const [typeKey, id] = chip?.dataset.id?.split('/') ?? []
+    if (chip && (!typeKey || !id)) return false
+    event.preventDefault()
+    const href = chip ? typePath(typeKey!, id!) : anchor!.getAttribute('href')!
+    if (event.metaKey || event.ctrlKey) {
+      linkTarget.value = null
+      openHref(href, event)
+    } else if (chip) {
+      linkTarget.value = { el: chip, kind: 'record', href, label: chip.dataset.label || chip.textContent?.replace(/^#/, '') || '', typeKey }
+    } else {
+      linkTarget.value = { el: anchor!, kind: 'link', href: appPath(href) ?? href, label: anchor!.textContent?.trim() || href }
+    }
+    return true
+  }
+
+  /** For `editorProps.handleDOMEvents`: a click shows the link card, typing closes it. */
+  const linkEvents = {
+    click: (_view: unknown, event: MouseEvent) => onLinkClick(event),
+    keydown: () => {
+      linkTarget.value = null
+      return false
     }
   }
 
@@ -126,5 +189,5 @@ export function useRecordsRichTextChips(opts: { readonly?: () => boolean } = {})
     recordLink: typeTrigger('#')
   }
 
-  return { openHref, openChip, recordSearch, peopleSearch, handlers }
+  return { openHref, openChip, linkTarget, linkEvents, recordSearch, peopleSearch, handlers }
 }
