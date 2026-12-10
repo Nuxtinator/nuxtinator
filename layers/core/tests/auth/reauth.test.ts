@@ -104,6 +104,8 @@ describe('step-up re-authentication', () => {
     expect(started).toEqual({ message: 'Sent, back to /account?x=1' })
     const unknown = await $fetch('/api/auth/reauth/nope', { method: 'POST', body: {}, ...own.auth }).catch(e => e)
     expect(unknown.statusCode).toBe(404)
+    const broken = await $fetch('/api/auth/reauth/test-core-broken', { method: 'POST', body: {}, ...own.auth }).catch(e => e)
+    expect(broken.statusCode).toBe(404)
   })
 
   it('starting a step-up method shares the attempt limit and is logged', async () => {

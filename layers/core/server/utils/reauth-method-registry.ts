@@ -26,13 +26,14 @@ export function getReauthMethod(id: string): ReauthMethod | undefined {
   return _methods.find(m => m.id === id)
 }
 
+export function isReauthMethodAvailable(m: ReauthMethod, userId: string): Promise<boolean> {
+  return m.available(userId).catch((err) => {
+    console.warn(`[reauth] method ${m.id} availability check failed:`, (err as Error).message)
+    return false
+  })
+}
+
 export async function listReauthMethods(userId: string): Promise<Array<{ id: string, label: string, icon: string }>> {
-  const usable = await Promise.all(_methods.map(async (m) => {
-    const ok = await m.available(userId).catch((err) => {
-      console.warn(`[reauth] method ${m.id} availability check failed:`, (err as Error).message)
-      return false
-    })
-    return ok ? m : null
-  }))
+  const usable = await Promise.all(_methods.map(async m => (await isReauthMethodAvailable(m, userId)) ? m : null))
   return usable.filter((m): m is ReauthMethod => !!m).map(m => ({ id: m.id, label: m.label, icon: m.icon }))
 }
