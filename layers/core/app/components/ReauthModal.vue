@@ -50,6 +50,7 @@ watch(open, (v) => {
 
 async function startMethod(id: string) {
   methodError.value = ''
+  methodMessage.value = ''
   startingMethod.value = id
   try {
     const res = await $fetch<{ url?: string, message?: string }>(`/api/auth/reauth/${encodeURIComponent(id)}`, { method: 'POST', body: { redirect: route.fullPath } })
@@ -84,16 +85,13 @@ async function confirmPassword() {
     @update:open="(v: boolean) => { if (!v) settle(false) }"
   >
     <template #body>
-      <UAlert
-        v-if="methodMessage"
-        color="success"
-        variant="soft"
-        :title="methodMessage"
-      />
-      <div
-        v-else
-        class="space-y-4"
-      >
+      <div class="space-y-4">
+        <UAlert
+          v-if="methodMessage"
+          color="success"
+          variant="soft"
+          :title="methodMessage"
+        />
         <form
           v-if="methods.password"
           class="space-y-4"
