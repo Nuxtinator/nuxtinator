@@ -34,6 +34,8 @@ export interface RecordsFieldSetting {
   /** ref: the registered ref source its ids belong to. */
   source?: string | null
   multiple: boolean
+  /** user_select: naming someone shares the record with them (a task's assignees). */
+  grantsAccess?: boolean
   /** Promoted-column flag — 'name'/'status' fields live on the record row. */
   column: 'name' | 'status' | null
   /** The value a new record starts with, when the type declares one. */

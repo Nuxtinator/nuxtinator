@@ -5,7 +5,7 @@
 // (null unless the type can be closed with a reason), dueField (null unless
 // the type has a due date), fields: [{ key, kind, label, icon, section,
 //   required, hidden, order, options, custom, orphan, channelType, single, target,
-//   hierarchy, reverseKey, source, multiple, column, due, filterOps? }] } sorted by order.
+//   hierarchy, reverseKey, source, multiple, grantsAccess, column, due, filterOps? }] } sorted by order.
 // `filterOps` lists the filter operators the field's storage driver adds. `column` and
 // `statusField` carry the promoted-column flags so clients never infer them
 // from key conventions. Hidden and stale (orphan) fields only appear for
@@ -46,6 +46,7 @@ export default defineEventHandler(async (event) => {
         reverseKey: f.reverseKey ?? null,
         source: f.source ?? null,
         multiple: f.multiple ?? false,
+        grantsAccess: f.grantsAccess ?? false,
         column: f.column ?? null,
         default: f.default ?? null,
         due: f.due ?? false,
