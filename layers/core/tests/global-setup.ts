@@ -35,9 +35,9 @@ const hooks = createTest({
       }
     },
     nitro: {
-      // A shareable personal app for the sharing tests, and a record of the
-      // account hooks core fires.
-      plugins: [resolve(FIXTURES, 'notes-plugin.ts'), resolve(FIXTURES, 'hooks-plugin.ts')],
+      // A shareable personal app for the sharing tests, a record of the
+      // account hooks core fires, and a step-up method.
+      plugins: [resolve(FIXTURES, 'notes-plugin.ts'), resolve(FIXTURES, 'hooks-plugin.ts'), resolve(FIXTURES, 'reauth-method-plugin.ts')],
       handlers: [
         { route: '/api/test-core-notes/:id', handler: resolve(FIXTURES, 'notes-read.ts') },
         { route: '/api/test-core-notes/:id/shares', handler: SHARES },

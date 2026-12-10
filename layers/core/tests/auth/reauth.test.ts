@@ -86,6 +86,41 @@ describe('step-up re-authentication', () => {
     expect(rows[0]!.pending_email).toBeNull()
   })
 
+  it('offers a registered step-up method only to the accounts it is available to', async () => {
+    const withPassword = await createTestUser(sql)
+    const { auth } = await createTestSession(sql, withPassword)
+    const listed = await $fetch<{ reauth: Array<{ id: string }> }>('/api/auth/methods', auth)
+    expect(listed.reauth).toEqual([])
+    const refused = await $fetch('/api/auth/reauth/test-core-email', { method: 'POST', body: {}, ...auth }).catch(e => e)
+    expect(refused.statusCode).toBe(404)
+
+    const noPassword = await createTestUser(sql)
+    await sql`UPDATE users SET password = NULL WHERE id = ${noPassword.id}`
+    const own = await createTestSession(sql, noPassword, { authenticatedAgoMs: TEN_MINUTES })
+    const methods = await $fetch<{ reauth: Array<{ id: string, label: string, icon: string }> }>('/api/auth/methods', own.auth)
+    expect(methods.reauth).toEqual([{ id: 'test-core-email', label: 'Email me a link', icon: 'i-lucide-mail' }])
+
+    const started = await $fetch('/api/auth/reauth/test-core-email', { method: 'POST', body: { redirect: '//elsewhere.example/account?x=1' }, ...own.auth })
+    expect(started).toEqual({ message: 'Sent, back to /account?x=1' })
+    const unknown = await $fetch('/api/auth/reauth/nope', { method: 'POST', body: {}, ...own.auth }).catch(e => e)
+    expect(unknown.statusCode).toBe(404)
+    const broken = await $fetch('/api/auth/reauth/test-core-broken', { method: 'POST', body: {}, ...own.auth }).catch(e => e)
+    expect(broken.statusCode).toBe(404)
+  })
+
+  it('starting a step-up method shares the attempt limit and is logged', async () => {
+    const user = await createTestUser(sql)
+    await sql`UPDATE users SET password = NULL WHERE id = ${user.id}`
+    const { auth } = await createTestSession(sql, user, { authenticatedAgoMs: TEN_MINUTES })
+
+    for (let i = 0; i < 10; i++) await $fetch('/api/auth/reauth/test-core-email', { method: 'POST', body: {}, ...auth })
+    const limited = await $fetch('/api/auth/reauth/test-core-email', { method: 'POST', body: {}, ...auth }).catch(e => e)
+    expect(limited.statusCode).toBe(429)
+
+    const logged = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM activity_logs WHERE event_type = 'REAUTH_METHOD_STARTED' AND user_id = ${user.id} AND metadata->>'method' = 'test-core-email'`
+    expect(logged[0]!.n).toBe(10)
+  })
+
   it('lists sign-in methods', async () => {
     const user = await createTestUser(sql)
     const { auth } = await createTestSession(sql, user)

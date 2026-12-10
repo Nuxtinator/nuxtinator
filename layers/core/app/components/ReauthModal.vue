@@ -16,11 +16,12 @@ onMounted(() => {
 interface Methods {
   password: boolean
   providers: Array<{ id: string, label: string, icon: string, startPath: string, linked: { email: string | null } | null }>
+  reauth: Array<{ id: string, label: string, icon: string }>
 }
 
 const { data: methods, refresh } = useLazyFetch<Methods>('/api/auth/methods', {
   key: 'auth-methods-reauth',
-  default: () => ({ password: false, providers: [] })
+  default: () => ({ password: false, providers: [], reauth: [] })
 })
 
 const linkedProviders = computed(() => methods.value.providers.filter((p: Methods['providers'][number]) => p.linked))
@@ -33,14 +34,36 @@ function reauthUrl(startPath: string): string {
 const password = ref('')
 const loading = ref(false)
 const error = ref('')
+const startingMethod = ref<string | null>(null)
+const methodMessage = ref('')
+const methodError = ref('')
 
 watch(open, (v) => {
   if (v) {
     password.value = ''
     error.value = ''
+    methodMessage.value = ''
+    methodError.value = ''
     refresh()
   }
 })
+
+async function startMethod(id: string) {
+  methodError.value = ''
+  methodMessage.value = ''
+  startingMethod.value = id
+  try {
+    const res = await $fetch<{ url?: string, message?: string }>(`/api/auth/reauth/${encodeURIComponent(id)}`, { method: 'POST', body: { redirect: route.fullPath } })
+    if (res.url) {
+      window.location.assign(res.url)
+      return
+    }
+    methodMessage.value = res.message || ''
+  } catch (err: any) {
+    methodError.value = err?.data?.statusMessage || 'Could not start that'
+  }
+  startingMethod.value = null
+}
 
 async function confirmPassword() {
   error.value = ''
@@ -65,6 +88,12 @@ async function confirmPassword() {
   >
     <template #body>
       <div class="space-y-4">
+        <UAlert
+          v-if="methodMessage"
+          color="success"
+          variant="soft"
+          :title="methodMessage"
+        />
         <form
           v-if="methods.password"
           class="space-y-4"
@@ -110,6 +139,28 @@ async function confirmPassword() {
         >
           Continue with {{ p.label }}
         </UButton>
+
+        <UButton
+          v-for="m in methods.reauth"
+          :key="m.id"
+          color="neutral"
+          variant="outline"
+          size="lg"
+          block
+          :icon="m.icon"
+          :loading="startingMethod === m.id"
+          :disabled="!!startingMethod"
+          @click="startMethod(m.id)"
+        >
+          {{ m.label }}
+        </UButton>
+
+        <UAlert
+          v-if="methodError"
+          color="error"
+          variant="soft"
+          :title="methodError"
+        />
       </div>
     </template>
   </UModal>
