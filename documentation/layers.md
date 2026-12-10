@@ -121,6 +121,8 @@ Core's `/account` page is a few `<SettingsGroup title="…">` cards, each stacki
 runtimeConfig: { public: { accountPath: '/profile' } }
 ```
 
+Sensitive actions (`requireRecentAuth`) need a sign-in from the last few minutes, and `<ReauthModal />` asks for the password or a linked provider. A host whose people sign in some other way, such as an emailed link, adds its own from a Nitro plugin with `registerReauthMethod({ id, label, icon, available(userId), start(event, { userId, redirect }) })` from `#core/server/utils/reauth-method-registry`; the prompt shows a button for each one available to the user. `start` answers `{ url }` to send the browser there or `{ message }` to show in the prompt, and brings the user back to `redirect` with a recent sign-in.
+
 `AccountAvatar` offers uploads only when public S3 storage is configured (`S3_ENDPOINT`, the access keys, `S3_BUCKET_NAME` and `S3_PUBLIC_BASE_URL`; `S3_PUBLIC_BUCKET_NAME` alone isn't enough); without it, the row shows the avatar and can remove it.
 
 ---
