@@ -48,6 +48,7 @@ watch([debouncedSearch, typeFilter, assigneeFilter], ([q, type, assignee]) => {
 })
 
 const typeItems = Object.entries(FEEDBACK_TYPES).map(([value, t]) => ({ value, label: t.label }))
+const newTypeItems = typeItems.filter(t => t.value === 'bug' || t.value === 'idea')
 const users = ref<FeedbackBoardUser[]>([])
 const assigneeItems = computed(() => [
   { value: 'me', label: 'Assigned to me' },
@@ -184,10 +185,10 @@ function onProjectDeleted(id: string) {
 
 // ---- new item ----
 const newOpen = ref(false)
-const newForm = ref({ title: '', type: 'task' })
+const newForm = ref({ title: '', type: 'bug', details: '' })
 const newBusy = ref(false)
 function openNew() {
-  newForm.value = { title: '', type: 'task' }
+  newForm.value = { title: '', type: 'bug', details: '' }
   newOpen.value = true
 }
 async function createItem() {
@@ -196,7 +197,12 @@ async function createItem() {
   try {
     const res = await $fetch<{ id: string }>('/api/feedback/items', {
       method: 'POST',
-      body: { projectId: projectId.value, title: newForm.value.title.trim(), type: newForm.value.type }
+      body: {
+        projectId: projectId.value,
+        title: newForm.value.title.trim(),
+        type: newForm.value.type,
+        ...(newForm.value.details.trim() ? { details: newForm.value.details.trim() } : {})
+      }
     })
     newOpen.value = false
     await router.push(`/feedback/items/${res.id}`)
@@ -447,8 +453,17 @@ useHead({ title: () => project.value?.name ?? 'Feedback' })
           <UFormField label="Type">
             <URadioGroup
               v-model="newForm.type"
-              :items="typeItems"
+              :items="newTypeItems"
               orientation="horizontal"
+            />
+          </UFormField>
+          <UFormField :label="newForm.type === 'idea' ? 'The idea' : 'The problem'">
+            <UTextarea
+              v-model="newForm.details"
+              :rows="4"
+              autoresize
+              :maxrows="12"
+              class="w-full"
             />
           </UFormField>
         </form>

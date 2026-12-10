@@ -1,6 +1,8 @@
 /**
  * POST /api/feedback/items — a team member files an item on a project, as its sender.
- * Body: { projectId, title, type?, description? }. Returns the new item's id.
+ * Body: { projectId, title, type?, details?, description? }. `details` is what they
+ * report, kept the way the widget keeps it: the problem for a bug, the idea for an idea.
+ * Returns the new item's id.
  */
 import { readBody } from 'h3'
 import { z } from 'zod'
@@ -14,6 +16,7 @@ const Body = z.object({
   projectId: z.string().uuid(),
   title: z.string().trim().min(1, 'Give it a title').max(500),
   type: z.enum(['bug', 'idea', 'feature', 'task', 'artifact']).default('task'),
+  details: z.string().trim().max(20_000).optional(),
   description: z.string().max(100_000).optional()
 })
 
@@ -30,6 +33,9 @@ export default defineEventHandler(async (event) => {
       projectId: input.projectId,
       type: input.type,
       title: input.title,
+      submission: input.details
+        ? (input.type === 'idea' ? { suggested_fix: input.details } : { problem_description: input.details })
+        : undefined,
       submitter: await accountAsSubmitter(tx, ctx.userId),
       source: 'team',
       fields: input.description ? { description: input.description } : {}

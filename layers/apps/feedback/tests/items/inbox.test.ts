@@ -57,7 +57,9 @@ describe('feedback inbox', () => {
 
   it('makes the team member who adds an item its sender and creator, and gives what was sent no creator', async () => {
     const s = await setup()
-    const { id } = await $fetch<{ id: string }>('/api/feedback/items', { method: 'POST', body: { projectId: s.project.id, title: 'Team task' }, ...s.h })
+    const { id } = await $fetch<{ id: string }>('/api/feedback/items', { method: 'POST', body: { projectId: s.project.id, title: 'Team task', type: 'idea', details: 'Sort by due date' }, ...s.h })
+    const info = await $fetch<{ submission: Record<string, string> }>(`/api/feedback/items/${id}/info`, s.h)
+    expect(info.submission).toEqual({ suggested_fix: 'Sort by due date' })
 
     const items = (await s.inbox()).items
     expect(items.find(i => i.id === id)).toMatchObject({ submitter: { email: s.user.email }, creator: { id: s.user.id, name: s.user.display_name } })
