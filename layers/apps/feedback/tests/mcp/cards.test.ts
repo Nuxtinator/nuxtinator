@@ -78,7 +78,7 @@ describe('MCP feedback card tools', () => {
     const user = await createFeedbackUser(sql)
     const org = await createFeedbackOrg(sql)
     await addTestMembership(sql, { user_id: user.id, org_id: org.id, roles: ['admin'] })
-    const token = await issueMcpBearer(sql, user.id, ['feedback.read', 'feedback.write'])
+    const token = await issueMcpBearer(sql, user.id, ['feedback.read', 'feedback.write', 'records.write'])
     const project = await callMcpTool(token, 'feedback_create_project', { org: org.slug, name: 'test-feedback-mcp-read' })
     const projectId = project.structuredContent?.id as string
 
@@ -94,6 +94,11 @@ describe('MCP feedback card tools', () => {
       VALUES (${item}, 'in', 'Pat Sender', 'The pricing section.', 'email', ${org.id})
     `
 
+    const updated = await callMcpTool(token, 'feedback_update_card', { org: org.slug, card_id: item, post_meta_merge: { plan: 'Add a video block to the pricing section.' } })
+    expect(updated.isError, updated.content[0]?.text).toBeFalsy()
+    const note = await callMcpTool(token, 'records_add_comment', { org: org.slug, type: 'feedback', id: item, body: 'test-feedback internal: check the pricing page' })
+    expect(note.isError, note.content[0]?.text).toBeFalsy()
+
     const card = await callMcpTool(token, 'feedback_get_card', { org: org.slug, card_id: item })
     expect(card.isError, card.content[0]?.text).toBeFalsy()
     const text = card.content[0]!.text
@@ -101,6 +106,9 @@ describe('MCP feedback card tools', () => {
     expect(text).toContain('> Which section do you mean?')
     expect(text).toMatch(/- \[read-shot\.png\]\(https?:\/\/[^)]+\) \(image\/png\)/)
     expect(text).toContain('**The person who sent it (by email)**')
+    expect(text).toContain('## Plan\nAdd a video block to the pricing section.')
+    expect(text).toContain('(internal note)')
+    expect(text).toContain('> test-feedback internal: check the pricing page')
     expect(text).not.toContain('**Action:**')
     expect(text).not.toMatch(/Pat Sender|test-feedback-pat@example\.com/)
     expect(card.structuredContent).toMatchObject({
@@ -108,6 +116,8 @@ describe('MCP feedback card tools', () => {
       project_id: projectId,
       post_type: 'idea',
       column: 'PENDING',
+      plan: 'Add a video block to the pricing section.',
+      markdown: text,
       files: [expect.objectContaining({ name: 'read-shot.png', mime: 'image/png' })]
     })
   })

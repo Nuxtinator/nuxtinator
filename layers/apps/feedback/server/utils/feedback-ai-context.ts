@@ -42,6 +42,10 @@ function when(d: Date | string): string {
   return new Date(d).toISOString().replace('T', ' ').slice(0, 16) + ' UTC'
 }
 
+function textField(v: unknown): string | null {
+  return typeof v === 'string' && v.trim() ? v.trim() : null
+}
+
 function quote(text: string): string {
   return text.split(/\r?\n/).map(l => `> ${l}`).join('\n')
 }
@@ -66,6 +70,9 @@ export interface FeedbackItemData {
   tags: string[]
   due_date: string | null
   page_url: string | null
+  description: string | null
+  plan: string | null
+  testing_results: string | null
   files: Array<{ name: string, url: string, mime: string }>
   created_at: string
   updated_at: string
@@ -172,6 +179,9 @@ export async function feedbackItemForAi(tx: Tx, ctx: TenantContext, id: string, 
       tags,
       due_date: f.due_date ? String(f.due_date) : null,
       page_url: submission.page_url ?? null,
+      description: textField(f.description),
+      plan: textField(f.plan),
+      testing_results: textField(f.testing_results),
       files: all.map(a => ({ name: a.name, url: a.url, mime: a.mime })),
       created_at: record.createdAt.toISOString(),
       updated_at: record.updatedAt.toISOString()
