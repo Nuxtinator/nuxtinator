@@ -118,7 +118,20 @@ const trail = computed(() => {
     ...records.map((crumb, i) => ({ id: crumb.id, name: crumb.name, to: viewRoute(crumb.id, records.slice(0, i).map(r => r.recordId)) }))
   ]
 })
-const backTo = computed(() => trail.value[trail.value.length - 1]?.to ?? viewsPath(''))
+// The in-app page that opened this view (the router's previous history entry),
+// so back returns to it rather than to the views list. Tab and card changes
+// replace the history entry, so they keep it.
+const openedFrom = ref<string | null>(null)
+watch(() => route.path, () => {
+  const back = import.meta.client ? window.history.state?.back : null
+  openedFrom.value = typeof back === 'string' && back.split('?')[0] !== route.path ? back : null
+}, { immediate: true })
+
+const backTo = computed(() => trail.value[trail.value.length - 1]?.to ?? openedFrom.value ?? viewsPath(''))
+const backLabel = computed(() => {
+  if (trail.value.length > 0) return `Back to ${trail.value[trail.value.length - 1]!.name}`
+  return openedFrom.value ? 'Back' : 'Back to views'
+})
 
 // --- record type fields (renderers + filter vocabulary) ---------------------
 
@@ -1335,7 +1348,7 @@ const menuItems = computed(() => {
           variant="ghost"
           color="neutral"
           size="sm"
-          :aria-label="trail.length > 0 ? `Back to ${trail[trail.length - 1]!.name}` : 'Back to views'"
+          :aria-label="backLabel"
           :to="backTo"
         />
         <UIcon
