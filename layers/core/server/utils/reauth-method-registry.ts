@@ -21,7 +21,9 @@ export interface ReauthMethod {
 const _methods: ReauthMethod[] = []
 
 export function registerReauthMethod(method: ReauthMethod): void {
-  if (!method || typeof method.id !== 'string' || method.id.length === 0) return
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(method?.id ?? '')) {
+    throw new Error(`Step-up method id "${method?.id}" must be lowercase letters, digits and single hyphens`)
+  }
   if (_methods.some(m => m.id === method.id)) return
   _methods.push(method)
 }
