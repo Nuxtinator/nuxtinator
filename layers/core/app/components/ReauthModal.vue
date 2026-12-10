@@ -54,13 +54,15 @@ async function startMethod(id: string) {
   startingMethod.value = id
   try {
     const res = await $fetch<{ url?: string, message?: string }>(`/api/auth/reauth/${encodeURIComponent(id)}`, { method: 'POST', body: { redirect: route.fullPath } })
-    if (res.url) window.location.assign(res.url)
-    else methodMessage.value = res.message || ''
+    if (res.url) {
+      window.location.assign(res.url)
+      return
+    }
+    methodMessage.value = res.message || ''
   } catch (err: any) {
     methodError.value = err?.data?.statusMessage || 'Could not start that'
-  } finally {
-    startingMethod.value = null
   }
+  startingMethod.value = null
 }
 
 async function confirmPassword() {
