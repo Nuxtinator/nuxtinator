@@ -6,7 +6,8 @@
 // the moment). "/" opens a menu of everything that can be inserted. It commits when
 // focus leaves the field and when it is torn down, and only if the text
 // changed. `readonly` shows the same rendering without the toolbar. Clicking
-// a link or a record chip opens it, in both modes.
+// a link or a record chip shows a card to open it (`<RecordsRichTextLinkCard>`),
+// in both modes; Cmd/Ctrl-click opens it in a new tab.
 //
 // Images are files on the record: a pasted, dropped or picked image uploads
 // to `imageUploadUrl` and is stored as `![name](attachment:<file id>)`.
@@ -24,7 +25,7 @@ import { Selection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/vue-3'
 import type { EditorCustomHandlers, EditorMentionMenuItem, EditorSuggestionMenuItem, EditorToolbarItem } from '@nuxt/ui'
 import type { RecordsAttachmentValue } from '#records'
-import { recordsChipLabel, recordsChipRecordId, type RecordsChipNode } from '../../../composables/useRecordsRichTextChips'
+import { recordsChipLabel, recordsChipRecordId } from '../../../composables/useRecordsRichTextChips'
 import type { RecordsFieldSetting } from '../../../utils/field-kinds'
 
 const props = withDefaults(defineProps<{
@@ -60,7 +61,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
-const { openHref, openChip, recordSearch, peopleSearch, handlers: chipHandlers } = useRecordsRichTextChips({ readonly: () => props.readonly })
+const { linkTarget, linkEvents, recordSearch, peopleSearch, handlers: chipHandlers } = useRecordsRichTextChips({ readonly: () => props.readonly })
 
 const extensions = [TaskList, TaskItem.configure({ nested: true }), ...RECORDS_COLOR_MARKS]
 
@@ -218,16 +219,7 @@ function onPick(event: Event) {
 // --- clicks, paste and drop ---------------------------------------------------
 
 const editorProps = {
-  handleClickOn(_view: unknown, _pos: number, node: RecordsChipNode, _nodePos: number, event: MouseEvent) {
-    return openChip(node, event)
-  },
-  handleClick(_view: unknown, _pos: number, event: MouseEvent) {
-    const href = (event.target as HTMLElement | null)?.closest('a')?.getAttribute('href')
-    if (!href) return false
-    event.preventDefault()
-    openHref(href, event)
-    return true
-  },
+  handleDOMEvents: linkEvents,
   handlePaste(_view: unknown, event: ClipboardEvent) {
     const files = imageFiles(event.clipboardData?.files)
     if (files.length === 0 || !props.imageUploadUrl) return false
@@ -442,6 +434,10 @@ defineExpose({
         />
       </template>
     </UEditor>
+    <RecordsRichTextLinkCard
+      :target="linkTarget"
+      @close="linkTarget = null"
+    />
     <div
       v-if="uploads > 0"
       role="status"
