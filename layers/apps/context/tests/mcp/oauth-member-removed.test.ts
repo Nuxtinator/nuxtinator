@@ -1,6 +1,6 @@
-// Removing a person from an org revokes their consents there and the tokens
-// of the apps they approved there. Apps they approved in another of their
-// orgs, and other members' connections, keep working.
+// A connected app belongs to the person, not to an org. Removing them from an
+// org leaves their connections in place; the membership check keeps those
+// tokens out of the org they left.
 import { describe, it, expect, afterEach } from 'vitest'
 import { $fetch, fetch } from '@nuxt/test-utils/e2e'
 import {
@@ -24,12 +24,12 @@ const SCOPE = 'context.read'
 
 type Org = Awaited<ReturnType<typeof createContextOrg>>
 
-// An app the user approved in `org`: its consent there, and a live token family.
-async function connect(user: TestUser, org: Org) {
+// An app the user approved: its consent, and a live token family.
+async function connect(user: TestUser) {
   const clientId = await createTestOauthClient(sql, { scopes: [SCOPE] })
   await sql`
-    INSERT INTO oauth_consents (client_id, user_id, resource, scope, org_id)
-    VALUES (${clientId}, ${user.id}, ${await getOauthResource()}, ${SCOPE}, ${org.id})
+    INSERT INTO oauth_consents (client_id, user_id, resource, scope)
+    VALUES (${clientId}, ${user.id}, ${await getOauthResource()}, ${SCOPE})
   `
   return await createTestOauthToken(sql, user, [SCOPE], { clientId })
 }
@@ -50,8 +50,8 @@ async function tokenStatus(token: string, org: Org): Promise<number> {
   return (await fetch('/api/context/templates', bearer(token, { 'x-active-org': org.slug }))).status
 }
 
-// A member of two orgs with an app approved in each, and a second member of
-// the first org with a connection of their own.
+// A member of two orgs with a connected app, and a second member of the
+// first org with a connection of their own.
 async function scenario() {
   const admin = await createContextUser(sql)
   const member = await createContextUser(sql)
@@ -68,23 +68,17 @@ async function scenario() {
     bystander,
     left,
     kept,
-    inLeft: await connect(member, left),
-    inKept: await connect(member, kept),
-    theirs: await connect(bystander, left)
+    app: await connect(member),
+    theirs: await connect(bystander)
   }
 }
 
 async function expectRemovedFromLeft(s: Awaited<ReturnType<typeof scenario>>) {
-  expect(await consentRevoked(s.member, s.inLeft.clientId)).toBe(true)
-  expect(await family(s.inLeft.familyId)).toEqual({ revoked: true, revoked_reason: 'membership_removed' })
-  expect(await tokenStatus(s.inLeft.token, s.kept)).toBe(401)
+  expect(await consentRevoked(s.member, s.app.clientId)).toBe(false)
+  expect((await family(s.app.familyId)).revoked).toBe(false)
+  expect(await tokenStatus(s.app.token, s.kept)).toBe(200)
+  expect(await tokenStatus(s.app.token, s.left)).toBe(404)
 
-  expect(await consentRevoked(s.member, s.inKept.clientId)).toBe(false)
-  expect((await family(s.inKept.familyId)).revoked).toBe(false)
-  expect(await tokenStatus(s.inKept.token, s.kept)).toBe(200)
-  expect(await tokenStatus(s.inKept.token, s.left)).toBe(404)
-
-  expect(await consentRevoked(s.bystander, s.theirs.clientId)).toBe(false)
   expect(await tokenStatus(s.theirs.token, s.left)).toBe(200)
 }
 
@@ -94,24 +88,22 @@ describe('OAuth connections of a person removed from an org', () => {
     await cleanupContextTestData(sql)
   })
 
-  it('while they are a member, a token works in either org, whichever one its app was approved in', async () => {
+  it('while they are a member, a token works in every org they belong to', async () => {
     const s = await scenario()
-    for (const app of [s.inLeft, s.inKept]) {
-      expect(await tokenStatus(app.token, s.left)).toBe(200)
-      expect(await tokenStatus(app.token, s.kept)).toBe(200)
-    }
+    expect(await tokenStatus(s.app.token, s.left)).toBe(200)
+    expect(await tokenStatus(s.app.token, s.kept)).toBe(200)
   })
 
-  it('an org admin removing them revokes their consents there and those apps\' tokens', async () => {
+  it('an org admin removing them keeps the connection, which no longer reaches that org', async () => {
     const s = await scenario()
 
     await $fetch(`/api/o/${s.left.slug}/members/${s.member.id}`, { method: 'DELETE', ...withOrgHeader(getAuthHeaders(s.admin), s.left.slug) })
 
     await expectRemovedFromLeft(s)
-    const [logged] = await sql<{ metadata: Record<string, unknown> }[]>`
-      SELECT metadata FROM activity_logs WHERE event_type = 'oauth.consent_revoked' AND user_id = ${s.member.id}
+    const logged = await sql`
+      SELECT 1 FROM activity_logs WHERE event_type = 'oauth.consent_revoked' AND user_id = ${s.member.id}
     `
-    expect(logged!.metadata).toMatchObject({ reason: 'membership_removed', org_id: s.left.id, consents_revoked: 1, families_revoked: 1 })
+    expect(logged).toHaveLength(0)
   })
 
   it('a host admin removing them does the same', async () => {
@@ -123,12 +115,11 @@ describe('OAuth connections of a person removed from an org', () => {
     await expectRemovedFromLeft(s)
   })
 
-  it('joining the org again does not bring the consent or the token back', async () => {
+  it('joining the org again lets the connection reach it again', async () => {
     const s = await scenario()
     await $fetch(`/api/o/${s.left.slug}/members/${s.member.id}`, { method: 'DELETE', ...withOrgHeader(getAuthHeaders(s.admin), s.left.slug) })
 
     await addTestMembership(sql, { user_id: s.member.id, org_id: s.left.id, roles: ['admin'] })
-    expect(await consentRevoked(s.member, s.inLeft.clientId)).toBe(true)
-    expect(await tokenStatus(s.inLeft.token, s.left)).toBe(401)
+    expect(await tokenStatus(s.app.token, s.left)).toBe(200)
   })
 })
