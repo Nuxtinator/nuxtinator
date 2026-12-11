@@ -64,6 +64,18 @@ async function advance() {
   await refreshQueue()
   await navigateTo(target ? `/context/suggestions/${target}` : '/context/suggestions')
 }
+// Editing puts the text box beside the diff, so the page widens while any card is being edited.
+const editingIds = ref(new Set<string>())
+function setEditing(suggestionId: string, on: boolean) {
+  const next = new Set(editingIds.value)
+  if (on) next.add(suggestionId)
+  else next.delete(suggestionId)
+  editingIds.value = next
+}
+watch(id, () => {
+  editingIds.value = new Set()
+})
+
 const approvable = computed(() => pendingItems.value.filter(s => s.section_exists))
 
 type Action = 'approve' | 'reject' | 'withdraw'
@@ -226,7 +238,7 @@ useHead({ title: () => set.value ? `Suggested changes to ${set.value.portfolio_n
       </header>
 
       <div class="flex-1 overflow-auto p-6">
-        <div class="max-w-4xl mx-auto space-y-4">
+        <div class="mx-auto space-y-4" :class="editingIds.size ? 'max-w-7xl' : 'max-w-4xl'">
           <p v-if="loadError" class="text-sm text-(--ui-text-muted)">
             This suggestion doesn't exist or you can't see it.
           </p>
@@ -248,6 +260,7 @@ useHead({ title: () => set.value ? `Suggested changes to ${set.value.portfolio_n
               @approve="(content?: string) => request('approve', [s.id], content)"
               @reject="request('reject', [s.id])"
               @withdraw="request('withdraw', [s.id])"
+              @editing="(e: boolean) => setEditing(s.id, e)"
             />
           </template>
         </div>

@@ -8,7 +8,7 @@ const props = defineProps<{
   isAuthor: boolean
   busy: boolean
 }>()
-const emit = defineEmits<{ approve: [content?: string], reject: [], withdraw: [] }>()
+const emit = defineEmits<{ approve: [content?: string], reject: [], withdraw: [], editing: [boolean] }>()
 
 const pending = computed(() => props.suggestion.status === 'pending')
 const status = computed(() => CONTEXT_SUGGESTION_STATUSES[props.suggestion.status])
@@ -29,6 +29,7 @@ function startEdit() {
   editing.value = true
 }
 watch(pending, (p) => { if (!p) editing.value = false })
+watch(editing, e => emit('editing', e))
 </script>
 
 <template>
@@ -83,14 +84,14 @@ watch(pending, (p) => { if (!p) editing.value = false })
       description="The section changed after this was suggested. Approving replaces the current content, including those changes."
     />
 
-    <textarea
+    <ContextSuggestionEditor
       v-if="editing"
       v-model="draft"
-      :aria-label="`Edit suggestion for ${suggestion.section_title}`"
-      class="block w-full min-h-64 p-3 font-mono text-sm outline-none bg-(--ui-bg) border-b border-(--ui-border) resize-y"
+      :before="before"
+      :label="`Edit suggestion for ${suggestion.section_title}`"
     />
-    <div class="max-h-[32rem] overflow-auto px-3 py-2 text-sm">
-      <ContextTextDiff :before="before" :after="editing ? draft : suggestion.proposed_content" />
+    <div v-else class="max-h-[32rem] overflow-auto px-3 py-2 text-sm">
+      <ContextTextDiff :before="before" :after="suggestion.proposed_content" />
     </div>
 
     <div
