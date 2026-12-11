@@ -13,12 +13,20 @@ import { type Kysely, sql } from 'kysely'
 // represents the user's identity to the third party and shouldn't be
 // duplicated per org.
 
+// Rows from single mode have no org, so the column stays nullable when the
+// table has any; oauth_T011 drops the column again.
 async function enableTenantScoping(db: Kysely<unknown>, table: string): Promise<void> {
   await sql`
     ALTER TABLE ${sql.ref(table)}
-      ADD COLUMN org_id uuid NOT NULL DEFAULT current_org_id()
+      ADD COLUMN org_id uuid DEFAULT current_org_id()
         REFERENCES orgs(id) ON DELETE CASCADE
   `.execute(db)
+  const { rows } = await sql<{ has_rows: boolean }>`
+    SELECT EXISTS (SELECT 1 FROM ${sql.ref(table)}) AS has_rows
+  `.execute(db)
+  if (!rows[0]?.has_rows) {
+    await sql`ALTER TABLE ${sql.ref(table)} ALTER COLUMN org_id SET NOT NULL`.execute(db)
+  }
   await sql`ALTER TABLE ${sql.ref(table)} ENABLE ROW LEVEL SECURITY`.execute(db)
   await sql`
     CREATE POLICY tenant_isolation ON ${sql.ref(table)} FOR ALL

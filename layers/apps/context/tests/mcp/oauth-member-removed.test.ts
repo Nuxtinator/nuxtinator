@@ -104,6 +104,10 @@ describe('OAuth connections of a person removed from an org', () => {
       SELECT 1 FROM activity_logs WHERE event_type = 'oauth.consent_revoked' AND user_id = ${s.member.id}
     `
     expect(logged).toHaveLength(0)
+    const [removed] = await sql<{ metadata: Record<string, unknown> }[]>`
+      SELECT metadata FROM activity_logs WHERE event_type = 'oauth.member_removed' AND user_id = ${s.member.id}
+    `
+    expect(removed!.metadata).toMatchObject({ org_id: s.left.id, client_ids: [s.app.clientId], family_ids: [s.app.familyId] })
   })
 
   it('a host admin removing them does the same', async () => {

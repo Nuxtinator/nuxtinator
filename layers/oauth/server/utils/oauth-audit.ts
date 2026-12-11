@@ -11,6 +11,7 @@ export const OAUTH_EVENTS = {
   CONSENT_REVOKED: 'oauth.consent_revoked',
   CONSENT_UPDATED: 'oauth.consent_updated',
   SCOPE_REDUCED: 'oauth.scope_reduced',
+  MEMBER_REMOVED: 'oauth.member_removed',
   AUTHORIZATION_CODE_ISSUED: 'oauth.authorization_code_issued',
   AUTHORIZATION_CODE_REUSED: 'oauth.authorization_code_reused',
   TOKEN_ISSUED: 'oauth.token_issued',

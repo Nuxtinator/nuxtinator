@@ -32,7 +32,21 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   await disableTenantScoping(db, 'oauth_consents')
 }
 
+// With every consent cleared, every connection is ended too, so each app asks
+// again: refreshing a token doesn't check for a consent.
+async function revokeAllTokens(db: Kysely<unknown>): Promise<void> {
+  const reason = 'consents_cleared'
+  await sql`
+    UPDATE oauth_token_families SET revoked = true, revoked_reason = ${reason}, revoked_at = now()
+    WHERE revoked = false
+  `.execute(db)
+  await sql`UPDATE oauth_access_tokens SET revoked = true, revoked_reason = ${reason} WHERE revoked = false`.execute(db)
+  await sql`UPDATE oauth_refresh_tokens SET revoked = true, revoked_reason = ${reason} WHERE revoked = false`.execute(db)
+  await sql`DELETE FROM oauth_authorization_codes WHERE used = false`.execute(db)
+}
+
 export async function down(db: Kysely<unknown>): Promise<void> {
+  await revokeAllTokens(db)
   await enableTenantScoping(db, 'oauth_consents')
   await enableTenantScoping(db, 'oauth_pending_requests')
 }

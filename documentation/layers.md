@@ -730,7 +730,7 @@ The tenancy layer emits Nitro hooks layers can subscribe to. In single mode thes
 | `user.sessions.revoked` | `{ userId }` | The user signed out every device except the one they asked from. (Both modes.) |
 | `membership.created` | `{ membershipId, userId, orgId, roles, createdByUserId }` | Membership row inserted. |
 | `membership.updated` | `{ membershipId, userId, orgId, oldRoles, newRoles }` | Roles changed. |
-| `membership.deleted` | `{ membershipId, userId, orgId }` | Membership removed. |
+| `membership.deleted` | `{ membershipId, userId, orgId }` | Membership removed. The oauth layer logs `oauth.member_removed` with the apps the person still has connected. |
 | `app.enabled` | `{ orgId, appId }` | App turned on for an org. |
 | `app.disabled` | `{ orgId, appId }` | App turned off for an org. |
 
