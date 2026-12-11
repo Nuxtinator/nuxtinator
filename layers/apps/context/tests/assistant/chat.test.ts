@@ -134,6 +134,28 @@ describe('assistant conversations', () => {
     expect(detail.messages[1]!.proposals[0]!.status).toBe('pending')
   })
 
+  it('a reply that was only update blocks goes back to the model as a line naming them', async () => {
+    const { org, auth, user } = await createContextOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const p = await createTestPortfolio(sql, { org_id: org.id, name: 'Acme Portfolio', created_by: user.id })
+    await seedTestSection(sql, { portfolio_id: p.id, section_key: 'identity', content: 'Old identity text' })
+    await primeAiFake({ text: sectionUpdateBlock({ section_key: 'identity', section_title: 'Identity', content: 'We are now Acme.' }) })
+
+    const conv = await startConversation(opts, { portfolio: p.slug })
+    const first = await sendMessage(opts, conv.id, 'Update identity')
+    expect(first.assistant_message.content).toBe('')
+    expect(first.assistant_message.proposals).toHaveLength(1)
+
+    await primeAiFake({ text: 'Done.' })
+    await sendMessage(opts, conv.id, 'Thanks')
+    const call = (await getAiFakeLog()).at(-1)!
+    expect(call.messages).toEqual([
+      { role: 'user', content: 'Update identity' },
+      { role: 'assistant', content: [{ type: 'text', text: '(Proposed updates to: Identity.)', cache: true }] },
+      { role: 'user', content: 'Thanks' }
+    ])
+  })
+
   it('logs the assistant\'s spend per portfolio, named on the AI spend page', async () => {
     const { org, auth, user } = await createContextOrgWith(sql, ['admin'])
     const opts = withOrgHeader(auth, org.slug)
