@@ -3,6 +3,7 @@
 //   bun run release <layer-id> <version>            e.g. bun run release feedback 1.4.0
 //   bun run release <layer-id> <patch|minor|major>  bump from the current version
 //   bun run release <layer-id> <...> --push         also push the commit + tag
+//   bun run release <layer-id> <...> --no-tag       commit only; merging it to master tags it
 //
 // The `version` field in the layer's package.json is the source of truth for the
 // number; the tag (@nuxtinator/<id>@<version>) is derived here in the same step
@@ -80,6 +81,11 @@ writeFileSync(pkgPath, updated)
 
 // Commit ONLY the version bump (path-scoped commit ignores anything else staged).
 execSync(`git commit ${JSON.stringify(pkgPath)} -m ${JSON.stringify(`${id} ${next}`)}`, { stdio: 'inherit' })
+if (process.argv.includes('--no-tag')) {
+  console.log(`\nCommitted ${id} ${next}. The tag-releases workflow tags ${tag} once this commit reaches master.`)
+  process.exit(0)
+}
+
 // Annotated, not lightweight — `git push --follow-tags` only pushes annotated tags.
 execSync(`git tag -a ${JSON.stringify(tag)} -m ${JSON.stringify(tag)}`, { stdio: 'inherit' })
 
