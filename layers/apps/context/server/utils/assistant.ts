@@ -91,16 +91,22 @@ export function scopeFromConversation(
   return { kind: 'all' }
 }
 
+// A reply that was only update blocks is stored empty. Providers reject an
+// empty assistant turn, so the model gets a line naming what it proposed.
+function historyText(m: MessageRow): string {
+  if (m.content.trim() || m.role !== 'assistant') return m.content
+  const titles = [...new Set((m.proposals ?? []).map(p => p.section_title))]
+  return titles.length ? `(Proposed updates to: ${titles.join(', ')}.)` : '(No reply.)'
+}
+
 export function historyToMessages(messages: MessageRow[]): AiMessage[] {
   const recent = messages.slice(-HISTORY_LIMIT)
   // The newest stored turn carries a cache breakpoint so the next turn reads
-  // the whole history from cache rather than only the system prompt. An empty
-  // turn (a reply that was only update blocks) stays a plain string, since an
-  // empty text block is rejected upstream.
-  return recent.map((m, i): AiMessage => ({
-    role: m.role,
-    content: i === recent.length - 1 && m.content ? [{ type: 'text', text: m.content, cache: true }] : m.content
-  }))
+  // the whole history from cache rather than only the system prompt.
+  return recent.map((m, i): AiMessage => {
+    const text = historyText(m)
+    return { role: m.role, content: i === recent.length - 1 ? [{ type: 'text', text, cache: true }] : text }
+  })
 }
 
 function wordCount(text: string): number {
