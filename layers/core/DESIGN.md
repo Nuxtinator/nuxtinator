@@ -89,6 +89,7 @@ Either way, destructive actions open behind an outlined error button and confirm
 
 - Use theme tokens, never raw grays: `text-(--ui-text-muted)`, `text-(--ui-text-dimmed)`, `border-(--ui-border)`, `bg-(--ui-bg-elevated)`. Raw `neutral-*` / `slate-*` classes break in one of the two modes.
 - Headers and sidebars use `bg-(--chrome-bg)` (`SidebarPanel` already does).
+- A link meant to take a person home uses `useHomePath()`, the target of the top bar's app name and the rail's top link, so every home link leads to the same place.
 - Cards: plain `<UCard>` — core sets its fill and outline; don't restyle it. A hand-built card-like tile uses `bg-(--ui-bg-elevated)/50 hover:bg-(--ui-bg-elevated) dark:border-(--ui-border-accented)`.
 - A board's columns sit edge to edge on `bg-(--ui-bg)`, each with its own `border border-(--ui-border)`, so neighbours meet in a 2px line; its cards are `bg-(--ui-bg-elevated)`, lighter than the column. On a card, a filled field has a `text-(--ui-text-toned)` icon and a `text-(--ui-text-highlighted)` value; an empty field's icon and "Add …" prompt are both `text-(--ui-text-dimmed)`, with a `border-dotted border-(--ui-border-accented)` outline around the prompt only, so empty fields read as placeholders. An empty people field keeps its icon and shows a dotted avatar-sized circle with an "A" in place of the prompt.
 - A layer never overrides theme tokens. A host may, with plain `:root { … }` / `.dark { … }` rules in its own CSS.
