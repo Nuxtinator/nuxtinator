@@ -19,7 +19,8 @@
 // a refetch. Any action that writes activity rows refreshes the timeline so it
 // stays in step without a full reload. Setting a closed status asks for the
 // reason first (RecordsCloseRecordModal).
-import { getRecordsDetailPanels, getRecordsFieldWidget, RECORDS_REMINDER_KEY, RECORDS_REPEAT_KEY } from '#records'
+import { getRecordsDetailPanels, getRecordsFieldWidget, getRecordsTypeRoute, RECORDS_REMINDER_KEY, RECORDS_REPEAT_KEY } from '#records'
+import type { RecordsConnectedRecord } from '#records'
 import type { RecordsTypeFields } from '../../composables/useRecordsTypes'
 import type { RecordsFieldSetting } from '../../utils/field-kinds'
 
@@ -89,11 +90,23 @@ if (!props.embedded) useHead({ title: () => record.value?.name || undefined })
 // The back link goes wherever the user came from (a meeting the task was
 // opened from, a contact's timeline, ...) — the router stashes the SPA
 // referrer in history.state.back. A record opened directly (fresh tab or
-// deep link) has none, so it falls back to its type's list, which the label
-// also reflects. SSR is off, so history is always readable.
+// deep link) has none, so it goes up to its parent record, else to the list
+// an app registers for its type (contacts). The records app's own type lists
+// are admin-only, so other records get no back link. SSR is off, so history
+// is always readable.
 const referrer = computed(() => window.history.state?.back as string | null)
-const backTo = computed(() => props.backTo ?? referrer.value ?? typePath(typeKey.value))
-const backLabel = computed(() => props.backLabel ?? (referrer.value ? 'Back' : typeInfo.value?.label ?? 'Back'))
+const parentLink = computed(() => {
+  for (const f of fieldSettings.value?.fields ?? []) {
+    if (f.hierarchy !== 'parent' || !f.target) continue
+    const raw = record.value?.fields[f.key]
+    const parent = Array.isArray(raw) ? raw[0] as RecordsConnectedRecord | string | undefined : undefined
+    if (parent && typeof parent === 'object' && !parent.hidden) return { to: typePath(f.target, parent.id), label: parent.name }
+  }
+  return null
+})
+const typeListPath = computed(() => getRecordsTypeRoute(typeKey.value) ? typePath(typeKey.value) : null)
+const backTo = computed(() => props.backTo ?? referrer.value ?? parentLink.value?.to ?? typeListPath.value)
+const backLabel = computed(() => props.backLabel ?? (referrer.value ? 'Back' : parentLink.value?.label ?? typeInfo.value?.label ?? 'Back'))
 
 // Server-evaluated capability flags for this record (see RecordCapabilities).
 const canEdit = computed(() => record.value?.capabilities.canEdit ?? false)
@@ -293,9 +306,9 @@ async function rename(name: string) {
   }
 }
 
-// Hard delete, then back to where the page's back link points (else the
-// type's list, which refetches on mount, so the removed record is gone from
-// it without cache surgery). Inside a dialog the caller closes it instead.
+// Hard delete, then to where the page's back link points, else home. Pages
+// refetch on mount, so the removed record is gone from the one landed on
+// without cache surgery. Inside a dialog the caller closes it instead.
 const deleting = ref(false)
 async function removeRecord() {
   deleting.value = true
@@ -305,7 +318,7 @@ async function removeRecord() {
     const url: string = `/api/records/entries/${typeKey.value}/${recordId.value}`
     await $fetch(url, { method: 'DELETE' })
     emit('deleted')
-    if (!props.embedded) await navigateTo(props.backTo ?? typePath(typeKey.value))
+    if (!props.embedded) await navigateTo(backTo.value ?? '/')
   } catch (err) {
     toast.add({
       title: 'Delete failed',
