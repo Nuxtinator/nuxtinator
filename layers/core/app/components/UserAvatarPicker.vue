@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // A person's avatar: their image, else their initials on their color. When
 // `editable`, clicking it opens a popover to upload an image or remove the
-// current one, saved at once through `endpoint`:
+// current one, saved at once through `endpoint` (a new image goes through the
+// crop step first):
 //   POST   {endpoint}   multipart `file` → { avatar }
 //   DELETE {endpoint}
 import { h } from 'vue'
@@ -51,10 +52,12 @@ const Face = () => props.avatar
 
 const errorMessage = (err: unknown) => (err as { data?: { statusMessage?: string } } | null)?.data?.statusMessage
 
-// `save` returns the new avatar. The target is read before the request, so
-// the result lands on the user it was made for.
-async function run(save: (endpoint: string) => Promise<string | null>, done: string, failed: string) {
-  const { userId, endpoint, onUpdate } = props
+type Target = Pick<typeof props, 'userId' | 'endpoint' | 'onUpdate'>
+const target = (): Target => ({ userId: props.userId, endpoint: props.endpoint, onUpdate: props.onUpdate })
+
+// `save` returns the new avatar. The target is read before the crop step and
+// the request, so the result lands on the user it was made for.
+async function run(save: (endpoint: string) => Promise<string | null>, done: string, failed: string, { userId, endpoint, onUpdate }: Target = target()) {
   open.value = false
   busy.value = true
   try {
@@ -68,11 +71,23 @@ async function run(save: (endpoint: string) => Promise<string | null>, done: str
   }
 }
 
-function upload(file: File) {
+const cropFile = ref<File | null>(null)
+const cropOpen = ref(false)
+let cropTarget: Target | null = null
+
+function choose(file: File) {
   if (!info.value.types.includes(file.type)) {
     toast.add({ title: `Use a ${info.value.types_text} image`, color: 'error' })
     return
   }
+  open.value = false
+  cropTarget = target()
+  cropFile.value = file
+  cropOpen.value = true
+}
+
+// The size limit applies to the cropped image, so a large photo still fits.
+function upload(file: File) {
   if (file.size > info.value.max_mb * 1024 * 1024) {
     toast.add({ title: `Image too large (max ${info.value.max_mb} MB)`, color: 'error' })
     return
@@ -82,7 +97,8 @@ function upload(file: File) {
   return run(
     async endpoint => (await $fetch<{ avatar: string }>(endpoint, { method: 'POST', body })).avatar,
     'Avatar updated',
-    'Could not upload the image'
+    'Could not upload the image',
+    cropTarget ?? target()
   )
 }
 
@@ -135,11 +151,18 @@ function remove() {
       <ImagePickerPanel
         :info="info"
         :has-image="!!avatar"
-        @choose="upload"
+        @choose="choose"
         @remove="remove"
       />
     </template>
   </UPopover>
+  <AvatarCropModal
+    v-if="canEdit"
+    v-model:open="cropOpen"
+    :file="cropFile"
+    :types="info.types"
+    @crop="upload"
+  />
   <div
     v-else
     class="shrink-0"
