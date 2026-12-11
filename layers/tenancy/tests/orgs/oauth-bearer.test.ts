@@ -161,8 +161,8 @@ describe('connected-app permission edits', () => {
     const { org, user, auth } = await createOrgWithAdmin(sql)
     const issued = await createTestOauthToken(sql, user, scopes, { refresh: true })
     await sql`
-      INSERT INTO oauth_consents (client_id, user_id, resource, scope, org_id)
-      VALUES (${issued.clientId}, ${user.id}, ${await getOauthResource()}, ${scopes.join(' ')}, ${org.id})
+      INSERT INTO oauth_consents (client_id, user_id, resource, scope)
+      VALUES (${issued.clientId}, ${user.id}, ${await getOauthResource()}, ${scopes.join(' ')})
     `
     return { org, user, auth, ...issued }
   }
@@ -291,15 +291,82 @@ describe('consent screen choices', () => {
   })
 
   it('shows the screen again for a permission the user has not answered', async () => {
-    const { org, user, auth } = await createOrgWithAdmin(sql)
+    const { user, auth } = await createOrgWithAdmin(sql)
     const clientId = await createTestOauthClient(sql, { scopes: ['context.read', 'org.roles.read'] })
     await sql`
-      INSERT INTO oauth_consents (client_id, user_id, resource, scope, org_id)
-      VALUES (${clientId}, ${user.id}, ${await getOauthResource()}, 'context.read', ${org.id})
+      INSERT INTO oauth_consents (client_id, user_id, resource, scope)
+      VALUES (${clientId}, ${user.id}, ${await getOauthResource()}, 'context.read')
     `
 
     const res = await authorize(clientId, ['context.read', 'org.roles.read'], auth.headers.cookie)
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toContain('/oauth/consent')
+  })
+})
+
+describe('authorizing as a member of several orgs', () => {
+  const sql = getHostAdminDb()
+  const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
+
+  afterEach(async () => {
+    await cleanupTestOauthClients(sql)
+    await cleanupTenancyTestData(sql)
+  })
+
+  async function setup() {
+    const { org, user, auth } = await createOrgWithAdmin(sql)
+    const other = await createTestOrg(sql)
+    await addTestMembership(sql, { user_id: user.id, org_id: other.id, roles: ['admin'] })
+    const clientId = await createTestOauthClient(sql, { scopes: ['context.read'] })
+    return { org, other, user, session: auth.headers.cookie, clientId }
+  }
+
+  async function authorize(clientId: string, cookie: string) {
+    const params = new URLSearchParams({
+      response_type: 'code',
+      client_id: clientId,
+      redirect_uri: 'http://127.0.0.1:9/callback',
+      scope: 'context.read',
+      state: 'st',
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      resource: await getOauthResource()
+    })
+    return await fetch(`/oauth/authorize?${params}`, {
+      redirect: 'manual',
+      headers: { cookie, 'x-forwarded-for': `test-${randomUUID()}` }
+    })
+  }
+
+  it('goes to the consent screen with no org selected', async () => {
+    const { session, clientId } = await setup()
+
+    const res = await authorize(clientId, session)
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toContain('/oauth/consent?request_id=')
+  })
+
+  it('approves when the active org changes between the consent screen and the answer', async () => {
+    const { org, other, session, clientId } = await setup()
+
+    const start = await authorize(clientId, `${session}; active-org-slug=${org.slug}`)
+    const consentUrl = start.headers.get('location')!
+    const consentCookie = start.headers.getSetCookie().find(c => c.startsWith('oauth_consent_token_'))!.split(';')[0]!
+    const page = await (await fetch(consentUrl, { headers: { cookie: `${session}; active-org-slug=${other.slug}; ${consentCookie}` } })).text()
+    const csrf = page.match(/name="csrf_token" value="([^"]+)"/)![1]!
+    const requestId = new URL(consentUrl, 'http://x').searchParams.get('request_id')!
+
+    const form = new URLSearchParams({ request_id: requestId, csrf_token: csrf, action: 'approve', scope: 'context.read' })
+    const approved = await fetch('/oauth/authorize', {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        'cookie': `${session}; active-org-slug=${other.slug}; ${consentCookie}`,
+        'content-type': 'application/x-www-form-urlencoded'
+      },
+      body: form.toString()
+    })
+    expect(approved.status).toBe(302)
+    expect(approved.headers.get('location')).toMatch(/^http:\/\/127\.0\.0\.1:9\/callback\?code=/)
   })
 })

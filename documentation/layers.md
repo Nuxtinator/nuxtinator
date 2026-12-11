@@ -73,7 +73,7 @@ export default defineAppConfig({
 })
 ```
 
-`launcher` also takes `{ title, icon, path }` to point the top link somewhere other than the app launcher, e.g. `{ title: 'Your sites', icon: 'i-lucide-church', path: '/orgs' }`. It shows on every page, inside an org or not, and is highlighted on `path` and the pages under it.
+`launcher` also takes `{ title, icon, path }` to point the top link somewhere other than the app launcher, e.g. `{ title: 'Your sites', icon: 'i-lucide-church', path: '/orgs' }`. It shows on every page, inside an org or not, and is highlighted on `path` and the pages under it. The app name in the top bar goes to the same `path`, so it never leads back to the page a person is already on.
 
 ### App categories
 
@@ -730,7 +730,7 @@ The tenancy layer emits Nitro hooks layers can subscribe to. In single mode thes
 | `user.sessions.revoked` | `{ userId }` | The user signed out every device except the one they asked from. (Both modes.) |
 | `membership.created` | `{ membershipId, userId, orgId, roles, createdByUserId }` | Membership row inserted. |
 | `membership.updated` | `{ membershipId, userId, orgId, oldRoles, newRoles }` | Roles changed. |
-| `membership.deleted` | `{ membershipId, userId, orgId }` | Membership removed. The oauth layer then revokes what the person connected in that org. |
+| `membership.deleted` | `{ membershipId, userId, orgId }` | Membership removed. The oauth layer logs `oauth.member_removed` with the apps the person still has connected. |
 | `app.enabled` | `{ orgId, appId }` | App turned on for an org. |
 | `app.disabled` | `{ orgId, appId }` | App turned off for an org. |
 

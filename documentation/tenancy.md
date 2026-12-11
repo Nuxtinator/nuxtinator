@@ -119,7 +119,7 @@ The `@` prefix is the disambiguator: no slug can collide with any system top-lev
 
 ## OAuth + multi-tenancy
 
-The OAuth layer's `oauth_consents` and `oauth_pending_requests` tables are org-scoped via the per-app tenancy migration [layers/oauth/migrations/oauth_T010_enable_tenancy.ts](../layers/oauth/migrations/oauth_T010_enable_tenancy.ts). Token tables (`oauth_token_families`, `oauth_authorization_codes`, `oauth_access_tokens`, `oauth_refresh_tokens`) stay user-scoped — they represent the user's identity to a third party.
+The OAuth layer's tables are user-scoped, not org-scoped: consents, pending consent requests and tokens represent the user's identity to a third party ([oauth_T011_user_scoped_consents.ts](../layers/oauth/migrations/oauth_T011_user_scoped_consents.ts)). A connection reaches every org the user belongs to, and each call is checked against the org it targets.
 
 OAuth flows that need org binding use `encodeFlowOrg(state, slug)` / `decodeFlowOrg(state)` from `#tenant/server`. The encoded state survives third-party redirects and tab switches.
 

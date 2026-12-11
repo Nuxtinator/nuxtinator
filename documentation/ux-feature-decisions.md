@@ -1,6 +1,6 @@
 # UX feature decisions
 
-How particular features look and behave (the launcher, teams, views, records, email admin, the feedback inbox and widget), with the reasoning behind each and what was rejected. Add an entry when a feature's UX decision is made or reversed.
+How particular features look and behave (the launcher, teams, views, records, Context suggestions, email admin, the feedback inbox and widget), with the reasoning behind each and what was rejected. Add an entry when a feature's UX decision is made or reversed.
 
 Style choices that hold on any page (colors, tokens, surfaces, containers, chrome, help text, settings-page patterns) go in [ui-style-decisions.md](ui-style-decisions.md).
 
@@ -184,6 +184,10 @@ These entries are also the rules for their feature, with the components it's bui
 
 - **The consent screen names where the access goes, under the app's name** (the server-rendered `/oauth/consent`). A bordered block reads "Access will be sent to" and the host of the request's redirect address (with its port; for an app's own scheme, the scheme and host), with "A program on this device." under a loopback address and "An app on this device." under an app's scheme. An app picks its own name, so the name alone can't be checked; the redirect address is where the access really lands.
 - **An app that registered itself gets a caution line on that screen**, in an amber box under the note on how it was registered: "Anyone can register an app under any name. Approve only if you started this yourself and trust <host>." It is left off when an administrator registered the app, and when the access goes to a program on the person's own device (a loopback address), which a site elsewhere can't receive.
+
+## Context suggestions
+
+- **A reviewer edits a suggestion with the text box beside its diff, the two scrolled together** (`<ContextSuggestionEditor>`, on a suggestion set's page). On wide screens Edit and Changes sit side by side and the page widens while a card is in edit; on narrow ones they stack. Scrolling either pane moves the other to the same line of the text, matched line by line, so removed text in the diff doesn't throw the two apart; typing keeps the diff on the line being edited. The stacked layout it replaced (text box above the diff, each scrolling on its own) made a reviewer find the same spot twice on a long section. Matching the panes by scroll percentage was rejected: the diff is longer wherever text was removed, so the two drifted apart.
 
 ## Sharing personal items
 

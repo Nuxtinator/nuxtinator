@@ -35,7 +35,7 @@ describe('MCP access for org members without host-level roles', () => {
   })
 
   it('/oauth/authorize reaches the consent step instead of invalid_scope', async () => {
-    const { user, orgA } = await setupMember()
+    const { user } = await setupMember()
     const metaRes = await fetch(nuxtUrl('/.well-known/oauth-protected-resource'))
     const meta = await metaRes.json() as { resource: string }
 
@@ -58,12 +58,9 @@ describe('MCP access for org members without host-level roles', () => {
       resource: meta.resource
     })
 
-    // The browser carries the session cookie plus the active-org cookie the
-    // app sets on every tenant request; the pending-request row is
-    // tenant-scoped and needs that org.
     const res = await fetch(nuxtUrl(`/oauth/authorize?${params}`), {
       redirect: 'manual',
-      headers: { cookie: `${getAuthHeaders(user).headers.cookie}; active-org-slug=${orgA.slug}` }
+      headers: { cookie: getAuthHeaders(user).headers.cookie }
     })
     const location = res.headers.get('location') ?? ''
     expect(res.status, location).toBe(302)
@@ -74,7 +71,7 @@ describe('MCP access for org members without host-level roles', () => {
     const consentPath = new URL(location, nuxtUrl('/'))
     const csrfCookie = res.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
     const consent = await fetch(nuxtUrl(`${consentPath.pathname}${consentPath.search}`), {
-      headers: { cookie: `${getAuthHeaders(user).headers.cookie}; active-org-slug=${orgA.slug}; ${csrfCookie}` }
+      headers: { cookie: `${getAuthHeaders(user).headers.cookie}; ${csrfCookie}` }
     })
     const html = await consent.text()
     expect(consent.status, html).toBe(200)

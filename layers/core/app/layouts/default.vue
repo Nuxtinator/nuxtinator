@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { useActiveOrg } from '#tenant'
-
 const { user } = useAuth()
 const config = useRuntimeConfig()
 
@@ -16,8 +14,7 @@ const activeApp = useActiveApp(apps)
 const sidebarApp = computed(() => config.public.tenancy ? null : activeApp.value)
 useTitleSuffix(() => activeApp.value?.title)
 const route = useRoute()
-const { slug } = useActiveOrg()
-const homePath = computed(() => launcherPath(slug.value))
+const homePath = useHomePath()
 
 const accountAvatar = computed(() => user.value?.avatar ? { src: user.value.avatar, alt: user.value.display_name || user.value.email } : undefined)
 

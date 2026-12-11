@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { useActiveOrg } from '#tenant'
-
 // `alwaysExpanded`: the mobile drawer shows names and has no toggle.
 const props = defineProps<{ alwaysExpanded?: boolean }>()
 
@@ -13,19 +11,19 @@ const sections = computed(() => [
 const route = useRoute()
 const activeKey = computed(() => matchAppByPath(sections.value.flatMap(s => s.links), route.path)?.key ?? null)
 const { isHostAdmin } = usePermissions()
-const { slug } = useActiveOrg()
 
 const railConfig = useAppConfig().rail
 // The top link: the app launcher by default; a host can point it elsewhere
 // with `rail.launcher: { title, icon, path }`, or hide it with `false`.
 const launcherConfig = railConfig?.launcher as boolean | { title?: string, icon?: string, path?: string } | undefined
+const homePath = useHomePath()
 const launcher = computed(() => {
   if (launcherConfig === false) return null
   const custom = typeof launcherConfig === 'object' ? launcherConfig : {}
   return {
     title: custom.title ?? 'All apps',
     icon: custom.icon ?? 'i-lucide-grid-2x2',
-    path: custom.path ?? launcherPath(slug.value)
+    path: homePath.value
   }
 })
 const isHome = computed(() => {

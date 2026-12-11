@@ -1,7 +1,6 @@
 // A password reset and "sign out everywhere" disconnect every app connected
 // to the account: its tokens stop working, a refresh is refused, and its
-// consents are revoked in every org the user belongs to, so the next
-// authorize request asks again. Other accounts keep their connections.
+// consents are revoked, so the next authorize request asks again. Other accounts keep their connections.
 import { describe, it, expect, afterEach } from 'vitest'
 import { $fetch, fetch } from '@nuxt/test-utils/e2e'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
@@ -33,13 +32,13 @@ async function connectedAccount() {
   await addTestMembership(sql, { user_id: user.id, org_id: orgB.id, roles: ['admin'] })
   const resource = await getOauthResource()
 
-  // One connected app per org: a consent, and a live token family behind it.
+  // One connected app used in each org: a consent, and a live token family behind it.
   const apps = []
   for (const org of [orgA, orgB]) {
     const clientId = await createTestOauthClient(sql, { scopes: [SCOPE, 'offline_access'], redirectUri: REDIRECT_URI })
     await sql`
-      INSERT INTO oauth_consents (client_id, user_id, resource, scope, org_id)
-      VALUES (${clientId}, ${user.id}, ${resource}, ${SCOPE}, ${org.id})
+      INSERT INTO oauth_consents (client_id, user_id, resource, scope)
+      VALUES (${clientId}, ${user.id}, ${resource}, ${SCOPE})
     `
     const token = await createTestOauthToken(sql, user, [SCOPE, 'offline_access'], { clientId, refresh: true })
     apps.push({ org, clientId, ...token })
