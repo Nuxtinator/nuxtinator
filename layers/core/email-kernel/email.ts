@@ -9,7 +9,7 @@
 // Lives outside `server/utils/` so Nuxt's auto-imports don't double up on it.
 // `modules/email-kernel.ts` points the `#email` alias here unless another
 // layer has set it.
-import { renderEmailTemplate, type EmailTemplateData, type emailTemplates } from '../server/utils/email-templates'
+import { renderEmailTemplate, type EmailTemplateData, type EmailTemplateName } from '../server/utils/email-templates'
 import { sendMail } from '../server/utils/mail'
 import { getEmailLook } from '../server/utils/email-look'
 
@@ -26,7 +26,7 @@ export interface EmailOptions {
 
 export interface TemplateEmailOptions {
   to: string | string[]
-  template: keyof typeof emailTemplates
+  template: EmailTemplateName
   data: EmailTemplateData
   from?: string
   subject?: string

@@ -12,6 +12,7 @@
 import { db } from '#core/server/utils/database'
 import { sendTemplateEmail } from '#email'
 import { getRegisteredApp } from '#core/server/utils/app-registry'
+import type { EmailList, EmailSection } from '#core/server/utils/email-layout'
 
 export interface NotificationEmailRow {
   id: string
@@ -58,15 +59,6 @@ function absoluteLink(link: string, orgSlug: string | null): string {
   return `${getSiteUrl()}${orgSlug ? `/@${orgSlug}` : ''}${path}`
 }
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
-
 // One email for one user's pending `immediate` notifications: a single one
 // as itself, several as a list grouped by headline ("Sam assigned you a task"
 // over each task's link). `orgSlug` is null in single mode and for
@@ -79,10 +71,6 @@ export async function sendImmediateNotificationEmail(rows: NotificationEmailRow[
     if (!recipient) return
 
     if (rows.length === 1) {
-      const bodyHtml = first.body
-        ? `<strong>${escapeHtml(first.title)}</strong><br><br>${escapeHtml(first.body)}`
-        : `<strong>${escapeHtml(first.title)}</strong>`
-
       await sendTemplateEmail({
         to: recipient.email,
         template: 'notification',
@@ -90,7 +78,8 @@ export async function sendImmediateNotificationEmail(rows: NotificationEmailRow[
         data: {
           userName: recipient.display_name,
           userEmail: recipient.email,
-          message: bodyHtml,
+          messageTitle: first.body ? first.title : undefined,
+          message: first.body || first.title,
           actionUrl: absoluteLink(first.link, orgSlug),
           actionText: 'Open'
         }
@@ -100,13 +89,10 @@ export async function sendImmediateNotificationEmail(rows: NotificationEmailRow[
 
     const byTitle = new Map<string, NotificationEmailRow[]>()
     for (const r of rows) byTitle.set(r.title, [...(byTitle.get(r.title) ?? []), r])
-    const sections = [...byTitle.entries()].map(([title, group]) => {
-      const items = group
-        .map(r => `<li><a href="${escapeHtml(absoluteLink(r.link, orgSlug))}" style="color:#000000">${escapeHtml(r.body || r.title)}</a></li>`)
-        .join('')
-      return `<div style="margin:12px 0 0;font-weight:600;color:#333">${escapeHtml(title)}${group.length > 1 ? ` (${group.length})` : ''}</div>`
-        + `<ul style="color:#666;line-height:1.6;margin:4px 0 12px;padding-left:20px">${items}</ul>`
-    }).join('')
+    const lists: EmailList[] = [...byTitle.entries()].map(([title, group]) => ({
+      heading: `${title}${group.length > 1 ? ` (${group.length})` : ''}`,
+      items: group.map(r => ({ text: r.body || r.title, url: absoluteLink(r.link, orgSlug) }))
+    }))
 
     await sendTemplateEmail({
       to: recipient.email,
@@ -115,7 +101,7 @@ export async function sendImmediateNotificationEmail(rows: NotificationEmailRow[
       data: {
         userName: recipient.display_name,
         userEmail: recipient.email,
-        message: sections
+        sections: [{ lists }] satisfies EmailSection[]
       }
     })
   } catch (err) {
@@ -124,7 +110,7 @@ export async function sendImmediateNotificationEmail(rows: NotificationEmailRow[
 }
 
 // Rows bucketed by app, apps in launcher order (registry `order`, then title).
-function renderAppSections(rows: NotificationEmailRow[], orgSlug: string | null): string {
+function appLists(rows: NotificationEmailRow[], orgSlug: string | null): EmailList[] {
   const byApp = new Map<string, NotificationEmailRow[]>()
   for (const r of rows) {
     const list = byApp.get(r.app_id) ?? []
@@ -139,15 +125,11 @@ function renderAppSections(rows: NotificationEmailRow[], orgSlug: string | null)
 
   return apps.map((app) => {
     const appRows = byApp.get(app.id)!
-    const items = appRows
-      .map((r) => {
-        const text = r.body ? `${r.title} — ${r.body}` : r.title
-        return `<li><a href="${escapeHtml(absoluteLink(r.link, orgSlug))}" style="color:#000000">${escapeHtml(text)}</a></li>`
-      })
-      .join('')
-    return `<div style="margin:12px 0 0;font-weight:600;color:#333">${escapeHtml(app.title)} (${appRows.length})</div>`
-      + `<ul style="color:#666;line-height:1.6;margin:4px 0 12px;padding-left:20px">${items}</ul>`
-  }).join('')
+    return {
+      heading: `${app.title} (${appRows.length})`,
+      items: appRows.map(r => ({ text: r.body ? `${r.title} — ${r.body}` : r.title, url: absoluteLink(r.link, orgSlug) }))
+    }
+  })
 }
 
 // One digest email summarizing a user's pending `digest` notifications,
@@ -162,15 +144,10 @@ export async function sendNotificationDigestEmail(
     const recipient = await loadUser(userId)
     if (!recipient) return
 
-    const sections = [...groups]
+    const sections: EmailSection[] = [...groups]
       .filter(g => g.rows.length > 0)
       .sort((a, b) => (a.org?.name ?? '').localeCompare(b.org?.name ?? ''))
-      .map((g) => {
-        const apps = renderAppSections(g.rows, g.org?.slug ?? null)
-        if (!g.org) return apps
-        return `<div style="margin:20px 0 4px;font-size:16px;font-weight:700;color:#000;border-bottom:1px solid #ddd;padding-bottom:4px">${escapeHtml(g.org.name)}</div>${apps}`
-      })
-      .join('')
+      .map(g => ({ heading: g.org?.name, lists: appLists(g.rows, g.org?.slug ?? null) }))
 
     await sendTemplateEmail({
       to: recipient.email,
@@ -179,7 +156,8 @@ export async function sendNotificationDigestEmail(
       data: {
         userName: recipient.display_name,
         userEmail: recipient.email,
-        message: `Here's what you missed:${sections}`,
+        intro: 'Here\'s what you missed:',
+        sections,
         actionUrl: getSiteUrl() || undefined,
         actionText: getSiteUrl() ? 'Open app' : undefined
       }
