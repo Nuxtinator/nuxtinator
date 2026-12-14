@@ -17,8 +17,10 @@ import { readBody, readMultipartFormData, getHeader } from 'h3'
 import { getWidgetAuthUser } from '../../../../utils/widget-auth'
 import { enforceWidgetRateLimit, widgetClientIp } from '../../../../utils/rate-limit'
 import { consumeRateLimit } from '#core/server/utils/rate-limit'
-import { sql } from 'kysely'
-import { withProjectOrgContext } from '#tenant/server'
+import { sql, type Transaction } from 'kysely'
+import type { Database } from '#core/server/database/schema'
+import { withProjectOrgContext, getMemberPermissions } from '#tenant/server'
+import { filterRecipients } from '#core/server/utils/team-access'
 import { db } from '#core/server/utils/database'
 import { logCreate } from '#core/server/utils/activity-logger'
 import { afterCommit } from '#core/server/utils/after-commit'
@@ -254,8 +256,8 @@ export default defineEventHandler(async (event) => {
       // The person's page link, by email: at most once a day per person, and
       // a few addresses an hour per visitor's IP. An address typed into the
       // form isn't checked, so then the mail carries neither their name nor
-      // their words.
-      if (submitterId && submitterEmail) {
+      // their words. Someone who can open this project on the board gets none.
+      if (submitterId && submitterEmail && !(authUser && await seesProjectOnBoard(tx, authUser.userId, projectId))) {
         const recent = await tx
           .selectFrom('feedback_items')
           .select(sql<number>`count(*)::int`.as('n'))
@@ -331,6 +333,11 @@ export default defineEventHandler(async (event) => {
     throw err
   }
 })
+
+async function seesProjectOnBoard(tx: Transaction<Database>, userId: string, projectId: string): Promise<boolean> {
+  if (!(await getMemberPermissions(tx, userId)).has('feedback.read')) return false
+  return (await filterRecipients(tx, 'projects', projectId, [userId])).length > 0
+}
 
 async function accountName(userId: string): Promise<string> {
   const row = await db.selectFrom('users').select(['display_name']).where('id', '=', userId).executeTakeFirst()

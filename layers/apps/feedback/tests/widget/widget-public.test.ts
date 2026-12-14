@@ -183,6 +183,30 @@ describe('public widget endpoints', () => {
     expect(await item(res.id)).toMatchObject({ user_id: submitter.id, email: submitter.email.toLowerCase() })
   })
 
+  async function outboxCount(orgId: string): Promise<number> {
+    const [row] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM mail_outbox WHERE org_id = ${orgId}`
+    return row!.n
+  }
+
+  it('POST /api/v1/feedback: a signed-in submitter who can see the project on the board gets no confirmation email', async () => {
+    const { org, auth } = await createFeedbackOrgWith(sql, ['member'])
+    const project = await createTestProject(sql, { org_id: org.id })
+
+    await $fetch('/api/v1/feedback', { method: 'POST', body: { project_id: project.id, problem_description: 'pd' }, ...auth })
+
+    expect(await outboxCount(org.id)).toBe(0)
+  })
+
+  it('POST /api/v1/feedback: a signed-in submitter outside the org gets the confirmation email', async () => {
+    const { org } = await createFeedbackOrgWith(sql, ['admin'])
+    const project = await createTestProject(sql, { org_id: org.id })
+    const submitter = await createFeedbackUser(sql, { display_name: 'External Submitter' })
+
+    await $fetch('/api/v1/feedback', { method: 'POST', body: { project_id: project.id, problem_description: 'pd' }, ...getAuthHeaders(submitter) })
+
+    expect(await outboxCount(org.id)).toBe(1)
+  })
+
   it('POST /api/v1/feedback: a signed-in submitter\'s item keeps their account email, whatever the body says', async () => {
     const { org } = await createFeedbackOrgWith(sql, ['admin'])
     const project = await createTestProject(sql, { org_id: org.id })
