@@ -4,10 +4,12 @@
 // and lists — the tab's saved sort. Filter and sort edits save to the tab for
 // everyone; people who can only view open the builder read-only and see the
 // sort. The board of a record's children keeps its sort for that record,
-// changed by people who can edit the record.
+// changed by people who can edit the record. The tab's card color rules sit
+// behind a "Color" button, shown to people who can change them and, once
+// there are some, to everyone.
 import { recordsFilterRuleCount } from '#records'
 import type { RecordsFieldSetting, RecordsFilterGroup } from '#records/client'
-import type { ViewsTabView, ViewsViewDefinition } from '../../utils/views-types'
+import type { ViewsColorRule, ViewsTabView, ViewsViewDefinition } from '../../utils/views-types'
 
 type Sort = { field: string, dir: 'asc' | 'desc' }
 
@@ -22,6 +24,10 @@ const props = defineProps<{
   canSortRecord?: boolean
   /** On a board in the order set under a record: whether anyone has placed a card in it yet. */
   manualOrdered?: boolean
+  /** The tab's card color rules (a card's board: the card's). */
+  colorRules?: ViewsColorRule[]
+  /** The viewer can change those rules. */
+  canEditColors?: boolean
   saving?: boolean
 }>()
 
@@ -31,6 +37,7 @@ const emit = defineEmits<{
   definitionFilter: [filter: RecordsFilterGroup | null]
   definitionSort: [sort: Sort | null]
   recordSort: [sort: Sort | null]
+  colors: [rules: ViewsColorRule[]]
 }>()
 
 const filterOpen = ref(false)
@@ -147,6 +154,15 @@ function toggleSortDir() {
       >
         Filter{{ filterCount > 0 ? ` · ${filterCount}` : '' }}
       </UButton>
+      <ViewsCardColors
+        v-if="canEditColors || (colorRules?.length ?? 0) > 0"
+        :rules="colorRules ?? []"
+        :fields="fields"
+        :readonly="!canEditColors"
+        :saving="saving"
+        :tag-suggest-url="tagSuggestUrl"
+        @save="emit('colors', $event)"
+      />
       <UBadge
         v-if="baseCount > 0"
         variant="subtle"

@@ -3,7 +3,8 @@
 // status), the record name, and the tab's card fields as chips. The row
 // drags to reorder or into another section. Its subtasks progress links to
 // the board of those subtasks. Its actions (useViewsCardMenu) open on
-// right-click and from its ⋯ button.
+// right-click and from its ⋯ button. A row that matches one of the tab's
+// color rules is tinted in its color.
 import type { RecordsFieldSetting } from '#records/client'
 import type { ViewsBoardItem, ViewsConnectionDisplay } from '../../utils/views-types'
 
@@ -46,6 +47,8 @@ const values = useViewsCardValues(() => ({
   groupFieldKey: props.groupFieldKey
 }))
 
+const colorStyle = computed(() => viewsCardColorStyle(props.item.color))
+
 const cardMenu = useViewsCardMenu()
 const menuItems = computed(() => props.item.pending ? [] : cardMenu(props.item))
 </script>
@@ -59,8 +62,8 @@ const menuItems = computed(() => props.item.pending ? [] : cardMenu(props.item))
     <div
       v-bind="$attrs"
       draggable="true"
-      class="group relative flex items-center gap-3 px-3 py-2 border-b border-(--ui-border) bg-(--ui-bg) hover:bg-(--ui-bg-elevated)/50 cursor-grab active:cursor-grabbing"
-      :class="item.pending ? 'opacity-60' : ''"
+      class="group relative flex items-center gap-3 px-3 py-2 border-b border-(--ui-border) cursor-grab active:cursor-grabbing"
+      :class="[colorStyle?.row ?? 'bg-(--ui-bg) hover:bg-(--ui-bg-elevated)/50', item.pending ? 'opacity-60' : '']"
       :style="item.pending ? { pointerEvents: 'none' } : undefined"
       @dragstart="emit('dragstart', $event)"
       @dragend="emit('dragend')"

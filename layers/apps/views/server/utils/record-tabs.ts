@@ -1,8 +1,8 @@
 // A built-in board's own choices for the record it stands for (the board of
-// a card's tasks): its sort, which everyone who opens that board sees and
-// only people who can edit the record change, like the order set by dragging
-// there. Each record keeps its own; without a row the tab's own sort applies
-// (Manual on a card's board).
+// a card's tasks): its sort and its card color rules, which everyone who
+// opens that board sees and only people who can edit the record change, like
+// the order set by dragging there. Each record keeps its own; without a row
+// the tab's own sort applies (Manual on a card's board) and cards are plain.
 
 import { z } from 'zod'
 import { sql } from 'kysely'
@@ -10,7 +10,7 @@ import type { Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
 import { canOrderRecordsUnder, RECORDS_POSITION_KEY, recordsOrderedUnder } from '#records/server'
-import { isSortableField, type ViewRow, type ViewTabDefinition, type ViewTabRow } from './views'
+import { isSortableField, sanitizeColorRules, viewsColorRulesSchema, type ViewRow, type ViewsColorRule, type ViewTabDefinition, type ViewTabRow } from './views'
 import { viewFieldsWithType } from './view-fields'
 import { builtInOf } from './builtin-views'
 import { requireRecordsWriteScope, viewsDefaultSort } from './view-records'
@@ -19,13 +19,16 @@ type Tx = Transaction<Database>
 
 export interface ViewRecordTab {
   sort?: { field: string, dir: 'asc' | 'desc' }
+  colors?: ViewsColorRule[]
 }
 
+// Each key given replaces that choice (null clears it); keys left out keep theirs.
 const recordTabSchema = z.object({
   sort: z.object({
     field: z.string().min(1).max(80),
     dir: z.enum(['asc', 'desc'])
-  }).strict().nullable().optional()
+  }).strict().nullable().optional(),
+  colors: viewsColorRulesSchema.nullable()
 }).strict()
 
 // Tables sort from their column headers for the session; calendars order by date.
@@ -47,12 +50,15 @@ export async function readRecordTabs(tx: Tx, view: ViewRow, tabIds: string[]): P
   if (rows.length === 0) return new Map()
   const fields = await viewFieldsWithType(tx, view)
   return new Map(rows.map((r) => {
-    const { sort } = r.definition as ViewRecordTab
-    return [r.tab_id, sort && isSortableField(fields, sort.field) ? { sort } : {}]
+    const { sort, colors } = r.definition as ViewRecordTab
+    return [r.tab_id, {
+      ...(sort && isSortableField(fields, sort.field) ? { sort } : {}),
+      ...(colors?.length ? { colors } : {})
+    }]
   }))
 }
 
-/** Replaces the record's choices on `tab`; an empty set deletes the row. */
+/** Changes the record's choices on `tab` that `raw` names; none left deletes the row. */
 export async function setRecordTab(
   tx: Tx,
   ctx: TenantContext,
@@ -62,17 +68,29 @@ export async function setRecordTab(
 ): Promise<ViewRecordTab> {
   const recordId = builtInOf(view)?.recordId
   if (!recordId) {
-    throw createError({ statusCode: 400, statusMessage: 'Only the board of a record keeps a sort of its own' })
+    throw createError({ statusCode: 400, statusMessage: 'Only the board of a record keeps a sort or card colors of its own' })
   }
   requireRecordsWriteScope(ctx)
   if (!(await canOrderRecordsUnder(tx, ctx, recordId))) {
-    throw createError({ statusCode: 403, statusMessage: 'Only people who can edit a record can change how its board is sorted' })
+    throw createError({ statusCode: 403, statusMessage: 'Only people who can edit a record can change how its board is sorted or colored' })
   }
   const parsed = recordTabSchema.safeParse(raw ?? {})
   if (!parsed.success) {
     throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Invalid sort' })
   }
-  const choices: ViewRecordTab = {}
+  const stored = await tx
+    .selectFrom('views_record_tabs')
+    .select('definition')
+    .where('record_id', '=', recordId)
+    .where('tab_id', '=', tab.id)
+    .executeTakeFirst()
+  const choices: ViewRecordTab = { ...(stored?.definition as ViewRecordTab | undefined) }
+  if (parsed.data.colors !== undefined) {
+    const colors = sanitizeColorRules(parsed.data.colors ?? undefined, await viewFieldsWithType(tx, view))
+    if (colors) choices.colors = colors
+    else delete choices.colors
+  }
+  if (parsed.data.sort !== undefined) delete choices.sort
   if (parsed.data.sort) {
     if (!SORTED_LAYOUTS.has(tab.layout)) {
       throw createError({ statusCode: 400, statusMessage: 'Only boards and lists keep a sort' })
@@ -107,13 +125,21 @@ export async function setRecordTab(
   return choices
 }
 
-/** `tab` as its board shows it for the view's record: that record's sort in place of the tab's, while it still applies. */
+/** `tab` as its board shows it for the view's record: that record's sort in place of the tab's, while it still applies, and its card colors. */
 export async function withRecordTab(
   tx: Tx,
   view: ViewRow,
   tab: ViewTabRow
 ): Promise<ViewTabRow> {
-  if (!SORTED_LAYOUTS.has(tab.layout)) return tab
-  const sort = (await readRecordTabs(tx, view, [tab.id])).get(tab.id)?.sort
-  return sort ? { ...tab, definition: { ...tab.definition, sort } } : tab
+  const chosen = (await readRecordTabs(tx, view, [tab.id])).get(tab.id)
+  const sort = SORTED_LAYOUTS.has(tab.layout) ? chosen?.sort : undefined
+  if (!sort && !chosen?.colors) return tab
+  return {
+    ...tab,
+    definition: {
+      ...tab.definition,
+      ...(sort ? { sort } : {}),
+      ...(chosen?.colors ? { colors: chosen.colors } : {})
+    }
+  }
 }

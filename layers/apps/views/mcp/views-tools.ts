@@ -25,6 +25,8 @@ import {
   requireView,
   sanitizeViewDefinition,
   toTabDetail,
+  VIEWS_CARD_COLORS,
+  VIEWS_COLOR_RULE_CAP,
   VIEWS_LAYOUTS,
   type ViewDefinition,
   type ViewRow,
@@ -32,8 +34,8 @@ import {
   type ViewTabRow
 } from '../server/utils/views'
 import { updateTab } from '../server/utils/tabs'
-import { withRecordTab } from '../server/utils/record-tabs'
-import { builtInOf, listBuiltInViews } from '../server/utils/builtin-views'
+import { setRecordTab, withRecordTab } from '../server/utils/record-tabs'
+import { builtInOf, isBuiltInViewId, listBuiltInViews } from '../server/utils/builtin-views'
 import { getViewRecords, requireRecordsReadScope, requireRecordsWriteScope, type ViewRecords } from '../server/utils/view-records'
 import { addViewsCard, assertInView, createViewsCard, dragMode, moveViewsCard } from '../server/utils/placements'
 import { readColumnOrder, setViewColumnOrder, VIEWS_COLUMN_ORDER_MAX } from '../server/utils/column-order'
@@ -82,6 +84,12 @@ const filterInput = z.object({
 }).strict()
   .describe('A filter. Ops by field kind: text contains/is/empty; dropdown is/is_not/any_of/none_of/empty; multi-select and tags any_of/all_of/none_of/empty; people is/any_of/none_of/empty; dates on/before/after/between/empty (YYYY-MM-DD), past/today/this_week, next_days (a number of days, today included); numbers eq/lt/gt/between/empty; checkbox is; connections any_of/none_of/empty (record ids); a field naming a record\'s parent (a task\'s parent, or its deliverable) also takes under (one record id: everything below that record, at any depth); fields with filterOps in records_list_types (an email or phone field\'s consent) also take those. Pass { match: "all", rules: [] } to clear it.')
 
+const colorRulesInput = z.array(z.object({
+  color: z.enum(VIEWS_CARD_COLORS),
+  filter: filterInput
+}).strict()).max(VIEWS_COLOR_RULE_CAP)
+  .describe('Card color rules, in order: each card takes the color of the first rule whose filter it matches; cards matching none stay plain. Each filter needs at least one rule. "@me" in a people field colors each person\'s own cards for them. [] removes every rule.')
+
 const shareInput = z.boolean().optional()
   .describe('Set true to assign someone who can\'t see the card yet, or to move an existing record under one other people can see; either shares it. Without it the call is refused and says who it would be shared with, so confirm with the user first.')
 
@@ -118,7 +126,7 @@ function columnsFrom(labels: string[]): Array<{ key: string, label: string }> {
 interface BoardColumn {
   key: string
   label: string
-  cards: Array<{ id: string, name: string, values?: Record<string, unknown> }>
+  cards: Array<{ id: string, name: string, values?: Record<string, unknown>, color?: string }>
 }
 
 // The tab's columns (board) or sections (list) with their cards, in the same
@@ -140,7 +148,12 @@ async function boardColumns(tx: Tx, view: ViewRow, tab: ViewTabRow, records: Vie
         if (ra && rb) return ra < rb ? -1 : ra > rb ? 1 : 0
         return ra ? -1 : rb ? 1 : 0
       })
-      .map(i => (i.viewValues ? { id: i.id, name: i.name, values: i.viewValues } : { id: i.id, name: i.name }))
+      .map(i => ({
+        id: i.id,
+        name: i.name,
+        ...(i.viewValues ? { values: i.viewValues } : {}),
+        ...(i.color ? { color: i.color } : {})
+      }))
   }
 
   if (def.columns) {
@@ -449,6 +462,37 @@ export const setFilterTool = defineMcpTool({
   }
 })
 
+export const setColorsTool = defineMcpTool({
+  name: 'views_set_colors',
+  title: 'Set Card Colors',
+  description: 'Replace a tab\'s card color rules, which color its cards on every layout (board cards, list and table rows, calendar entries) for everyone who opens it. views_get_board shows each card\'s color. Needs edit access to the view; on the board of what sits under a record (builtin.subtasks.<id>) the rules are that record\'s and need edit access to it.',
+  appId: 'views',
+  scope: 'views.use',
+  input: z.object({
+    org: orgInput,
+    view: viewIdInput,
+    tab: z.string().uuid().describe('Tab id, from views_list.'),
+    colors: colorRulesInput
+  }).strict(),
+  handler: async (input, ctx) => {
+    return await run(ctx, input.org, async (tx, tenant) => {
+      if (isBuiltInViewId(input.view)) {
+        const { view } = await requireView(tx, tenant, input.view, 'view')
+        if (builtInOf(view)?.recordId) {
+          const tab = await requireTab(tx, view, input.tab)
+          const choices = await setRecordTab(tx, tenant, view, tab, { colors: input.colors })
+          return text(`Set the card colors of tab ${tab.name}.`, { view: input.view, tab: tab.id, colors: choices.colors ?? [] })
+        }
+      }
+      const { view } = await requireView(tx, tenant, input.view, 'edit')
+      const tab = await requireTab(tx, view, input.tab)
+      const definition = { ...(tab.definition as ViewTabDefinition), colors: input.colors }
+      const updated = await updateTab(tx, view, tab.id, { definition })
+      return text(`Set the card colors of tab ${updated.name}.`, { view: view.id, tab: toTabDetail(updated) })
+    })
+  }
+})
+
 export const getBoardTool = defineMcpTool({
   name: 'views_get_board',
   title: 'Get Tab',
@@ -487,7 +531,8 @@ export const getBoardTool = defineMcpTool({
             name: i.name,
             status: i.status,
             date: valueOf(i, def.dateField),
-            ...(def.endField ? { end: valueOf(i, def.endField) } : {})
+            ...(def.endField ? { end: valueOf(i, def.endField) } : {}),
+            ...(i.color ? { color: i.color } : {})
           })),
           truncated: records.truncated,
           unscheduled: records.unscheduled?.total ?? 0
@@ -497,7 +542,7 @@ export const getBoardTool = defineMcpTool({
         return text(`${records.items.length} of ${records.total} row(s)`, {
           view: { id: input.view, name: view.name },
           tab: tabInfo,
-          rows: records.items.map(i => ({ id: i.id, name: i.name, status: i.status, ...(i.viewValues ? { values: i.viewValues } : {}) })),
+          rows: records.items.map(i => ({ id: i.id, name: i.name, status: i.status, ...(i.viewValues ? { values: i.viewValues } : {}), ...(i.color ? { color: i.color } : {}) })),
           total: records.total
         })
       }
@@ -860,6 +905,7 @@ export const viewsMcpTools = [
   addTabTool,
   updateTabTool,
   setFilterTool,
+  setColorsTool,
   getBoardTool,
   setColumnOrderTool,
   addCardTool,

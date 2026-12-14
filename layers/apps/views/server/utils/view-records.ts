@@ -17,13 +17,14 @@ import {
   getRecordTypeFields,
   hydrateRecords,
   listRecords,
+  parseRecordsFilterGroup,
   requireRecordType,
   requireTypePermission,
   resolveTypePermission,
   visibleRecordIds
 } from '#records/server'
 import type { RecordsFieldSetting, RecordsFilterGroup, RecordListItem, RecordsListOpts } from '#records/server'
-import { isSortableField, ownCardsQuery, ownsItsCards, TIMESTAMP_KEYS, type ViewDefinition, type ViewRow, type ViewTabDefinition, type ViewTabRow } from './views'
+import { isSortableField, ownCardsQuery, ownsItsCards, TIMESTAMP_KEYS, type ViewDefinition, type ViewRow, type ViewsCardColor, type ViewTabDefinition, type ViewTabRow } from './views'
 import { isViewFieldKey, readViewValues, viewFieldGroupValues, viewFieldsOf, viewFieldsWithType, viewVirtualFields } from './view-fields'
 
 type Tx = Transaction<Database>
@@ -70,6 +71,8 @@ export interface ViewsBoardItem extends RecordListItem {
   ownCard?: true
   /** Values of the view's own fields, keyed by field key (views with fields only). */
   viewValues?: Record<string, unknown>
+  /** The color of the tab's first color rule the record matches, for the person looking. */
+  color?: ViewsCardColor
 }
 
 /** The card layout a view renders: its own choice, else its type's default. */
@@ -235,6 +238,41 @@ function mergedListOpts(view: ViewRow, tab: ViewTabRow, overlay: ViewsRecordsOve
     sort: overlay.sort ?? saved?.field,
     dir: overlay.dir ?? saved?.dir,
     virtualFields: viewVirtualFields(view)
+  }
+}
+
+// Each rule reads which of the records not yet colored match its filter, so
+// the first matching rule wins. A rule naming a field that has since gone
+// colors nothing.
+async function attachCardColors(
+  tx: Tx,
+  ctx: TenantContext,
+  view: ViewRow,
+  tab: ViewTabRow,
+  items: ViewsBoardItem[]
+): Promise<void> {
+  const rules = (tab.definition as ViewTabDefinition).colors
+  if (!rules?.length || items.length === 0) return
+  const virtualFields = viewVirtualFields(view)
+  const fields = (await viewFieldsWithType(tx, view)).filter(f => !f.orphan)
+  const byId = new Map(items.map(i => [i.id, i]))
+  let rest = [...byId.keys()]
+  for (const rule of rules) {
+    if (rest.length === 0) return
+    try {
+      parseRecordsFilterGroup(rule.filter, fields)
+    } catch {
+      continue
+    }
+    const { items: matched } = await listRecords(tx, ctx, view.record_type_key, {
+      ids: rest,
+      where: [rule.filter],
+      virtualFields,
+      limit: rest.length
+    }, { maxLimit: rest.length })
+    const hit = new Set(matched.map(m => m.id))
+    for (const id of hit) byId.get(id)!.color = rule.color
+    rest = rest.filter(id => !hit.has(id))
   }
 }
 
@@ -448,6 +486,7 @@ export async function getViewRecords(
     await attachCardFieldValues(tx, ctx, view, card, items)
     await attachViewValues(tx, view, items)
     await markOwnCards(tx, view, items)
+    await attachCardColors(tx, ctx, view, tab, items)
     return { items, total: page.total, truncated: false, placements: [], card }
   }
 
@@ -486,6 +525,7 @@ export async function getViewRecords(
   await attachCardFieldValues(tx, ctx, view, card, items)
   await attachViewValues(tx, view, items)
   await markOwnCards(tx, view, items)
+  await attachCardColors(tx, ctx, view, tab, items)
 
   return { items, total, truncated: offset + items.length < total, placements, groupColumns, card }
 }
@@ -557,6 +597,7 @@ async function getCalendarRecords(
   const all = [...items, ...(unscheduled?.items ?? [])]
   await attachViewValues(tx, view, all)
   await markOwnCards(tx, view, all)
+  await attachCardColors(tx, ctx, view, tab, all)
   return { items, total, truncated: items.length < total, placements: [], card, unscheduled }
 }
 

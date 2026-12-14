@@ -4,7 +4,9 @@
 // Dragging a record to another day changes its dates (an end date moves by
 // the same number of days); the Unscheduled tray lists records with no date,
 // ready to drag onto a day. Each day's "+" adds a record on that day.
-// Records placed by Created or Updated stay where they are.
+// Records placed by Created or Updated stay where they are. A record that
+// matches one of the tab's color rules shows as a chip in its color, and
+// once any does, the others turn neutral so the primary tint can't pass for one.
 import type { RecordsFieldSetting } from '#records/client'
 import type { ViewRecords, ViewsBoardItem, ViewsTabView } from '../../utils/views-types'
 
@@ -79,6 +81,12 @@ const byDay = computed(() => {
 
 function isDone(item: ViewsBoardItem): boolean {
   return !!props.doneStatus && item.status === props.doneStatus.done
+}
+
+const anyColored = computed(() => props.records.items.some(i => i.color))
+function chipClass(item: ViewsBoardItem): string {
+  return viewsCardColorStyle(item.color)?.chip
+    ?? (anyColored.value ? 'bg-(--ui-bg-elevated) hover:bg-(--ui-bg-accented)' : 'bg-(--ui-primary)/10 hover:bg-(--ui-primary)/20')
 }
 
 function statusDot(item: ViewsBoardItem): string {
@@ -262,8 +270,9 @@ const unscheduledCount = computed(() => props.records.unscheduled?.total ?? 0)
               :key="placed.item.id"
               type="button"
               :draggable="movable"
-              class="flex items-center gap-1 px-1.5 py-0.5 text-xs text-left truncate bg-(--ui-primary)/10 hover:bg-(--ui-primary)/20"
+              class="flex items-center gap-1 px-1.5 py-0.5 text-xs text-left truncate"
               :class="[
+                chipClass(placed.item),
                 placed.fromBefore ? '-ml-1 rounded-l-none' : 'rounded-l',
                 placed.toAfter ? '-mr-1 rounded-r-none' : 'rounded-r',
                 movable ? 'cursor-grab active:cursor-grabbing' : '',
@@ -301,8 +310,9 @@ const unscheduledCount = computed(() => props.records.unscheduled?.total ?? 0)
                     v-for="placed in byDay.get(day)"
                     :key="placed.item.id"
                     type="button"
-                    class="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-sm text-left hover:bg-(--ui-bg-elevated)"
+                    class="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-sm text-left"
                     :class="[
+                      viewsCardColorStyle(placed.item.color)?.row ?? 'hover:bg-(--ui-bg-elevated)',
                       isDone(placed.item) ? 'line-through text-(--ui-text-muted)' : '',
                       placed.item.pending ? 'opacity-60 pointer-events-none' : ''
                     ]"
@@ -356,8 +366,9 @@ const unscheduledCount = computed(() => props.records.unscheduled?.total ?? 0)
             :key="item.id"
             type="button"
             :draggable="movable"
-            class="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-sm text-left hover:bg-(--ui-bg-elevated)"
+            class="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-sm text-left"
             :class="[
+              viewsCardColorStyle(item.color)?.row ?? 'hover:bg-(--ui-bg-elevated)',
               movable ? 'cursor-grab active:cursor-grabbing' : '',
               isDone(item) ? 'line-through text-(--ui-text-muted)' : ''
             ]"

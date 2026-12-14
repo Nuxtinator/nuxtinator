@@ -4,7 +4,8 @@
 // (status, timestamps, jsonb fields), from the side-table values the feed
 // attaches for the chosen keys, or from the view's own field values, so any
 // field of the type or the view can be a column.
-// Headers toggle the sort for the fields the list engine can order on.
+// Headers toggle the sort for the fields the list engine can order on. A row
+// that matches one of the tab's color rules is tinted in its color.
 import type { RecordsFieldSetting } from '#records/client'
 import type { ViewsBoardItem, ViewsTabView, ViewRecords } from '../../utils/views-types'
 
@@ -160,8 +161,11 @@ function submitQuickAdd() {
           <tr
             v-for="item in records.items"
             :key="item.id"
-            class="hover:bg-(--ui-bg-elevated) cursor-pointer"
-            :class="item.pending ? 'opacity-60 pointer-events-none' : ''"
+            class="cursor-pointer"
+            :class="[
+              viewsCardColorStyle(item.color)?.row ?? 'hover:bg-(--ui-bg-elevated)',
+              item.pending ? 'opacity-60 pointer-events-none' : ''
+            ]"
             @click="emit('open', item.id)"
           >
             <td class="px-3 py-2 font-medium">

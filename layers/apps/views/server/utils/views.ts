@@ -35,6 +35,9 @@ import type { ViewsLayout, ViewsShareLevel, ViewsVisibility } from '../database/
 import { clearViewFiles, sanitizeViewFields, viewFieldsWithType, type ViewFieldDef } from './view-fields'
 import { builtInOf, isBuiltInViewId, listBuiltInViews, resolveBuiltInView } from './builtin-views'
 import { copyColumnOrder, readColumnOrder, type ViewsColumnOrder } from './column-order'
+import { VIEWS_CARD_COLORS, type ViewsCardColor } from '../../app/utils/views-card-colors'
+
+export { VIEWS_CARD_COLORS, type ViewsCardColor }
 
 type Tx = Transaction<Database>
 
@@ -94,7 +97,17 @@ export interface ViewTabDefinition {
   dateField?: string
   /** Calendar: a second date field; a record spans from `dateField` to it. */
   endField?: string
+  /** Card colors: a record takes the color of the first rule whose filter it matches. */
+  colors?: ViewsColorRule[]
 }
+
+export interface ViewsColorRule {
+  color: ViewsCardColor
+  filter: RecordsFilterGroup
+}
+
+// Every rule is one filtered read of the records shown, so a tab keeps a few.
+export const VIEWS_COLOR_RULE_CAP = 10
 
 export const VIEWS_LAYOUTS = ['kanban', 'table', 'list', 'calendar'] as const
 
@@ -136,7 +149,11 @@ export const viewsTabDefinitionSchema = z.object({
     dir: z.enum(['asc', 'desc'])
   }).strict().optional(),
   dateField: z.string().min(1).max(80).optional(),
-  endField: z.string().min(1).max(80).optional()
+  endField: z.string().min(1).max(80).optional(),
+  colors: z.array(z.object({
+    color: z.enum(VIEWS_CARD_COLORS),
+    filter: z.unknown()
+  }).strict()).max(VIEWS_COLOR_RULE_CAP).optional()
 }).strict()
 
 const viewDefinitionSchema = z.object({
@@ -194,7 +211,7 @@ export async function sanitizeTabDefinition(
   const opts = { picked: !!(view.definition as ViewDefinition).picked }
   const parsed = viewsTabDefinitionSchema.safeParse(raw ?? {})
   if (!parsed.success) badDefinition(parsed.error.issues[0]?.message ?? 'malformed')
-  const { filter: rawFilter, ...rest } = parsed.data
+  const { filter: rawFilter, colors: rawColors, ...rest } = parsed.data
   const def: ViewTabDefinition = { ...rest }
 
   if (layout === 'kanban') {
@@ -263,8 +280,25 @@ export async function sanitizeTabDefinition(
 
   const filter = sanitizeFilter(rawFilter, fields)
   if (filter) def.filter = filter
+  const colors = sanitizeColorRules(rawColors, fields)
+  if (colors) def.colors = colors
   return def
 }
+
+/** Validates card color rules; each needs a filter with at least one condition. None is stored as no rules. */
+export function sanitizeColorRules(
+  raw: Array<{ color: ViewsCardColor, filter?: unknown }> | undefined,
+  fields: RecordsFieldSetting[]
+): ViewsColorRule[] | undefined {
+  if (!raw || raw.length === 0) return undefined
+  return raw.map((rule) => {
+    const filter = sanitizeFilter(rule.filter, fields)
+    if (!filter) badDefinition('a color rule needs at least one condition')
+    return { color: rule.color, filter }
+  })
+}
+
+export const viewsColorRulesSchema = viewsTabDefinitionSchema.shape.colors
 
 // ---------------------------------------------------------------------------
 // Access
