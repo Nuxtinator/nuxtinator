@@ -1,6 +1,7 @@
 export const VIEWS_PERMISSIONS = [
   'views.use',
-  'views.all_teams'
+  'views.all_teams',
+  'views.pin'
 ] as const
 
 export type ViewsPermission = typeof VIEWS_PERMISSIONS[number]
@@ -13,6 +14,10 @@ export const VIEWS_PERMISSION_META: Record<string, { title: string, description:
   'views.all_teams': {
     title: 'Share with any team',
     description: 'Open a view to any team in the org, not only teams you are on.'
+  },
+  'views.pin': {
+    title: 'Pin views for the org',
+    description: 'Pin views open to everyone at the top of every member\'s Views page, and arrange them.'
   }
 }
 

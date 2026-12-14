@@ -261,6 +261,14 @@ const { ensure: ensureFavorites, isFavorite, toggle: toggleFavorite } = useViews
 onMounted(ensureFavorites)
 const boardFavorite = computed(() => !!view.value?.recordId && isFavorite('board', view.value.recordId))
 
+// A stored view's own star, and its pin for everyone (people with views.pin, on views open to Everyone).
+const { ensure: ensureShelf, shelf, isStarred, isPinned, toggleStar, togglePin } = useViewsShelf()
+onMounted(ensureShelf)
+const shelfView = computed(() => view.value && !view.value.builtIn && !props.embedded ? view.value : null)
+const viewStarred = computed(() => !!shelfView.value && isStarred(shelfView.value.id))
+const viewPinned = computed(() => !!shelfView.value && isPinned(shelfView.value.id))
+const canPinView = computed(() => !!shelfView.value && shelf.value.canPin && (shelfView.value.visibility === 'org' || viewPinned.value))
+
 // The board's address as one token: the record, the trail's starting view and
 // how many records it runs through, and the open tab.
 async function copyBoardLink() {
@@ -1436,6 +1444,36 @@ const menuItems = computed(() => {
             :aria-label="boardFavorite ? 'Remove board from favorites' : 'Add board to favorites'"
             :aria-pressed="boardFavorite"
             @click="toggleFavorite('board', view.recordId)"
+          />
+        </UTooltip>
+        <UTooltip
+          v-if="shelfView"
+          :text="viewStarred ? 'Remove star' : 'Star'"
+        >
+          <UButton
+            icon="i-lucide-star"
+            variant="ghost"
+            :color="viewStarred ? 'warning' : 'neutral'"
+            size="sm"
+            class="shrink-0"
+            :aria-label="viewStarred ? 'Remove star' : 'Star'"
+            :aria-pressed="viewStarred"
+            @click="toggleStar(shelfView)"
+          />
+        </UTooltip>
+        <UTooltip
+          v-if="shelfView && canPinView"
+          :text="viewPinned ? 'Unpin for everyone' : 'Pin for everyone'"
+        >
+          <UButton
+            icon="i-lucide-pin"
+            variant="ghost"
+            :color="viewPinned ? 'primary' : 'neutral'"
+            size="sm"
+            class="shrink-0"
+            :aria-label="viewPinned ? 'Unpin for everyone' : 'Pin for everyone'"
+            :aria-pressed="viewPinned"
+            @click="togglePin(shelfView)"
           />
         </UTooltip>
         <UTooltip

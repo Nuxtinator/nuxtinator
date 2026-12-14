@@ -83,6 +83,12 @@ Theme tokens live in [layers/core/app/assets/css/main.css](../layers/core/app/as
   - Remembering the exact-times switch for each viewer was rejected: it's a diagnostic switch, so it starts off on every page load.
   - A relative-time helper in each layer was rejected: the copies drift apart ("5m" in one place, "5m ago" in another) and a fix in one never reaches the others.
 
+## Lists by audience
+
+- **Things meant for different people (Everyone, a team, only me) are one table with filter chips by audience, sorted by name, and one "New …" button set to the chosen chip's audience.** Code-declared items sit in the same table with a "Built-in" badge. First seen on the views landing page.
+  - A column per audience (Teams / Mine, each with a "+") was rejected: rows sorted by recent edits drifted, a column couldn't say which team a row was for without hovering, and on a phone the second column started below the first one's rows.
+  - A separate "Built-in" row above the columns was dropped with them.
+
 ## Settings pages
 
 - **Settings are rows grouped into a few cards, not one card per setting.** Each row shows a label, the current value and an action (see `SettingsGroup` / `SettingsRow`). A card holding a single button or field read as sparse and made the page long.
