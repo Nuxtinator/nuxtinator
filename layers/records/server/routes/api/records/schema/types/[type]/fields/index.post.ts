@@ -4,14 +4,16 @@
 // fields too. Kind is locked after create; only kinds whose storage resolves
 // to jsonb, entries, connection edges or a storage driver are allowed
 // (connection requires a target record type, communication_channel a
-// channelType from the merged catalog). A connection with `nesting` makes the
+// channelType from the merged catalog), plus the admin-creatable kinds other
+// layers register, whose `settings` their layer checks. A connection with `nesting` makes the
 // link a hierarchy and creates its other half on the target type. Returns { field } in the same shape as
 // GET /api/records/schema/types/:type/fields entries. 409 on key collision with
 // a manifest or existing custom field. Permission: records.schema.manage.
 
 import { z } from 'zod'
 import { withOrgPermission } from '#tenant/server'
-import { createField, RECORDS_SCHEMA_SLUG_RE, RECORDS_ADMIN_FIELD_KINDS } from '#records/server'
+import { isRecordsLayerFieldKind } from '#records'
+import { createField, RECORDS_SCHEMA_SLUG_RE } from '#records/server'
 
 const Option = z.object({
   label: z.string().trim().min(1).max(60),
@@ -26,7 +28,8 @@ const Option = z.object({
 
 const Body = z.object({
   fieldKey: z.string().regex(RECORDS_SCHEMA_SLUG_RE, 'Must be a slug: [a-z][a-z0-9_]{1,40}'),
-  kind: z.enum(RECORDS_ADMIN_FIELD_KINDS),
+  // Checked against the kinds this host can store.
+  kind: z.string().min(1).max(80),
   label: z.string().trim().min(1).max(80),
   icon: z.string().trim().min(1).max(80).optional(),
   section: z.string().trim().min(1).max(60).optional(),
@@ -38,7 +41,9 @@ const Body = z.object({
   // connection only; an existing record type key.
   target: z.string().trim().min(1).max(41).optional(),
   // connection only: 'children' = the linked records sit under this type's, 'parent' = the reverse.
-  nesting: z.enum(['parent', 'children']).optional()
+  nesting: z.enum(['parent', 'children']).optional(),
+  // A registered kind's extra definition inputs.
+  settings: z.record(z.string(), z.unknown()).optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -71,7 +76,8 @@ export default defineEventHandler(async (event) => {
         reverseKey: field.reverseKey ?? null,
         source: field.source ?? null,
         multiple: field.multiple ?? false,
-        column: field.column ?? null
+        column: field.column ?? null,
+        settings: isRecordsLayerFieldKind(field.kind) ? field.settings ?? null : null
       }
     }
   })

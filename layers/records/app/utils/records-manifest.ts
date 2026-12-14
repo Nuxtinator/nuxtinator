@@ -29,8 +29,17 @@ export {
   RECORDS_FILTER_OP_LABELS,
   RECORDS_FILTER_VALUE_SHAPE
 } from '../../client/filters'
+// Field kinds other layers register, client and server alike.
+export {
+  getRecordsFieldKind,
+  getRecordsFieldKinds,
+  isRecordsLayerFieldKind,
+  recordsMissingKindMessage,
+  registerRecordsFieldKind
+} from '../../client/registered-kinds'
+export type { RecordsFieldKindCompare, RecordsFieldKindDef } from '../../client/registered-kinds'
 
-export type RecordsFieldKind =
+export type RecordsBuiltinFieldKind =
   | 'text'
   | 'textarea'
   /** Formatted long text, stored as Markdown. */
@@ -48,6 +57,16 @@ export type RecordsFieldKind =
   | 'link'
   | 'attachments'
   | 'ref'
+
+/**
+ * Kinds layers register and their value types. A layer widens it for each
+ * kind it registers (`registerRecordsFieldKind`), so manifest fields of that
+ * kind type their values:
+ * `declare module '#records' { interface RecordsFieldKindRegistry { 'billing.money': Money } }`
+ */
+export interface RecordsFieldKindRegistry {}
+
+export type RecordsFieldKind = RecordsBuiltinFieldKind | Extract<keyof RecordsFieldKindRegistry, string>
 
 // Where a field's values physically live:
 //   promoted    — a real column on records_entries (name, status)
@@ -368,7 +387,8 @@ type FieldValue<F extends RecordsFieldDef> =
                     : F['kind'] extends 'link' ? RecordsLinkValue[]
                       : F['kind'] extends 'attachments' ? RecordsAttachmentValue[]
                         : F['kind'] extends 'ref' ? RecordsRefValue | null
-                          : unknown
+                          : F['kind'] extends keyof RecordsFieldKindRegistry ? RecordsFieldKindRegistry[F['kind']] | null
+                            : unknown
 
 /** Logical (post-hydration) record shape derived from a manifest. */
 export type InferRecordShape<M extends RecordTypeManifest> = {
@@ -584,6 +604,31 @@ export function registerRecordsFieldWidget(widget: RecordsFieldWidget): void {
 
 export function getRecordsFieldWidget(kind: string): RecordsFieldWidget | undefined {
   return _fieldWidgets.find(w => w.kind === kind)
+}
+
+/**
+ * The components of a kind another layer registered (`registerRecordsFieldKind`).
+ * `input` edits a value on the detail page and in the create modal: it takes
+ * `field`, `modelValue` and `disabled` props, emits `update:modelValue` as
+ * the value changes (the create modal's draft) and `commit` once it settles
+ * (the detail page saves it; null clears it), and leaves Enter to the
+ * surrounding form. `view` shows a value read-only; without one the kind's
+ * `format` text shows.
+ */
+export interface RecordsFieldKindComponents {
+  kind: RecordsFieldKind
+  input: Component
+  view?: Component
+}
+
+const _kindComponents = new Map<string, RecordsFieldKindComponents>()
+
+export function registerRecordsFieldKindComponents(entry: RecordsFieldKindComponents): void {
+  _kindComponents.set(entry.kind, entry)
+}
+
+export function getRecordsFieldKindComponents(kind: string): RecordsFieldKindComponents | undefined {
+  return _kindComponents.get(kind)
 }
 
 /**

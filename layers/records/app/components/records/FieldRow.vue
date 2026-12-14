@@ -5,7 +5,7 @@
 // also gives long text a taller editor). Kinds with an inline
 // editor render it when the caller can edit the record; otherwise — and for
 // kinds without an editor — the row shows the formatted read-only value
-// from the field-kind dispatcher.
+// from the field-kind dispatcher, or a registered kind's own view.
 import type { Component } from 'vue'
 import type { RecordsAttachmentValue } from '#records'
 import type { RecordsFieldSetting } from '../../utils/field-kinds'
@@ -84,7 +84,7 @@ const renderer = computed(() => recordsRendererFor(props.field.kind))
 const editor = computed(() => {
   if (!props.editable) return null
   const name = renderer.value.component
-  return name ? EDITORS[name] ?? null : null
+  return name ? EDITORS[name] ?? null : renderer.value.editor ?? null
 })
 // The user directory resolves user_select ids in read-only rows (the page
 // primes it for the timeline; unresolved ids fall back to a count).
@@ -143,6 +143,12 @@ const editorProps = computed(() => {
         :field="field"
         :model-value="value"
         readonly
+      />
+      <component
+        :is="renderer.view"
+        v-else-if="renderer.view && !recordsFieldIsEmpty(value)"
+        :field="field"
+        :value="value"
       />
       <p
         v-else

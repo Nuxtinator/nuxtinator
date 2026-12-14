@@ -13,7 +13,7 @@
 import type { Selectable } from 'kysely'
 import { defineSettings, type DbClient } from '#core/server/utils/settings'
 import type { Database } from '#core/server/database/schema'
-import { RECORDS_DEFAULT_TAGS_FIELD, RECORDS_REMINDER_FIELD, RECORDS_REMINDER_KEY, RECORDS_REPEAT_FIELD, RECORDS_REPEAT_KEY, RECORDS_TAGS_KEY, isRecordsTagsField, recordsKindCanSearch, recordsKindSearchedByDefault, storageOf } from '#records'
+import { RECORDS_DEFAULT_TAGS_FIELD, RECORDS_REMINDER_FIELD, RECORDS_REMINDER_KEY, RECORDS_REPEAT_FIELD, RECORDS_REPEAT_KEY, RECORDS_TAGS_KEY, isRecordsLayerFieldKind, isRecordsTagsField, recordsKindCanSearch, recordsKindSearchedByDefault, storageOf } from '#records'
 import type {
   RecordsCardConnectionDisplay,
   RecordsCardLayout,
@@ -365,9 +365,15 @@ function mergeOrphanField(row: RecordFieldRow): RecordsFieldSetting {
     multiple: kind === 'connection' || people ? true : undefined,
     grantsAccess: people ? true : undefined,
     searchable: custom ? searchableOf({ kind }, row.searchable_override) : false,
+    // A registered kind's settings, kept in config by the schema builder.
+    ...(isRecordsLayerFieldKind(kind) && isPlainObject(row.config.settings) ? { settings: row.config.settings } : {}),
     custom,
     orphan: !custom
   }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 // A custom connection's side of a hierarchy pair: config.hierarchy, with the

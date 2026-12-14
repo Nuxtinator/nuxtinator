@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Create-record modal: name plus every other required field that has an
-// inline editor kind (text/textarea/number/key_select). Required fields of
+// inline editor kind (text/textarea/number/key_select, or a registered kind's
+// input). Required fields of
 // other kinds are added after creation on the detail page. On success it
 // navigates straight to the new record's detail.
 import type { RecordsFieldSetting } from '../../utils/field-kinds'
@@ -23,7 +24,8 @@ const FORM_KINDS = new Set(['text', 'textarea', 'number', 'key_select'])
 
 const extraFields = computed(() =>
   props.fields.filter(f =>
-    f.required && !f.hidden && !f.orphan && f.key !== 'name' && FORM_KINDS.has(f.kind)
+    f.required && !f.hidden && !f.orphan && f.key !== 'name'
+    && (FORM_KINDS.has(f.kind) || !!recordsRendererFor(f.kind).editor)
   )
 )
 
@@ -154,6 +156,15 @@ async function submit() {
             class="w-full"
             :disabled="creating"
             @update:model-value="setDraft(field.key, $event)"
+          />
+          <component
+            :is="recordsRendererFor(field.kind).editor"
+            v-else
+            :field="field"
+            :model-value="draft[field.key] ?? null"
+            :disabled="creating"
+            @update:model-value="(value: unknown) => setDraft(field.key, value)"
+            @commit="(value: unknown) => setDraft(field.key, value)"
           />
         </UFormField>
 

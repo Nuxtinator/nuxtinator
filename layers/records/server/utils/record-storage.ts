@@ -21,11 +21,13 @@ import type { RawBuilder, Selectable, Transaction } from 'kysely'
 import { z } from 'zod'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
-import { RECORDS_REMINDER_KEY } from '#records'
+import { recordsMissingKindMessage, RECORDS_REMINDER_KEY } from '#records'
 import type { RecordsAttachmentValue, RecordsConnectedRecord, RecordsLinkValue, RecordsRefValue } from '#records'
 import { createNotification } from '#core/server/utils/notifications'
 import {
+  getRecordsFieldKindServer,
   getRecordsRefSource,
+  isRecordsFieldKindAvailable,
   getRecordsStorageDriver,
   recordsLinkFor,
   runRecordsClosingHooks,
@@ -440,7 +442,25 @@ function coerceLinkValue(def: RecordsFieldSetting, value: unknown): RecordsLinkV
 // editor's own node types, so nothing in it is rendered as markup.
 const RICH_TEXT_MAX = 100_000
 
+// A kind another layer registered: its schema validates and normalizes the
+// value, then its check holds it to the field's settings.
+function validateRegisteredValue(def: RecordsFieldSetting, raw: unknown): unknown {
+  const server = getRecordsFieldKindServer(def.kind)!
+  const parsed = server.schema.safeParse(raw)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    badValue(def, issue ? `${issue.path.length > 0 ? `${issue.path.join('.')}: ` : ''}${issue.message}` : 'invalid value')
+  }
+  const problem = server.check?.(parsed.data, def.settings ?? {})
+  if (problem) badValue(def, problem)
+  return parsed.data
+}
+
 function validateScalar(def: RecordsFieldSetting, raw: unknown): unknown {
+  // A field whose kind's layer isn't loaded keeps its stored value untouched, cleared included.
+  if (!isRecordsFieldKindAvailable(def.kind)) {
+    throw createError({ statusCode: 400, statusMessage: recordsMissingKindMessage(def) })
+  }
   if (raw === null) {
     if (def.column === 'name') badValue(def, 'cannot be empty')
     return null
@@ -480,6 +500,7 @@ function validateScalar(def: RecordsFieldSetting, raw: unknown): unknown {
       // An id, or a ref as hydrated ({ id, label, ... }).
       return requireUuid(def, raw !== null && typeof raw === 'object' ? (raw as { id?: unknown }).id : raw)
     default:
+      if (getRecordsFieldKindServer(def.kind)) return validateRegisteredValue(def, raw)
       badValue(def, `kind '${def.kind}' does not accept a scalar value`)
   }
 }
@@ -958,8 +979,9 @@ export async function applyFieldPatch(
 
   if (isCreate) {
     for (const def of defs) {
-      // Files arrive by upload once the record exists, so they can't be required to create it.
-      if (!def.required || def.orphan || def.storage === 'attachments') continue
+      // Files arrive by upload once the record exists, so they can't be required to create it,
+      // and a field whose kind's layer isn't loaded can't be filled in at all.
+      if (!def.required || def.orphan || def.storage === 'attachments' || !isRecordsFieldKindAvailable(def.kind)) continue
       if (def.storage === 'promoted' || def.storage === 'jsonb') {
         const value = scalarOps.get(def.key)
         if (value == null || value === '') {
