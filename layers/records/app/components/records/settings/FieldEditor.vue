@@ -8,8 +8,10 @@
 // manifest field's overrides back to code defaults. Kinds with extra
 // definition inputs (the channel kind's channel type) render the settings
 // component a layer registered for them; kinds that need such inputs are
-// offered only when that layer is loaded.
-import { getRecordsFieldKindSettings } from '#records'
+// offered only when that layer is loaded. Admin-creatable kinds other layers
+// register follow the built-in ones, and their extra inputs travel as
+// `settings`.
+import { getRecordsFieldKinds, getRecordsFieldKindSettings, isRecordsLayerFieldKind } from '#records'
 import type { RecordsFieldOption } from '#records'
 import type { RecordsFieldSetting, RecordsTypeSections } from '../../../utils/field-kinds'
 import type { RecordsUpdateFieldPatch } from '../../../composables/useRecordsSchemaAdmin'
@@ -60,6 +62,7 @@ watch(open, async (v) => {
     section.value = props.field.section ?? ''
     required.value = props.field.required
     kindExtras.value = {
+      ...(props.field.settings ?? {}),
       ...(props.field.channelType ? { channelType: props.field.channelType } : {}),
       ...(props.field.target ? { target: props.field.target } : {}),
       ...(props.field.hierarchy ? { nesting: props.field.hierarchy } : {})
@@ -91,10 +94,13 @@ const keyValid = computed(() => RECORDS_SLUG_CLIENT_RE.test(fieldKey.value))
 
 // Kinds needing a settings component appear only when one is registered.
 const KINDS_NEEDING_SETTINGS = new Set(['communication_channel', 'connection'])
-const kindOptions = computed(() =>
-  RECORDS_ADMIN_KIND_OPTIONS
-    .filter(k => !KINDS_NEEDING_SETTINGS.has(k.value) || !!getRecordsFieldKindSettings(k.value))
-    .map(k => ({ ...k, icon: recordsRendererFor(k.value).icon })))
+const kindOptions = computed(() => [
+  ...RECORDS_ADMIN_KIND_OPTIONS
+    .filter(k => !KINDS_NEEDING_SETTINGS.has(k.value) || !!getRecordsFieldKindSettings(k.value)),
+  ...getRecordsFieldKinds()
+    .filter(k => k.adminCreatable)
+    .map(k => ({ value: k.key, label: k.label }))
+].map(k => ({ ...k, icon: recordsRendererFor(k.value).icon })))
 // The chosen kind's icon, shown in the picker and the locked badge.
 const kindIcon = computed(() => recordsRendererFor(kind.value).icon)
 
@@ -151,7 +157,9 @@ async function submit() {
         options: isOptionKind.value && Object.keys(optionsDraft.value).length > 0
           ? optionsDraft.value
           : undefined,
-        ...(kindSettings.value ? kindExtras.value : {})
+        ...(kindSettings.value
+          ? (isRecordsLayerFieldKind(kind.value) ? { settings: kindExtras.value } : kindExtras.value)
+          : {})
       })
     } else {
       const patch: RecordsUpdateFieldPatch = {}

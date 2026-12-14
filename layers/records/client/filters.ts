@@ -4,7 +4,10 @@
 // address a record's own fields; `@me` in a people rule means whoever is
 // looking. The operator catalog below decides which operators each field
 // kind offers, on the server and in the builder alike. A storage driver may
-// add operators of its own to its fields (`RecordsFilterExtraOp`).
+// add operators of its own to its fields (`RecordsFilterExtraOp`), and so may
+// a kind another layer registers.
+
+import { getRecordsFieldKind } from './registered-kinds'
 
 export type RecordsFilterOp =
   | 'is'
@@ -142,12 +145,20 @@ export const RECORDS_FILTER_INTRINSIC_KINDS: Record<string, 'text' | 'key_select
   closed_at: 'datetime'
 }
 
-/** The operators a field of `kind` offers, in the order the builder lists them. */
+const TEXT_OPS: RecordsFilterOp[] = ['contains', 'is', 'empty', 'not_empty']
+const DATE_OPS: RecordsFilterOp[] = ['on', 'before', 'after', 'between', 'past', 'today', 'this_week', 'next_days', 'empty', 'not_empty']
+const NUMBER_OPS: RecordsFilterOp[] = ['eq', 'lt', 'gt', 'between', 'empty', 'not_empty']
+
+/**
+ * The operators a field of `kind` offers, in the order the builder lists them.
+ * A registered kind offers those of the text, number or date family it
+ * compares as, and only empty / not empty when it doesn't compare.
+ */
 export function recordsFilterOps(kind: string): RecordsFilterOp[] {
   switch (kind) {
     case 'text':
     case 'textarea':
-      return ['contains', 'is', 'empty', 'not_empty']
+      return TEXT_OPS
     case 'rich_text':
       return ['contains', 'empty', 'not_empty']
     case 'key_select':
@@ -161,9 +172,9 @@ export function recordsFilterOps(kind: string): RecordsFilterOp[] {
       return ['is', 'any_of', 'none_of', 'empty', 'not_empty']
     case 'date':
     case 'datetime':
-      return ['on', 'before', 'after', 'between', 'past', 'today', 'this_week', 'next_days', 'empty', 'not_empty']
+      return DATE_OPS
     case 'number':
-      return ['eq', 'lt', 'gt', 'between', 'empty', 'not_empty']
+      return NUMBER_OPS
     case 'boolean':
       return ['is']
     case 'connection':
@@ -174,8 +185,16 @@ export function recordsFilterOps(kind: string): RecordsFilterOp[] {
       return ['empty', 'not_empty']
     case 'ref':
       return ['is', 'is_not', 'empty', 'not_empty']
-    default:
-      return []
+    default: {
+      const registered = getRecordsFieldKind(kind)
+      if (!registered) return []
+      switch (registered.compare?.as) {
+        case 'text': return TEXT_OPS
+        case 'number': return NUMBER_OPS
+        case 'date': return DATE_OPS
+        default: return ['empty', 'not_empty']
+      }
+    }
   }
 }
 

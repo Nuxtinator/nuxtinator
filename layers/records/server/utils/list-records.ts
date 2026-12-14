@@ -27,6 +27,7 @@ import { z } from 'zod'
 import type { Database } from '#core/server/database/schema'
 import { isAppEnabledForCurrentOrg, type TenantContext } from '#tenant/server'
 import { APP_TEAM_GATE_MESSAGE, isAppOpenToUser } from '#core/server/utils/groups'
+import { getRecordsFieldKind, isRecordsLayerFieldKind, recordsMissingKindMessage, type RecordsFieldKindCompare } from '#records'
 import { getRecordType, getRecordTypes, getRecordTypeFields, recordsAccessGrantingKeys, recordsAncestorTypes, recordsConnectionReverseKeys, recordsStatusDefault, type RecordsFieldSetting, type RecordTypeSetting } from './definition-settings'
 import { resolveTypePermission } from './type-permissions'
 import { anyAncestor } from './ancestors'
@@ -44,6 +45,7 @@ import {
   type RecordsFilterRule
 } from '../../client/filters'
 import {
+  getRecordsFieldKindServer,
   getRecordsStorageDriver,
   getRecordsStorageDrivers,
   getRecordsVisibilitySources,
@@ -156,7 +158,7 @@ function likePattern(value: string): string {
 // Comparison RHS coerced to the field's kind so the kind-cast LHS meets a
 // compatible parameter (and garbage turns into a clean 400, not a SQL error).
 function coerceComparable(def: RecordsFieldSetting, raw: unknown): string | number | boolean {
-  switch (def.kind) {
+  switch (comparesAs(def)) {
     case 'number': {
       const n = typeof raw === 'number' ? raw : Number(raw)
       if (typeof raw === 'boolean' || !Number.isFinite(n)) badFilter(def.key, 'expected a number')
@@ -185,6 +187,31 @@ function jsonbText(key: string): RawBuilder<string | null> {
   return sql`data->>${key}`
 }
 
+// A registered kind compares the part of its value its compare path names.
+// Sorting or comparing a kind that doesn't compare, or whose layer isn't
+// loaded, is refused.
+function registeredCompare(def: RecordsFieldSetting): RecordsFieldKindCompare {
+  const kind = getRecordsFieldKind(def.kind)
+  if (!kind) badFilter(def.key, recordsMissingKindMessage(def))
+  if (!kind.compare) badFilter(def.key, `${kind.label} fields can't be sorted or compared`)
+  return kind.compare
+}
+
+// The built-in kind a field compares like: a registered kind's compare
+// family, otherwise its own kind.
+function comparesAs(def: RecordsFieldSetting): string {
+  if (!isRecordsLayerFieldKind(def.kind)) return def.kind
+  const as = registeredCompare(def).as
+  return as === 'number' ? 'number' : as === 'date' ? 'datetime' : 'text'
+}
+
+// The text a jsonb field's comparisons read: the value, or for a registered
+// kind the part of it at its compare path.
+function valueText(def: RecordsFieldSetting): RawBuilder<string | null> {
+  if (!isRecordsLayerFieldKind(def.kind)) return jsonbText(def.key)
+  return sql`data #>> ${sql.val([def.key, ...(registeredCompare(def).path ?? [])])}::text[]`
+}
+
 // The scalar comparison/sort expression for a promoted or jsonb field, cast
 // to the value's native type so comparisons and ORDER BY behave numerically /
 // chronologically instead of lexically.
@@ -196,8 +223,8 @@ function scalarExpr(def: RecordsFieldSetting): RawBuilder<unknown> {
       ? sql`coalesce(records_entries.status, ${def.default})`
       : sql.ref('records_entries.status')
   }
-  const text = jsonbText(def.key)
-  switch (def.kind) {
+  const text = valueText(def)
+  switch (comparesAs(def)) {
     case 'number':
       return sql`(${text})::numeric`
     case 'boolean':
@@ -224,15 +251,15 @@ function scalarCond(eb: Eb, def: RecordsFieldSetting, cond: FilterCond): Express
       return eb(lhs, 'in', cond.values.map(v => coerceComparable(def, v)))
     }
     case 'contains': {
-      if (def.storage !== 'promoted' && !TEXT_KINDS.has(def.kind)) {
+      if (def.storage !== 'promoted' && !TEXT_KINDS.has(comparesAs(def))) {
         badFilter(def.key, `'contains' is not supported for ${def.kind} fields`)
       }
-      const textLhs = def.storage === 'promoted' ? lhs : jsonbText(def.key)
+      const textLhs = def.storage === 'promoted' ? lhs : valueText(def)
       return eb(textLhs, 'ilike', likePattern(cond.value))
     }
     case 'gte':
     case 'lte': {
-      if (!RANGE_KINDS.has(def.kind)) {
+      if (!RANGE_KINDS.has(comparesAs(def))) {
         badFilter(def.key, `'${cond.op}' is not supported for ${def.kind} fields`)
       }
       return eb(lhs, cond.op === 'gte' ? '>=' : '<=', coerceComparable(def, cond.value))
@@ -411,8 +438,9 @@ function resolveTreeDef(defsByKey: Map<string, RecordsFieldSetting>, key: string
   return def
 }
 
-// The operators a driver-backed field's storage driver adds.
-function driverFilterOps(def: RecordsFieldSetting): RecordsFilterExtraOp[] {
+/** The operators a field takes beyond its kind's: its storage driver's, or its registered kind's. */
+export function recordsExtraFilterOps(def: RecordsFieldSetting): RecordsFilterExtraOp[] {
+  if (isRecordsLayerFieldKind(def.kind)) return getRecordsFieldKind(def.kind)?.filterOps ?? []
   return getRecordsStorageDriver(def.storage)?.filterOps?.(def) ?? []
 }
 
@@ -445,7 +473,8 @@ export function parseRecordsFilterGroup(
       if (++count > MAX_TREE_RULES) badTree(`at most ${MAX_TREE_RULES} rules`)
       const def = resolveTreeDef(defsByKey, node.field)
       if (!def) badTree(`unknown field "${node.field}"`)
-      const extra = driverFilterOps(def)
+      if (isRecordsLayerFieldKind(def.kind) && !getRecordsFieldKind(def.kind)) badTree(recordsMissingKindMessage(def))
+      const extra = recordsExtraFilterOps(def)
       if (!recordsFilterOpsFor({ ...def, filterOps: extra }).includes(node.op)) {
         badTree(`${node.field}: '${node.op}' is not available for ${def.kind} fields`)
       }
@@ -499,6 +528,11 @@ function scalarRule(
   rule: RecordsFilterRule,
   override?: { lhs: RawBuilder<unknown>, text: RawBuilder<unknown> }
 ): Expression<SqlBool> {
+  // A registered kind's value is empty when it isn't there at all, whatever its compare path.
+  if (!override && isRecordsLayerFieldKind(def.kind) && (rule.op === 'empty' || rule.op === 'not_empty')) {
+    const absent = eb(sql`data -> ${def.key}`, 'is', null)
+    return rule.op === 'empty' ? absent : eb.not(absent)
+  }
   const lhs = override?.lhs ?? treeScalarLhs(def)
   const textLike = def.kind === 'text' || def.kind === 'textarea' || def.kind === 'rich_text'
   const empty = (): Expression<SqlBool> => textLike
@@ -520,7 +554,7 @@ function scalarRule(
     case 'none_of':
       return eb.or([eb(lhs, 'is', null), eb(lhs, 'not in', ruleValues(rule).map(v => coerceComparable(def, v)))])
     case 'contains':
-      return eb(override?.text ?? (def.storage === 'promoted' ? lhs : jsonbText(def.key)), 'ilike', likePattern(String(rule.value)))
+      return eb(override?.text ?? (def.storage === 'promoted' ? lhs : valueText(def)), 'ilike', likePattern(String(rule.value)))
     case 'on': return eb(dayLhs, '=', day(rule.value))
     case 'before': return eb(dayLhs, '<', day(rule.value))
     case 'after': return eb(dayLhs, '>', day(rule.value))
@@ -539,7 +573,7 @@ function scalarRule(
     case 'gt': return eb(lhs, '>', coerceComparable(def, rule.value))
     case 'between': {
       const [from, to] = ruleValues(rule)
-      if (DATE_KINDS.has(def.kind)) return eb.and([eb(dayLhs, '>=', day(from)), eb(dayLhs, '<=', day(to))])
+      if (DATE_KINDS.has(comparesAs(def))) return eb.and([eb(dayLhs, '>=', day(from)), eb(dayLhs, '<=', day(to))])
       return eb.and([eb(lhs, '>=', coerceComparable(def, from)), eb(lhs, '<=', coerceComparable(def, to))])
     }
     default:
@@ -615,6 +649,14 @@ function compileVirtualRule(eb: Eb, vf: RecordsVirtualField, rule: RecordsFilter
 
 function compileRule(eb: Eb, typeKey: string, def: RecordsFieldSetting, rule: RecordsFilterRule, userId: string): Expression<SqlBool> {
   if (rule.op === 'under') return underCond(def, rule.value)
+  if (isRecordsLayerFieldKind(def.kind)) {
+    if (!getRecordsFieldKind(def.kind)) badTree(recordsMissingKindMessage(def))
+    if (!isRecordsKernelFilterOp(rule.op)) {
+      const filterOp = getRecordsFieldKindServer(def.kind)?.filterOp
+      if (!filterOp) badTree(`${def.key}: '${rule.op}' is not available for ${def.kind} fields`)
+      return filterOp(eb, sql`data -> ${def.key}`, rule.op, rule.value as Record<string, string>, { likePattern, badFilter })
+    }
+  }
   if (!isRecordsKernelFilterOp(rule.op)) {
     const filterOp = getRecordsStorageDriver(def.storage)?.filterOp
     if (!filterOp) badTree(`${def.key}: '${rule.op}' is not available for ${def.kind} fields`)

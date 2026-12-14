@@ -6,16 +6,18 @@
 // the type has a due date), fields: [{ key, kind, label, icon, section,
 //   required, hidden, order, options, custom, orphan, channelType, single, target,
 //   hierarchy, reverseKey, source, multiple, grantsAccess, column, due, filterOps? }] } sorted by order.
-// `filterOps` lists the filter operators the field's storage driver adds. `column` and
+// `filterOps` lists the filter operators the field's storage driver or
+// registered kind adds; `settings` holds a registered kind's settings. `column` and
 // `statusField` carry the promoted-column flags so clients never infer them
 // from key conventions. Hidden and stale (orphan) fields only appear for
 // schema managers. Permission: org membership.
 
 import { withOrgContext } from '#tenant/server'
-import { closingRulesOf, getRecordsStorageDriver, getRecordTypeFields, requireRecordType, type RecordsFieldSetting } from '#records/server'
+import { isRecordsLayerFieldKind } from '#records'
+import { closingRulesOf, getRecordTypeFields, recordsExtraFilterOps, requireRecordType, type RecordsFieldSetting } from '#records/server'
 
 function filterOpsOf(f: RecordsFieldSetting) {
-  const ops = getRecordsStorageDriver(f.storage)?.filterOps?.(f) ?? []
+  const ops = recordsExtraFilterOps(f)
   return ops.length > 0 ? { filterOps: ops } : {}
 }
 
@@ -52,6 +54,7 @@ export default defineEventHandler(async (event) => {
         due: f.due ?? false,
         readOnly: f.readOnly ?? false,
         emptyAsButton: f.emptyAsButton ?? false,
+        settings: isRecordsLayerFieldKind(f.kind) ? f.settings ?? null : null,
         ...filterOpsOf(f)
       }))
     return {

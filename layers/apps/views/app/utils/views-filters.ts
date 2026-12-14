@@ -2,6 +2,7 @@
 // builder itself is the records layer's (RecordsFilterModal).
 import {
   isRecordsFilterGroup,
+  isRecordsLayerFieldKind,
   RECORDS_FILTER_ME
 } from '#records'
 import type {
@@ -30,7 +31,8 @@ export function viewsFilterPrefill(
   const apply = (rule: RecordsFilterRule) => {
     if (PREFILL_SKIP.has(rule.field)) return
     const def = fields.find(f => !f.orphan && (f.key === rule.field || f.column === rule.field))
-    if (!def || def.column === 'name') return
+    // A registered kind's rule pins only the part of its value it compares, never a whole value.
+    if (!def || def.column === 'name' || isRecordsLayerFieldKind(def.kind)) return
     const resolve = (v: unknown) => def.kind === 'user_select' && v === RECORDS_FILTER_ME ? userId : v
     const list = LIST_KINDS.has(def.kind) || (def.kind === 'user_select' && !!def.multiple)
     const values = Array.isArray(rule.value) ? rule.value.map(resolve) : [resolve(rule.value)]

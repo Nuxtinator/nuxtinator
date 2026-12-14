@@ -67,8 +67,8 @@ const columns = computed<TableColumnDef[]>(() => {
       out.push({
         key: field.key,
         label: field.label,
-        // Side-table values have no column to ORDER BY.
-        sortable: !!field.column || storage === 'jsonb',
+        // Side-table values have no column to ORDER BY, and some registered kinds don't compare.
+        sortable: !!field.column || (storage === 'jsonb' && recordsFieldSortable(field)),
         field
       })
     } else if (key === 'status') {
