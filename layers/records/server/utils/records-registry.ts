@@ -7,6 +7,7 @@
 import type { Expression, ExpressionBuilder, RawBuilder, SqlBool, Transaction } from 'kysely'
 import type { ZodType } from 'zod'
 import type { Database } from '#core/server/database/schema'
+import { getRecordsFieldKind, isRecordsLayerFieldKind } from '#records'
 import type { RecordTypeManifest, RecordsFieldDef, RecordsFieldKind, RecordsFieldOption } from '#records'
 import type { TenantContext } from '#tenant/server'
 import type { RecordsFieldSetting } from './definition-settings'
@@ -210,6 +211,11 @@ export function registerRecordsFieldKindServer(entry: RecordsFieldKindServer): v
 
 export function getRecordsFieldKindServer(kind: string): RecordsFieldKindServer | undefined {
   return _kindServers.get(kind)
+}
+
+/** Whether fields of `kind` can be written: a built-in kind, or a registered one whose layer is loaded. */
+export function isRecordsFieldKindAvailable(kind: string): boolean {
+  return !isRecordsLayerFieldKind(kind) || (!!getRecordsFieldKind(kind) && _kindServers.has(kind))
 }
 
 // --- Closing hooks ---------------------------------------------------------

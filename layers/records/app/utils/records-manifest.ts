@@ -581,8 +581,10 @@ export function getRecordsFieldWidget(kind: string): RecordsFieldWidget | undefi
 /**
  * The components of a kind another layer registered (`registerRecordsFieldKind`).
  * `input` edits a value on the detail page and in the create modal: it takes
- * `field` and `modelValue` props and emits `commit` with the new value (null
- * clears it). `view` shows a value read-only; without one the kind's
+ * `field`, `modelValue` and `disabled` props, emits `update:modelValue` as
+ * the value changes (the create modal's draft) and `commit` once it settles
+ * (the detail page saves it; null clears it), and leaves Enter to the
+ * surrounding form. `view` shows a value read-only; without one the kind's
  * `format` text shows.
  */
 export interface RecordsFieldKindComponents {

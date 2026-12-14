@@ -162,6 +162,8 @@ async function submit() {
             v-else
             :field="field"
             :model-value="draft[field.key] ?? null"
+            :disabled="creating"
+            @update:model-value="(value: unknown) => setDraft(field.key, value)"
             @commit="(value: unknown) => setDraft(field.key, value)"
           />
         </UFormField>

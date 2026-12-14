@@ -231,6 +231,8 @@ function mergedListOpts(view: ViewRow, tab: ViewTabRow, overlay: ViewsRecordsOve
   const saved = tabDef.sort ?? viewsDefaultSort(tab)
   return {
     where: [viewDef.filter, tabDef.filter].filter(f => !!f && f.rules.length > 0) as NonNullable<ViewDefinition['filter']>[],
+    // A saved rule on a field whose kind's layer was removed is left out rather than failing the view.
+    skipUnavailableKinds: true,
     q: overlay.q,
     sort: overlay.sort ?? saved?.field,
     dir: overlay.dir ?? saved?.dir,

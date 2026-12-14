@@ -9,8 +9,8 @@
 // definition inputs (the channel kind's channel type) render the settings
 // component a layer registered for them; kinds that need such inputs are
 // offered only when that layer is loaded. Admin-creatable kinds other layers
-// register follow the built-in ones, and their extra inputs travel as
-// `settings`.
+// register follow the built-in ones when the server can store them too, and
+// their extra inputs travel as `settings`.
 import { getRecordsFieldKinds, getRecordsFieldKindSettings, isRecordsLayerFieldKind } from '#records'
 import type { RecordsFieldOption } from '#records'
 import type { RecordsFieldSetting, RecordsTypeSections } from '../../../utils/field-kinds'
@@ -48,8 +48,16 @@ const saving = ref(false)
 const error = ref<string | null>(null)
 const confirmingDelete = ref(false)
 
+// Registered kinds the server can store; loaded when the editor opens to create.
+const serverKinds = ref<string[]>([])
+
 watch(open, async (v) => {
   if (!v) return
+  if (!props.field) {
+    $fetch<{ kinds: string[] }>('/api/records/schema/field-kinds')
+      .then((res) => { serverKinds.value = res.kinds })
+      .catch(() => { serverKinds.value = [] })
+  }
   error.value = null
   saving.value = false
   confirmingDelete.value = false
@@ -98,7 +106,7 @@ const kindOptions = computed(() => [
   ...RECORDS_ADMIN_KIND_OPTIONS
     .filter(k => !KINDS_NEEDING_SETTINGS.has(k.value) || !!getRecordsFieldKindSettings(k.value)),
   ...getRecordsFieldKinds()
-    .filter(k => k.adminCreatable)
+    .filter(k => k.adminCreatable && serverKinds.value.includes(k.key))
     .map(k => ({ value: k.key, label: k.label }))
 ].map(k => ({ ...k, icon: recordsRendererFor(k.value).icon })))
 // The chosen kind's icon, shown in the picker and the locked badge.
@@ -158,7 +166,9 @@ async function submit() {
           ? optionsDraft.value
           : undefined,
         ...(kindSettings.value
-          ? (isRecordsLayerFieldKind(kind.value) ? { settings: kindExtras.value } : kindExtras.value)
+          ? (isRecordsLayerFieldKind(kind.value)
+              ? (Object.keys(kindExtras.value).length > 0 ? { settings: kindExtras.value } : {})
+              : kindExtras.value)
           : {})
       })
     } else {

@@ -12,7 +12,7 @@ import { closingRulesOf, isClosedStatus, type RecordsClosingRules } from './clos
 import { canOrderRecordsUnder, placeRecordUnder, recordsOrderedUnder } from './child-order'
 import { applyFieldPatch, getRecord, type RecordsHydratedRecord } from './record-storage'
 import { recordRecordsActivity } from './records-activity'
-import { runRecordsRepeatHooks, type RecordsFieldPatch } from './records-registry'
+import { isRecordsFieldKindAvailable, runRecordsRepeatHooks, type RecordsFieldPatch } from './records-registry'
 import { copyRecordAttachments } from './attachments'
 import { syncRecordsRichTextLinks } from './rich-text'
 import { recordsTextImageKey } from './text-images'
@@ -45,7 +45,8 @@ function connectionIds(value: unknown): string[] {
 
 // The copy's starting values, its dates moved by `shift` when there is one.
 // Files and rich text follow once the copy exists, so the text can point at
-// the copied files.
+// the copied files, and so do values of kinds whose layer isn't loaded,
+// which no patch may write.
 function copyPatch(
   record: RecordsHydratedRecord,
   defs: RecordsFieldSetting[],
@@ -57,6 +58,7 @@ function copyPatch(
     if (def.orphan || skip.has(def.key)) continue
     if (def.column === 'status' || def.hierarchy === 'children') continue
     if (def.storage === 'attachments' || def.storage === 'channels' || def.kind === 'rich_text') continue
+    if (!isRecordsFieldKindAvailable(def.kind)) continue
     const value = record.fields[def.key]
     if (value === null || value === undefined) continue
     if (def.kind === 'date' || def.kind === 'datetime') {
@@ -117,6 +119,22 @@ async function copyRecord(
       return next ? `(attachment:${next})` : whole
     })
   }
+  // Stored values of kinds whose layer isn't loaded, copied as they are.
+  const kept: Record<string, unknown> = {}
+  for (const def of defs) {
+    const value = record.fields[def.key]
+    if (def.orphan || skip.has(def.key) || def.storage !== 'jsonb' || isRecordsFieldKindAvailable(def.kind)) continue
+    if (value !== null && value !== undefined) kept[def.key] = value
+  }
+  if (Object.keys(kept).length > 0) {
+    await tx
+      .updateTable('records_entries')
+      .set({ data: sql`data || ${JSON.stringify(kept)}::text::jsonb` })
+      .where('id', '=', copy.id)
+      .execute()
+    Object.assign(copy.fields, kept)
+  }
+
   if (Object.keys(texts).length > 0) {
     await tx
       .updateTable('records_entries')

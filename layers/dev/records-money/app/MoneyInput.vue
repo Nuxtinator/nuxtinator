@@ -1,17 +1,19 @@
 <script setup lang="ts">
-// Money editor: an amount and its currency, committed together on blur or
-// Enter. Clearing the amount commits null. A field limited to some
-// currencies offers only those.
+// Money editor: an amount and its currency, reported as they change and
+// committed together on blur or Enter. Clearing the amount commits null. A
+// field limited to some currencies offers only those.
 import type { RecordsFieldSetting } from '#records/client'
 import type { DevMoney } from '../shared'
 
 const props = defineProps<{
   field: RecordsFieldSetting
   modelValue: unknown
+  disabled?: boolean
 }>()
 
 const emit = defineEmits<{
-  commit: [value: DevMoney | null]
+  'update:modelValue': [value: DevMoney | null]
+  'commit': [value: DevMoney | null]
 }>()
 
 const currencies = computed(() => {
@@ -24,38 +26,49 @@ const current = computed(() => {
   return typeof v?.amount === 'number' && typeof v.currency === 'string' ? v as DevMoney : null
 })
 
-const amount = ref<number | null>(current.value?.amount ?? null)
+// The number input's text, so a value counts while it's still being typed.
+const amountText = ref(current.value ? String(current.value.amount) : '')
 const currency = ref(current.value?.currency ?? currencies.value?.[0] ?? 'USD')
 watch(current, (v) => {
-  amount.value = v?.amount ?? null
+  if (JSON.stringify(v) === JSON.stringify(draft())) return
+  amountText.value = v ? String(v.amount) : ''
   if (v) currency.value = v.currency
 })
 
-function commit() {
-  const code = currency.value.trim().toUpperCase()
-  const next = amount.value === null ? null : { amount: amount.value, currency: code }
-  if (JSON.stringify(next) === JSON.stringify(current.value)) return
-  emit('commit', next)
+function draft(): DevMoney | null {
+  const amount = String(amountText.value).trim() === '' ? NaN : Number(amountText.value)
+  return Number.isFinite(amount) ? { amount, currency: currency.value.trim().toUpperCase() } : null
 }
 
-function blurTarget(event: Event) {
-  (event.target as HTMLElement).blur()
+watch([amountText, currency], () => {
+  const next = draft()
+  if (JSON.stringify(next) !== JSON.stringify(current.value)) emit('update:modelValue', next)
+})
+
+function commit() {
+  const next = draft()
+  if (JSON.stringify(next) === JSON.stringify(current.value)) return
+  emit('commit', next)
 }
 </script>
 
 <template>
   <div class="flex gap-2 w-full sm:max-w-xs">
-    <UInputNumber
-      v-model="amount"
-      :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }"
+    <UInput
+      v-model="amountText"
+      type="number"
+      step="any"
+      inputmode="decimal"
+      :disabled="disabled"
       class="flex-1 min-w-0"
       @blur="commit"
-      @keydown.enter.prevent="blurTarget"
+      @keydown.enter="commit"
     />
     <USelect
       v-if="currencies"
       v-model="currency"
       :items="currencies"
+      :disabled="disabled"
       class="w-24"
       @update:model-value="commit"
     />
@@ -63,9 +76,10 @@ function blurTarget(event: Event) {
       v-else
       v-model="currency"
       maxlength="3"
+      :disabled="disabled"
       class="w-20 uppercase"
       @blur="commit"
-      @keydown.enter.prevent="blurTarget"
+      @keydown.enter="commit"
     />
   </div>
 </template>

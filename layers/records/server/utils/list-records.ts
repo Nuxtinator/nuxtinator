@@ -67,6 +67,11 @@ export interface RecordsListOpts {
    */
   where?: RecordsFilterGroup[]
   /**
+   * Leaves `where` rules on fields whose kind's layer isn't loaded out
+   * instead of refusing them, so a saved filter keeps loading.
+   */
+  skipUnavailableKinds?: boolean
+  /**
    * Restrict to specific record ids. Visibility and filters still apply —
    * this is "list these records if I may see them", not raw hydration.
    */
@@ -241,6 +246,11 @@ const TEXT_KINDS = new Set(['text', 'textarea', 'rich_text', 'key_select'])
 const RANGE_KINDS = new Set(['number', 'date', 'datetime'])
 
 function scalarCond(eb: Eb, def: RecordsFieldSetting, cond: FilterCond): Expression<SqlBool> {
+  // A registered kind is empty when its value isn't there, whether or not it compares.
+  if (cond.op === 'eq' && cond.value === null && isRecordsLayerFieldKind(def.kind)) {
+    if (!getRecordsFieldKind(def.kind)) badFilter(def.key, recordsMissingKindMessage(def))
+    return eb(sql`data -> ${def.key}`, 'is', null)
+  }
   const lhs = scalarExpr(def)
   switch (cond.op) {
     case 'eq':
@@ -447,6 +457,20 @@ export function recordsExtraFilterOps(def: RecordsFieldSetting): RecordsFilterEx
 function ruleValues(rule: RecordsFilterRule): unknown[] {
   if (!Array.isArray(rule.value)) badTree(`${rule.field}: '${rule.op}' needs a list of values`)
   return rule.value
+}
+
+// A filter tree without the rules on fields whose kind's layer isn't loaded.
+function withoutUnavailableKindRules(raw: unknown, defsByKey: Map<string, RecordsFieldSetting>): unknown {
+  if (typeof raw !== 'object' || raw === null || !Array.isArray((raw as { rules?: unknown }).rules)) return raw
+  const group = raw as { rules: unknown[] }
+  const rules = group.rules
+    .filter((node) => {
+      const field = (node as { field?: unknown } | null)?.field
+      const kind = typeof field === 'string' ? defsByKey.get(field)?.kind : undefined
+      return !kind || !isRecordsLayerFieldKind(kind) || !!getRecordsFieldKind(kind)
+    })
+    .map(node => withoutUnavailableKindRules(node, defsByKey))
+  return { ...group, rules }
 }
 
 /**
@@ -861,7 +885,7 @@ export async function listRecords(
   const virtual = new Map((opts.virtualFields ?? []).map(vf => [vf.def.key, vf]))
   const treeDefs = [...defs, ...(opts.virtualFields ?? []).map(vf => vf.def)]
   for (const raw of opts.where ?? []) {
-    const group = parseRecordsFilterGroup(raw, treeDefs)
+    const group = parseRecordsFilterGroup(opts.skipUnavailableKinds ? withoutUnavailableKindRules(raw, defsByKey) : raw, treeDefs)
     preds.push(eb => compileFilterGroup(eb, typeKey, group, defsByKey, ctx.userId, virtual))
   }
   if (opts.ids) {

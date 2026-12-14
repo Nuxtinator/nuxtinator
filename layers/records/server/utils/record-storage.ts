@@ -21,12 +21,13 @@ import type { RawBuilder, Selectable, Transaction } from 'kysely'
 import { z } from 'zod'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
-import { getRecordsFieldKind, isRecordsLayerFieldKind, recordsMissingKindMessage, RECORDS_REMINDER_KEY } from '#records'
+import { recordsMissingKindMessage, RECORDS_REMINDER_KEY } from '#records'
 import type { RecordsAttachmentValue, RecordsConnectedRecord, RecordsLinkValue, RecordsRefValue } from '#records'
 import { createNotification } from '#core/server/utils/notifications'
 import {
   getRecordsFieldKindServer,
   getRecordsRefSource,
+  isRecordsFieldKindAvailable,
   getRecordsStorageDriver,
   recordsLinkFor,
   runRecordsClosingHooks,
@@ -457,7 +458,7 @@ function validateRegisteredValue(def: RecordsFieldSetting, raw: unknown): unknow
 
 function validateScalar(def: RecordsFieldSetting, raw: unknown): unknown {
   // A field whose kind's layer isn't loaded keeps its stored value untouched, cleared included.
-  if (isRecordsLayerFieldKind(def.kind) && (!getRecordsFieldKind(def.kind) || !getRecordsFieldKindServer(def.kind))) {
+  if (!isRecordsFieldKindAvailable(def.kind)) {
     throw createError({ statusCode: 400, statusMessage: recordsMissingKindMessage(def) })
   }
   if (raw === null) {
@@ -499,7 +500,7 @@ function validateScalar(def: RecordsFieldSetting, raw: unknown): unknown {
       // An id, or a ref as hydrated ({ id, label, ... }).
       return requireUuid(def, raw !== null && typeof raw === 'object' ? (raw as { id?: unknown }).id : raw)
     default:
-      if (isRecordsLayerFieldKind(def.kind)) return validateRegisteredValue(def, raw)
+      if (getRecordsFieldKindServer(def.kind)) return validateRegisteredValue(def, raw)
       badValue(def, `kind '${def.kind}' does not accept a scalar value`)
   }
 }
@@ -978,8 +979,9 @@ export async function applyFieldPatch(
 
   if (isCreate) {
     for (const def of defs) {
-      // Files arrive by upload once the record exists, so they can't be required to create it.
-      if (!def.required || def.orphan || def.storage === 'attachments') continue
+      // Files arrive by upload once the record exists, so they can't be required to create it,
+      // and a field whose kind's layer isn't loaded can't be filled in at all.
+      if (!def.required || def.orphan || def.storage === 'attachments' || !isRecordsFieldKindAvailable(def.kind)) continue
       if (def.storage === 'promoted' || def.storage === 'jsonb') {
         const value = scalarOps.get(def.key)
         if (value == null || value === '') {

@@ -639,11 +639,14 @@ export async function createField(
   if (input.fieldKey.startsWith('vf_')) {
     bad('Field keys starting with vf_ are reserved')
   }
-  if (!availableAdminFieldKinds().includes(input.kind)) {
+  // Built-in kinds whose storage needs a driver are checked below, so the error can name the missing layer.
+  const builtin = (RECORDS_ADMIN_FIELD_KINDS as readonly string[]).includes(input.kind)
+  if (!builtin && !availableAdminFieldKinds().includes(input.kind)) {
     bad(`Unsupported field kind: ${input.kind}`)
   }
   const registered = isRecordsLayerFieldKind(input.kind)
-  if (input.settings !== undefined) {
+  // An empty settings object is the same as none.
+  if (input.settings !== undefined && Object.keys(input.settings).length > 0) {
     const validate = registered ? getRecordsFieldKindServer(input.kind)?.validateSettings : undefined
     if (!validate) bad(`'${input.kind}' fields do not take settings`)
     const problem = validate(input.settings)
@@ -744,7 +747,7 @@ export async function createField(
         ...(input.channelType ? { channelType: input.channelType } : {}),
         ...(input.target ? { target: input.target } : {}),
         ...(pair ? { hierarchy: input.nesting, reverseKey: pair.key } : {}),
-        ...(input.settings ? { settings: input.settings } : {})
+        ...(input.settings && Object.keys(input.settings).length > 0 ? { settings: input.settings } : {})
       }),
       updated_by: ctx.userId,
       updated_at: sql`now()`

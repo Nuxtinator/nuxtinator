@@ -13,6 +13,7 @@ export {
   getRecordsStorageDriver,
   registerRecordsFieldKindServer,
   getRecordsFieldKindServer,
+  isRecordsFieldKindAvailable,
   registerRecordsClosingHook,
   registerRecordsRepeatHook,
   registerRecordsPatchGuard,

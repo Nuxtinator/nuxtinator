@@ -118,6 +118,24 @@ describe('a registered field kind', () => {
 
     const err = await names(admin, { where: where('total', 'contains', '9') }).catch(e => e)
     expect(err.statusCode).toBe(400)
+    expect(await names(admin, { filters: JSON.stringify({ total: null }) })).toEqual(['test-records None'])
+  })
+
+  it('logs no change when the same value is saved with its keys in another order', async () => {
+    const { admin } = await setup()
+    await addField(admin, { fieldKey: 'total', kind: 'dev.money', label: 'Total' })
+    const rec = await create(admin, { name: 'test-records Same', total: { amount: 5, currency: 'USD' } })
+    await patch(admin, rec.id, { total: { currency: 'USD', amount: 5 } })
+    const rows = await sql`SELECT 1 FROM records_activity WHERE record_id = ${rec.id} AND action = 'field_changed'`
+    expect(rows).toHaveLength(0)
+  })
+
+  it('is offered to the schema builder by the server, and takes empty settings as none', async () => {
+    const { admin } = await setup()
+    const { kinds } = await $fetch<{ kinds: string[] }>('/api/records/schema/field-kinds', admin)
+    expect(kinds).toEqual(expect.arrayContaining(['text', 'dev.money']))
+    const { field } = await addField(admin, { fieldKey: 'total', kind: 'dev.money', label: 'Total', settings: {} })
+    expect(field.settings).toBeNull()
   })
 
   it('is described to agents, added by records_add_field and validated by records_create and records_update', async () => {
@@ -177,5 +195,45 @@ describe('a field whose kind\'s layer isn\'t loaded', () => {
     }
     const [row] = await sql<Array<{ data: Record<string, unknown> }>>`SELECT data FROM records_entries WHERE id = ${rec.id}`
     expect(row!.data.rating).toEqual({ stars: 4 })
+  })
+
+  it('doesn\'t stop records being created when it\'s required', async () => {
+    const { admin, org } = await setupGone()
+    await sql`UPDATE records_fields SET required_override = true WHERE org_id = ${org.id} AND field_key = 'rating'`
+    const rec = await create(admin, { name: 'test-records New' })
+    expect(rec.fields.rating ?? null).toBeNull()
+  })
+
+  it('copies its stored value when a record is duplicated', async () => {
+    const { admin, rec } = await setupGone()
+    const view = await $fetch<{ id: string }>('/api/views', {
+      method: 'POST',
+      body: { name: 'test-records Invoices', recordTypeKey: TYPE, tab: { layout: 'kanban', definition: { groupField: 'status' } } },
+      ...admin
+    })
+    const { id } = await $fetch<{ id: string }>(`/api/views/${view.id}/cards/${rec.id}/duplicate`, { method: 'POST', ...admin })
+    const copy = await $fetch<RecordDetail>(`/api/records/entries/${TYPE}/${id}`, admin)
+    expect(copy.fields.rating).toEqual({ stars: 4 })
+  })
+
+  it('leaves a saved view filter on it out instead of failing the view', async () => {
+    const { admin, org } = await setup()
+    await addField(admin, { fieldKey: 'total', kind: 'dev.money', label: 'Total' })
+    await create(admin, { name: 'test-records Small', total: { amount: 1, currency: 'USD' } })
+    await create(admin, { name: 'test-records Big', total: { amount: 100, currency: 'USD' } })
+    const view = await $fetch<{ id: string }>('/api/views', {
+      method: 'POST',
+      body: {
+        name: 'test-records Big ones',
+        recordTypeKey: TYPE,
+        tab: { layout: 'kanban', definition: { groupField: 'status', filter: { match: 'all', rules: [{ field: 'total', op: 'gt', value: 10 }] } } }
+      },
+      ...admin
+    })
+    const feed = async () => (await $fetch<{ items: Array<{ name: string }> }>(`/api/views/${view.id}/records`, admin)).items.map(i => i.name).sort()
+    expect(await feed()).toEqual(['test-records Big'])
+
+    await sql`UPDATE records_fields SET kind = 'gone.money' WHERE org_id = ${org.id} AND field_key = 'total'`
+    expect(await feed()).toEqual(['test-records Big', 'test-records Small'])
   })
 })
