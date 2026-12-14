@@ -7,6 +7,7 @@
 // there is no client-side permission store to consult, so the flag is the
 // server's answer, cached per session.
 
+import { getRecordsFieldKind } from '#records'
 import type { RecordsCardLayout, RecordsFieldOption } from '#records'
 import type { RecordsFieldSetting } from '../utils/field-kinds'
 import type { RecordsTypeSummary } from './useRecordsTypes'
@@ -78,7 +79,9 @@ export const RECORDS_ADMIN_KIND_OPTIONS: Array<{ value: string, label: string }>
 ]
 
 export function recordsKindLabel(kind: string): string {
-  return RECORDS_ADMIN_KIND_OPTIONS.find(k => k.value === kind)?.label ?? kind
+  return RECORDS_ADMIN_KIND_OPTIONS.find(k => k.value === kind)?.label
+    ?? getRecordsFieldKind(kind)?.label
+    ?? kind
 }
 
 /** Field kinds that carry an options vocabulary. */

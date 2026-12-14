@@ -7,6 +7,7 @@
 // sort through the URL-bound list state.
 import { h, resolveComponent } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
+import { getRecordsFieldKind } from '#records'
 import type { RecordsFieldSetting } from '../../utils/field-kinds'
 import type { RecordListItem } from '../../composables/useRecordsList'
 
@@ -28,8 +29,10 @@ const typePath = useRecordsTypePath()
 const UButton = resolveComponent('UButton')
 const UBadge = resolveComponent('UBadge')
 
-// Kinds whose values live in records_entries.data and render from a list row.
+// Kinds whose values live in records_entries.data and render from a list
+// row, registered kinds included.
 const JSONB_LIST_KINDS = new Set(['text', 'textarea', 'rich_text', 'number', 'boolean', 'date', 'datetime', 'key_select'])
+const listsFromRow = (kind: string) => JSONB_LIST_KINDS.has(kind) || !!getRecordsFieldKind(kind)
 
 const statusField = computed(() =>
   props.fields.find(f => f.column === 'status') ?? null
@@ -55,7 +58,7 @@ watch(userField, (f) => {
 // non-promoted jsonb fields make the leading columns.
 const leadingFields = computed(() =>
   props.fields
-    .filter(f => !f.hidden && !f.orphan && !f.column && JSONB_LIST_KINDS.has(f.kind))
+    .filter(f => !f.hidden && !f.orphan && !f.column && listsFromRow(f.kind))
     .slice(0, 3)
 )
 
@@ -112,7 +115,7 @@ const columns = computed<TableColumn<RecordListItem>[]>(() => [
     : []),
   ...leadingFields.value.map(field => ({
     id: field.key,
-    header: sortableHeader(field.label, field.key),
+    header: recordsFieldSortable(field) ? sortableHeader(field.label, field.key) : field.label,
     cell: ({ row }: { row: { original: RecordListItem } }) =>
       formatRecordsValue(row.original.data[field.key], field)
   } as TableColumn<RecordListItem>)),

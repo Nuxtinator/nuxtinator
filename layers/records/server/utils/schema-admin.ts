@@ -21,7 +21,7 @@ import { sql } from 'kysely'
 import type { Selectable, Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
-import { RECORDS_RESERVED_TYPE_KEYS, isRecordsTagsField, storageOf } from '#records'
+import { RECORDS_RESERVED_TYPE_KEYS, getRecordsFieldKind, getRecordsFieldKinds, isRecordsLayerFieldKind, isRecordsTagsField, storageOf } from '#records'
 import type { RecordsCardConnectionDisplay, RecordsCardLayout, RecordsFieldDef, RecordsFieldKind, RecordsFieldOption } from '#records'
 import {
   getRecordType,
@@ -32,7 +32,7 @@ import {
   type RecordTypeSetting,
   type RecordsFieldSetting
 } from './definition-settings'
-import { getRecordsStorageDriver, getRegisteredRecordType } from './records-registry'
+import { getRecordsFieldKindServer, getRecordsStorageDriver, getRegisteredRecordType } from './records-registry'
 import { dropHierarchyLinks, lockRecordsHierarchy } from './hierarchy'
 import { RECORDS_POSITION_KEY } from './list-records'
 import { RECORD_ACTIONS, type RecordAction, type RecordsTypeRoleGrants, type RecordsTypeTeamGrants } from './records-perms'
@@ -54,7 +54,8 @@ export const RECORDS_OPTION_KEY_RE = /^[a-z0-9][a-z0-9_-]{0,40}$/
 // admin-suppliable and whose storage driver handles the rest; attachments,
 // whose files live in records_attachments; and user_select, a people field
 // that hands the record to the people it names, like a task's assignees.
-// Kinds whose storage has no registered driver are refused.
+// Kinds whose storage has no registered driver are refused. Kinds other
+// layers register join them when they're admin creatable.
 export const RECORDS_ADMIN_FIELD_KINDS = [
   'text',
   'textarea',
@@ -74,12 +75,16 @@ export const RECORDS_ADMIN_FIELD_KINDS = [
 ] as const
 export type RecordsAdminFieldKind = typeof RECORDS_ADMIN_FIELD_KINDS[number]
 
-/** The admin field kinds this host can actually store. */
-export function availableAdminFieldKinds(): RecordsAdminFieldKind[] {
-  return RECORDS_ADMIN_FIELD_KINDS.filter((kind) => {
+/** The admin field kinds this host can actually store, registered ones included. */
+export function availableAdminFieldKinds(): string[] {
+  const builtin: string[] = RECORDS_ADMIN_FIELD_KINDS.filter((kind) => {
     const storage = storageOf({ kind })
     return storage !== 'channels' || !!getRecordsStorageDriver(storage)
   })
+  const registered = getRecordsFieldKinds()
+    .filter(k => k.adminCreatable && getRecordsFieldKindServer(k.key))
+    .map(k => k.key)
+  return [...builtin, ...registered]
 }
 
 // Files are uploaded onto a record that already exists, so a new record could
@@ -546,7 +551,8 @@ export async function deleteRecordType(
 
 export interface CreateFieldInput {
   fieldKey: string
-  kind: RecordsAdminFieldKind
+  /** A RECORDS_ADMIN_FIELD_KINDS kind, or an admin-creatable registered kind. */
+  kind: string
   label: string
   icon?: string
   section?: string
@@ -562,6 +568,8 @@ export interface CreateFieldInput {
    * under the linked one. The other half of the pair is created on the target.
    */
   nesting?: 'parent' | 'children'
+  /** A registered kind's extra definition inputs, checked by its server part. */
+  settings?: Record<string, unknown>
 }
 
 // A key for the other half of a nesting pair that no field of the type uses.
@@ -631,14 +639,24 @@ export async function createField(
   if (input.fieldKey.startsWith('vf_')) {
     bad('Field keys starting with vf_ are reserved')
   }
-  if (!(RECORDS_ADMIN_FIELD_KINDS as readonly string[]).includes(input.kind)) {
+  // Built-in kinds whose storage needs a driver are checked below, so the error can name the missing layer.
+  const builtin = (RECORDS_ADMIN_FIELD_KINDS as readonly string[]).includes(input.kind)
+  if (!builtin && !availableAdminFieldKinds().includes(input.kind)) {
     bad(`Unsupported field kind: ${input.kind}`)
+  }
+  const registered = isRecordsLayerFieldKind(input.kind)
+  // An empty settings object is the same as none.
+  if (input.settings !== undefined && Object.keys(input.settings).length > 0) {
+    const validate = registered ? getRecordsFieldKindServer(input.kind)?.validateSettings : undefined
+    if (!validate) bad(`'${input.kind}' fields do not take settings`)
+    const problem = validate(input.settings)
+    if (problem) bad(`${getRecordsFieldKind(input.kind)!.label} settings: ${problem}`)
   }
   // Belt and braces: the whitelist above already guarantees this, but the
   // storage contract (custom fields live in jsonb, entries, connection
   // edges, attachment rows, user refs, or a storage driver) is what actually
   // matters downstream.
-  const storage = storageOf({ kind: input.kind })
+  const storage = storageOf({ kind: input.kind as RecordsFieldKind })
   if (storage !== 'jsonb' && storage !== 'entries' && storage !== 'connections' && storage !== 'channels' && storage !== 'attachments' && storage !== 'user_refs') {
     bad(`Unsupported field kind: ${input.kind}`)
   }
@@ -660,7 +678,7 @@ export async function createField(
   if (storage === 'channels') {
     const driver = getRecordsStorageDriver(storage)
     if (!driver) bad(`'${input.kind}' fields need a layer that stores them (crm)`)
-    await driver.validateFieldDefinition?.(tx, { kind: input.kind, channelType: input.channelType })
+    await driver.validateFieldDefinition?.(tx, { kind: input.kind as RecordsFieldKind, channelType: input.channelType })
   } else if (input.channelType !== undefined) {
     bad(`'${input.kind}' fields do not take a channel type`)
   }
@@ -699,7 +717,7 @@ export async function createField(
   }
 
   if (input.options) {
-    if (!OPTION_KINDS.has(input.kind)) bad(`'${input.kind}' fields do not take options`)
+    if (!OPTION_KINDS.has(input.kind as RecordsFieldKind)) bad(`'${input.kind}' fields do not take options`)
     validateOptionRecord(input.options)
   }
   if (input.section !== undefined) validateSection(type, input.section)
@@ -728,7 +746,8 @@ export async function createField(
           : {}),
         ...(input.channelType ? { channelType: input.channelType } : {}),
         ...(input.target ? { target: input.target } : {}),
-        ...(pair ? { hierarchy: input.nesting, reverseKey: pair.key } : {})
+        ...(pair ? { hierarchy: input.nesting, reverseKey: pair.key } : {}),
+        ...(input.settings && Object.keys(input.settings).length > 0 ? { settings: input.settings } : {})
       }),
       updated_by: ctx.userId,
       updated_at: sql`now()`

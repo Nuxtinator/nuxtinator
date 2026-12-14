@@ -52,7 +52,8 @@ import {
   requireRecordUpdate,
   requireTypePermission,
   resolveTypeCapabilities,
-  getRecordsStorageDriver,
+  getRecordsFieldKindServer,
+  recordsExtraFilterOps,
   resolveTypePermission,
   runRecordsPatchGuards,
   updateComment,
@@ -62,11 +63,11 @@ import {
   RECORDS_OPTION_KEY_RE,
   RECORDS_SHARE_CONFIRMATION,
   RECORDS_SCHEMA_SLUG_RE,
-  type RecordsAdminFieldKind,
   type RecordsFieldSetting,
   type RecordsHydratedRecord,
   type RecordTypeSetting
 } from '#records/server'
+import { getRecordsFieldKind, isRecordsLayerFieldKind } from '#records'
 import type { RecordsConnectedRecord, RecordsFieldOption } from '#records'
 import { getSiteUrl } from '#core/server/utils/site-url'
 
@@ -247,8 +248,20 @@ function primaryAddresses(record: RecordsHydratedRecord, defs: RecordsFieldSetti
 
 // Filter operators a field's storage driver adds (an address field's consent), for views filters.
 function filterOpsOf(def: RecordsFieldSetting) {
-  const ops = getRecordsStorageDriver(def.storage)?.filterOps?.(def) ?? []
+  const ops = recordsExtraFilterOps(def)
   return ops.length > 0 ? { filterOps: ops } : {}
+}
+
+// A registered kind's field: the JSON Schema its value must match and its
+// settings, or that its layer isn't loaded.
+function registeredKindOf(def: RecordsFieldSetting) {
+  if (!isRecordsLayerFieldKind(def.kind)) return {}
+  const server = getRecordsFieldKindServer(def.kind)
+  if (!getRecordsFieldKind(def.kind) || !server) return { unavailable: true }
+  return {
+    valueSchema: z.toJSONSchema(server.schema, { unrepresentable: 'any' }),
+    ...(def.settings && Object.keys(def.settings).length > 0 ? { settings: def.settings } : {})
+  }
 }
 
 async function lastActivity(tx: Tx, ids: string[]): Promise<Map<string, string>> {
@@ -267,7 +280,7 @@ async function lastActivity(tx: Tx, ids: string[]): Promise<Map<string, string>>
 export const listRecordTypesTool = defineMcpTool({
   name: 'records_list_types',
   title: 'List Record Types',
-  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown, where ==text== highlights in yellow, =={red}text== highlights in another color and {red}text{/red} colors the text (colors: yellow, red, teal, green, purple); records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. A field\'s filterOps are filter operators it takes beyond its kind\'s (an address field\'s consent), each with the choices its params accept. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
+  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown, where ==text== highlights in yellow, =={red}text== highlights in another color and {red}text{/red} colors the text (colors: yellow, red, teal, green, purple); records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. A field\'s filterOps are filter operators it takes beyond its kind\'s (an address field\'s consent), each with the choices its params accept. A field whose kind another layer adds (a kind with a dot, e.g. billing.money) has valueSchema, the JSON Schema of its value, and settings when its value must also meet them; unavailable means the layer that provides its kind isn\'t loaded, so it can\'t be written or filtered. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
   appId: 'records',
   scope: 'records.read',
   readOnly: true,
@@ -300,6 +313,7 @@ export const listRecordTypesTool = defineMcpTool({
             ...(d.channelType ? { channelType: d.channelType } : {}),
             ...(d.single ? { single: true } : {}),
             ...(d.target ? { target: d.target } : {}),
+            ...registeredKindOf(d),
             ...filterOpsOf(d),
             ...(d.options
               ? {
@@ -1046,6 +1060,7 @@ const fieldSpecInput = z.object({
   options: optionsInput.optional(),
   channelType: z.string().max(41).optional().describe('Address fields only: "email" or "phone".'),
   target: z.string().max(41).optional().describe('Connection fields only: the record type it links to, e.g. "milestones".'),
+  settings: z.record(z.string(), z.unknown()).optional().describe('Kinds with a dot (added by another layer) only: the extra settings that kind takes.'),
   nesting: z.enum(['parent', 'children']).optional().describe('Connection fields only: makes the link a hierarchy. "children" puts the linked records under this type\'s records (a deliverable\'s tasks); "parent" puts this type\'s records under the linked one. The matching field is added to the other type, and whoever can see a record sees what sits under it.')
 }).strict()
 
@@ -1056,13 +1071,14 @@ async function addFieldTo(tx: Tx, tenant: TenantContext, typeKey: string, spec: 
   }
   return await createField(tx, tenant, typeKey, {
     fieldKey: spec.key,
-    kind: spec.kind as RecordsAdminFieldKind,
+    kind: spec.kind,
     label: spec.label,
     required: spec.required,
     options: spec.options,
     channelType: spec.channelType,
     target: spec.target,
-    nesting: spec.nesting
+    nesting: spec.nesting,
+    settings: spec.settings
   })
 }
 

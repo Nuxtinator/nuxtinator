@@ -6,6 +6,7 @@
 // driver's operator gets one select per param. Changing the field or operator resets the value to that shape's
 // empty value.
 import {
+  getRecordsFieldKind,
   RECORDS_FILTER_ME,
   recordsFilterOpLabel,
   recordsFilterOpsFor,
@@ -167,6 +168,9 @@ const inputType = computed(() => {
   if (props.rule.op === 'next_days') return 'number'
   if (kind === 'date' || kind === 'datetime') return 'date'
   if (kind === 'number') return 'number'
+  const compare = kind ? getRecordsFieldKind(kind)?.compare?.as : undefined
+  if (compare === 'date') return 'date'
+  if (compare === 'number') return 'number'
   return 'text'
 })
 

@@ -32,7 +32,8 @@ const isEmpty = (field: RecordsFieldSetting) => recordsFieldIsEmpty(props.values
 
 function canAdd(field: RecordsFieldSetting): boolean {
   if (!props.editable) return false
-  if (!recordsRendererFor(field.kind).component && !getRecordsFieldWidget(field.kind)) return false
+  const renderer = recordsRendererFor(field.kind)
+  if (!renderer.component && !renderer.editor && !getRecordsFieldWidget(field.kind)) return false
   return props.addable?.(field) ?? true
 }
 

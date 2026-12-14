@@ -4,8 +4,10 @@
 // layer's Nitro plugin at boot; registering the same key again overwrites,
 // so repeated plugin runs stay idempotent.
 
-import type { Expression, ExpressionBuilder, SqlBool, Transaction } from 'kysely'
+import type { Expression, ExpressionBuilder, RawBuilder, SqlBool, Transaction } from 'kysely'
+import type { ZodType } from 'zod'
 import type { Database } from '#core/server/database/schema'
+import { getRecordsFieldKind, isRecordsLayerFieldKind } from '#records'
 import type { RecordTypeManifest, RecordsFieldDef, RecordsFieldKind, RecordsFieldOption } from '#records'
 import type { TenantContext } from '#tenant/server'
 import type { RecordsFieldSetting } from './definition-settings'
@@ -174,6 +176,46 @@ export function getRecordsStorageDriver(storage: string): RecordsStorageDriver |
 
 export function getRecordsStorageDrivers(): RecordsStorageDriver[] {
   return [..._storageDrivers.values()]
+}
+
+// --- Registered field kinds (server part) -----------------------------------
+//
+// What the server adds to a kind registered with `registerRecordsFieldKind`
+// (#records): the value's schema and the checks that need the server.
+
+export interface RecordsFieldKindServer {
+  /** The registered kind's key. */
+  kind: string
+  /**
+   * One value of the kind: every write is validated and normalized through
+   * it (a 400 on bad input), and records_list_types describes it to agents.
+   */
+  schema: ZodType
+  /** Checks a value that passed the schema against the field's settings; returns why it's refused. */
+  check?: (value: unknown, settings: Record<string, unknown>) => string | null
+  /**
+   * Checks the settings a field of the kind is created with (the schema
+   * builder's extra inputs); returns why they're refused. Without it the
+   * kind takes no settings.
+   */
+  validateSettings?: (settings: Record<string, unknown>) => string | null
+  /** Compiles a rule with one of the kind's `filterOps` over the field's jsonb `value`. */
+  filterOp?: (eb: Eb, value: RawBuilder<unknown>, op: string, params: Record<string, string>, helpers: RecordsFilterHelpers) => Expression<SqlBool>
+}
+
+const _kindServers = new Map<string, RecordsFieldKindServer>()
+
+export function registerRecordsFieldKindServer(entry: RecordsFieldKindServer): void {
+  _kindServers.set(entry.kind, entry)
+}
+
+export function getRecordsFieldKindServer(kind: string): RecordsFieldKindServer | undefined {
+  return _kindServers.get(kind)
+}
+
+/** Whether fields of `kind` can be written: a built-in kind, or a registered one whose layer is loaded. */
+export function isRecordsFieldKindAvailable(kind: string): boolean {
+  return !isRecordsLayerFieldKind(kind) || (!!getRecordsFieldKind(kind) && _kindServers.has(kind))
 }
 
 // --- Closing hooks ---------------------------------------------------------

@@ -21,6 +21,7 @@ import type { RawBuilder, Selectable, SqlBool, Transaction } from 'kysely'
 import { generateKeyBetween } from 'fractional-indexing'
 import type { Database } from '#core/server/database/schema'
 import { isActiveOrgMember, type TenantContext } from '#tenant/server'
+import { getRecordsFieldKind, isRecordsLayerFieldKind } from '#records'
 import {
   getRecordType,
   parseRecordsFilterGroup,
@@ -189,12 +190,15 @@ export async function sanitizeViewDefinition(tx: Tx, typeKey: string, raw: unkno
 
 /**
  * Whether listRecords can sort by `key`: the record row's own columns, jsonb
- * fields, and the order set under each parent.
+ * fields (a registered kind's only when it compares), and the order set
+ * under each parent.
  */
 export function isSortableField(fields: RecordsFieldSetting[], key: string): boolean {
   if (INTRINSIC_KEYS.has(key) || key === RECORDS_POSITION_KEY) return true
   const field = fields.find(f => f.key === key && !f.orphan)
-  return !!field && (field.storage === 'promoted' || field.storage === 'jsonb')
+  if (!field) return false
+  if (isRecordsLayerFieldKind(field.kind)) return !!getRecordsFieldKind(field.kind)?.compare
+  return field.storage === 'promoted' || field.storage === 'jsonb'
 }
 
 /**

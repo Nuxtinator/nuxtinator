@@ -4,9 +4,13 @@
 // read-only detail rows.
 // Kinds without an editor component render read-only here; on the detail
 // page a registered field widget may take over (the crm layer's channel
-// widget for communication_channel).
+// widget for communication_channel). Kinds other layers register render
+// through their own format and components; a kind whose layer isn't loaded
+// shows its stored value read-only.
 
-import type { RecordsAttachmentValue, RecordsFieldKind, RecordsFieldOption, RecordsLinkValue, RecordsRefValue } from '#records'
+import type { Component } from 'vue'
+import { getRecordsFieldKind, getRecordsFieldKindComponents, isRecordsLayerFieldKind } from '#records'
+import type { RecordsAttachmentValue, RecordsBuiltinFieldKind, RecordsFieldKind, RecordsFieldOption, RecordsLinkValue, RecordsRefValue } from '#records'
 import { recordsStripColorMarks } from '#records/editor'
 import type { RecordsFilterExtraOp } from '../../client/filters'
 
@@ -46,8 +50,10 @@ export interface RecordsFieldSetting {
   readOnly?: boolean
   /** Long text shown as an add button while empty. */
   emptyAsButton?: boolean
-  /** Filter operators the field's storage driver adds (an address field's consent). */
+  /** Filter operators the field's storage driver or registered kind adds (an address field's consent). */
   filterOps?: RecordsFilterExtraOp[]
+  /** A registered kind's settings. */
+  settings?: Record<string, unknown> | null
 }
 
 /** Section map as served alongside the fields (`sections` in the response). */
@@ -64,6 +70,10 @@ export interface RecordsKindRenderer {
   icon: string
   /** Inline editor component (auto-named Records*); absent = read-only display. */
   component?: string
+  /** A registered kind's inline editor. */
+  editor?: Component
+  /** A registered kind's read-only view, in place of the formatted text. */
+  view?: Component
   /** Plain-text rendering for table cells and read-only rows. */
   format: (value: unknown, field: RecordsFieldSetting, ctx?: RecordsFormatContext) => string
 }
@@ -122,7 +132,7 @@ export function recordsPlainText(markdown: string): string {
     .trim()
 }
 
-export const RECORDS_FIELD_KINDS: Record<RecordsFieldKind, RecordsKindRenderer> = {
+export const RECORDS_FIELD_KINDS: Record<RecordsBuiltinFieldKind, RecordsKindRenderer> = {
   text: {
     icon: 'i-lucide-type',
     component: 'RecordsFieldsTextField',
@@ -267,9 +277,36 @@ export function recordsFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-/** Unknown kinds (stale orphan fields) fall back to plain-text display. */
+// A value of a kind whose layer isn't loaded, as it's stored.
+function formatStored(value: unknown): string {
+  if (value === null || value === undefined) return EMPTY
+  return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
+/**
+ * Registered kinds render through their own format and components; a
+ * registered-looking kind whose layer isn't loaded shows its stored value
+ * read-only, and other unknown kinds (stale orphan fields) plain text.
+ */
 export function recordsRendererFor(kind: string): RecordsKindRenderer {
-  return RECORDS_FIELD_KINDS[kind as RecordsFieldKind] ?? { icon: 'i-lucide-type', format: formatText }
+  const builtin = RECORDS_FIELD_KINDS[kind as RecordsBuiltinFieldKind]
+  if (builtin) return builtin
+  if (!isRecordsLayerFieldKind(kind)) return { icon: 'i-lucide-type', format: formatText }
+  const registered = getRecordsFieldKind(kind)
+  if (!registered) return { icon: 'i-lucide-puzzle', format: formatStored }
+  const components = getRecordsFieldKindComponents(kind as RecordsFieldKind)
+  return {
+    icon: registered.icon,
+    editor: components?.input,
+    view: components?.view,
+    format: (value, field) => value === null || value === undefined ? EMPTY : registered.format(value, field.settings ?? {}) || EMPTY
+  }
+}
+
+/** Whether lists can sort by `field`: a record column, or a jsonb value that compares. */
+export function recordsFieldSortable(field: Pick<RecordsFieldSetting, 'kind' | 'column'>): boolean {
+  if (field.column) return true
+  return !isRecordsLayerFieldKind(field.kind) || !!getRecordsFieldKind(field.kind)?.compare
 }
 
 /**
