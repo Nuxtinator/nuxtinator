@@ -4,7 +4,7 @@
 // { sections: Record<key, { label, order? }>, statusField, closedReasonField
 // (null unless the type can be closed with a reason), dueField (null unless
 // the type has a due date), fields: [{ key, kind, label, icon, section,
-//   required, hidden, order, options, custom, orphan, channelType, single, target,
+//   required, searchable, hidden, order, options, custom, orphan, channelType, single, target,
 //   hierarchy, reverseKey, source, multiple, grantsAccess, column, due, filterOps? }] } sorted by order.
 // `filterOps` lists the filter operators the field's storage driver or
 // registered kind adds; `settings` holds a registered kind's settings. `column` and
@@ -36,6 +36,7 @@ export default defineEventHandler(async (event) => {
         icon: f.icon ?? null,
         section: f.section ?? null,
         required: f.required,
+        searchable: f.searchable ?? false,
         hidden: f.hidden,
         order: f.order,
         options: f.options ?? null,

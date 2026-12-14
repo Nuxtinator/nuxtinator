@@ -256,6 +256,32 @@ describe('records MCP links and linked records', () => {
   })
 })
 
+describe('records MCP search over searchable fields', () => {
+  it('reports searchable fields, finds records by them, and turns one off', async () => {
+    const { org, auth, user } = await createRecordsOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const { token } = await issueMcpBearer(sql, user.id, [...ALL_SCOPES, 'records.schema.manage'])
+    const task = await $fetch<{ id: string }>('/api/records/entries/task', {
+      method: 'POST',
+      body: { fields: { name: 'test-records Roof', description: 'Clear the gutter' } },
+      ...opts
+    })
+
+    const types = data(await callMcpTool(token, 'records_list_types', { org: org.slug }))
+    const taskFields = (types.types as Array<{ key: string, fields: Array<{ key: string, searchable?: boolean }> }>)
+      .find(t => t.key === 'task')!.fields
+    expect(taskFields.find(f => f.key === 'description')?.searchable).toBe(true)
+    expect(taskFields.find(f => f.key === 'due_date')?.searchable).toBeUndefined()
+
+    const found = data(await callMcpTool(token, 'records_search', { org: org.slug, type: 'task', query: 'gutter' }))
+    expect((found.records as Array<{ id: string }>).map(r => r.id)).toEqual([task.id])
+
+    ok(await callMcpTool(token, 'records_update_field', { org: org.slug, type: 'task', field: 'description', searchable: false }))
+    const after = data(await callMcpTool(token, 'records_search', { org: org.slug, type: 'task', query: 'gutter' }))
+    expect(after.total).toBe(0)
+  })
+})
+
 describe('records MCP bulk writes', () => {
   interface BulkResult { id?: string, status: string, error?: string, changes?: unknown[] }
 

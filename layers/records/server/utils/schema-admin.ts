@@ -21,13 +21,14 @@ import { sql } from 'kysely'
 import type { Selectable, Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
-import { RECORDS_RESERVED_TYPE_KEYS, getRecordsFieldKind, getRecordsFieldKinds, isRecordsLayerFieldKind, isRecordsTagsField, storageOf } from '#records'
+import { RECORDS_RESERVED_TYPE_KEYS, getRecordsFieldKind, getRecordsFieldKinds, isRecordsLayerFieldKind, isRecordsTagsField, recordsKindCanSearch, recordsKindSearchedByDefault, storageOf } from '#records'
 import type { RecordsCardConnectionDisplay, RecordsCardLayout, RecordsFieldDef, RecordsFieldKind, RecordsFieldOption } from '#records'
 import {
   getRecordType,
   getRecordTypes,
   getRecordTypeFields,
   mergeOptions,
+  recordsSearchableDefault,
   recordTypeCodeFields,
   type RecordTypeSetting,
   type RecordsFieldSetting
@@ -557,6 +558,8 @@ export interface CreateFieldInput {
   icon?: string
   section?: string
   required?: boolean
+  /** Whether text search matches the field; omitted means its kind's default. */
+  searchable?: boolean
   options?: Record<string, RecordsFieldOption>
   /** communication_channel only: the merged channel-type key the field holds. */
   channelType?: string
@@ -635,6 +638,7 @@ export async function createField(
     bad(`'${input.fieldKey}' is a reserved field key`)
   }
   if (input.required && input.kind === 'attachments') bad(FILES_NOT_REQUIRED)
+  if (input.searchable !== undefined) assertSearchableKind(input.kind)
   // Views key their own fields `vf_…` and address them alongside the type's.
   if (input.fieldKey.startsWith('vf_')) {
     bad('Field keys starting with vf_ are reserved')
@@ -737,6 +741,9 @@ export async function createField(
       icon_override: input.icon ?? null,
       section_override: input.section ?? null,
       required_override: input.required ? true : null,
+      searchable_override: input.searchable === undefined || input.searchable === recordsKindSearchedByDefault(input.kind)
+        ? null
+        : input.searchable,
       order_override: maxOrder + 1,
       config: jsonb({
         ...(input.options ? { options: input.options } : {}),
@@ -785,6 +792,8 @@ export interface UpdateFieldPatch {
   icon?: string | null
   hidden?: boolean
   required?: boolean | null
+  /** undefined = untouched; null = revert to the code default. */
+  searchable?: boolean | null
   order?: number | null
   section?: string | null
   /**
@@ -841,6 +850,12 @@ function applyManifestOptionPatch(
   }
   if (Object.keys(overrides).length > 0) config.options = overrides
   else delete config.options
+}
+
+// Search matches the name column on its own and can't read every kind.
+function assertSearchableKind(kind: string, column?: 'name' | 'status'): void {
+  if (column === 'name') bad('Search always matches the name')
+  if (column || !recordsKindCanSearch(kind)) bad(`Search can't match '${kind}' fields`)
 }
 
 // Every status keeps a way to close a record and a way to reopen it.
@@ -921,6 +936,7 @@ export async function updateField(
     validateSection(type, patch.section)
   }
   if (patch.required === true && field.kind === 'attachments') bad(FILES_NOT_REQUIRED)
+  if (typeof patch.searchable === 'boolean') assertSearchableKind(field.kind, field.column)
 
   const row = await getFieldRow(tx, typeKey, fieldKey)
   // Intrinsic fields (a manifest-less type's name, the default status) carry
@@ -934,6 +950,7 @@ export async function updateField(
     let label = row?.label_override ?? null
     let icon = row?.icon_override ?? null
     let required = row?.required_override ?? null
+    let searchable = row?.searchable_override ?? null
     let order = row?.order_override ?? null
     let section = row?.section_override ?? null
     let hidden = row ? row.hidden : (def.hidden ?? false)
@@ -948,6 +965,11 @@ export async function updateField(
       required = patch.required === null || patch.required === (def.required ?? false)
         ? null
         : patch.required
+    }
+    if (patch.searchable !== undefined) {
+      searchable = patch.searchable === null || patch.searchable === recordsSearchableDefault(def)
+        ? null
+        : patch.searchable
     }
     if (patch.order !== undefined) {
       order = patch.order === null || patch.order === (def.order ?? 0) ? null : patch.order
@@ -975,6 +997,7 @@ export async function updateField(
     const hasOverrides = label !== null
       || icon !== null
       || required !== null
+      || searchable !== null
       || order !== null
       || section !== null
       || hidden !== (def.hidden ?? false)
@@ -991,6 +1014,7 @@ export async function updateField(
           label_override: label,
           icon_override: icon,
           required_override: required,
+          searchable_override: searchable,
           order_override: order,
           section_override: section,
           hidden,
@@ -1010,6 +1034,7 @@ export async function updateField(
           label_override: label,
           icon_override: icon,
           required_override: required,
+          searchable_override: searchable,
           order_override: order,
           section_override: section,
           hidden,
@@ -1028,6 +1053,7 @@ export async function updateField(
     let label = r.label_override
     let icon = r.icon_override
     let required = r.required_override
+    let searchable = r.searchable_override
     let order = r.order_override
     let section = r.section_override
     let hidden = r.hidden
@@ -1038,6 +1064,11 @@ export async function updateField(
     }
     if (patch.icon !== undefined) icon = patch.icon
     if (patch.required !== undefined) required = patch.required
+    if (patch.searchable !== undefined) {
+      searchable = patch.searchable === null || patch.searchable === recordsKindSearchedByDefault(field.kind)
+        ? null
+        : patch.searchable
+    }
     if (patch.order !== undefined) order = patch.order
     if (patch.section !== undefined) section = patch.section
     if (patch.hidden !== undefined) hidden = patch.hidden
@@ -1060,6 +1091,7 @@ export async function updateField(
         label_override: label,
         icon_override: icon,
         required_override: required,
+        searchable_override: searchable,
         order_override: order,
         section_override: section,
         hidden,

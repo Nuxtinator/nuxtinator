@@ -1,5 +1,6 @@
 // A money field kind for the dev host and the records tests: an amount with
-// an ISO 4217 currency, sorted and filtered by the amount.
+// an ISO 4217 currency, sorted and filtered by the amount, and found by its
+// currency once a field is made searchable.
 import type { RecordsFieldKindDef } from '#records'
 
 export interface DevMoney {
@@ -23,6 +24,7 @@ export const DEV_MONEY_KIND: RecordsFieldKindDef = {
   label: 'Money',
   icon: 'i-lucide-banknote',
   compare: { path: ['amount'], as: 'number' },
+  search: { path: ['currency'] },
   adminCreatable: true,
   format: (value) => {
     if (!isMoney(value)) return JSON.stringify(value)

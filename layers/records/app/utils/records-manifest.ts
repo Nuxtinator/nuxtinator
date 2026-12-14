@@ -10,6 +10,7 @@
 // widget (client). Without that layer the kind is not offered.
 
 import type { Component } from 'vue'
+import { getRecordsFieldKind, isRecordsLayerFieldKind } from '../../client/registered-kinds'
 
 // The records permission set, for layers that register MCP tools under
 // records scopes and must make sure those scopes exist first.
@@ -37,7 +38,7 @@ export {
   recordsMissingKindMessage,
   registerRecordsFieldKind
 } from '../../client/registered-kinds'
-export type { RecordsFieldKindCompare, RecordsFieldKindDef } from '../../client/registered-kinds'
+export type { RecordsFieldKindCompare, RecordsFieldKindDef, RecordsFieldKindSearch } from '../../client/registered-kinds'
 
 export type RecordsBuiltinFieldKind =
   | 'text'
@@ -147,6 +148,12 @@ export interface RecordsFieldDef {
    * instead of an open editor, for notes most records never need.
    */
   emptyAsButton?: boolean
+  /**
+   * Whether text search (a list's `q`, records_search) matches this field's
+   * values. Defaults to its kind's (RECORDS_SEARCHABLE_KINDS); kinds missing
+   * there can't be searched.
+   */
+  searchable?: boolean
   /** Kind-specific extras with no schema of their own. */
   settings?: Record<string, unknown>
 }
@@ -271,6 +278,31 @@ export const RECORDS_DEFAULT_TAGS_FIELD = {
 /** Whether `field` is a type's always-shown tags field. */
 export function isRecordsTagsField(field: { key: string, kind: string }): boolean {
   return field.key === RECORDS_TAGS_KEY && field.kind === 'tags'
+}
+
+/**
+ * The built-in kinds text search can match, each with whether its fields are
+ * searched by default. A multi-select matches on its options' labels. A kind
+ * another layer registers says the same with its `search`.
+ */
+export const RECORDS_SEARCHABLE_KINDS: Partial<Record<RecordsFieldKind, boolean>> = {
+  text: true,
+  textarea: true,
+  rich_text: true,
+  tags: false,
+  multi_select: false
+}
+
+/** Whether search can match fields of `kind` at all. */
+export function recordsKindCanSearch(kind: string): boolean {
+  if (isRecordsLayerFieldKind(kind)) return !!getRecordsFieldKind(kind)?.search
+  return kind in RECORDS_SEARCHABLE_KINDS
+}
+
+/** Whether a field of `kind` is searched when nothing says otherwise. */
+export function recordsKindSearchedByDefault(kind: string): boolean {
+  if (isRecordsLayerFieldKind(kind)) return getRecordsFieldKind(kind)?.search?.default ?? false
+  return RECORDS_SEARCHABLE_KINDS[kind as RecordsFieldKind] ?? false
 }
 
 /** Identity helper that preserves literal types (option keys stay literal). */

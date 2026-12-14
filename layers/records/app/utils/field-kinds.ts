@@ -50,6 +50,8 @@ export interface RecordsFieldSetting {
   readOnly?: boolean
   /** Long text shown as an add button while empty. */
   emptyAsButton?: boolean
+  /** Whether text search matches the field's values. */
+  searchable?: boolean
   /** Filter operators the field's storage driver or registered kind adds (an address field's consent). */
   filterOps?: RecordsFilterExtraOp[]
   /** A registered kind's settings. */

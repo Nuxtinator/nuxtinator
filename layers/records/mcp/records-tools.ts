@@ -280,7 +280,7 @@ async function lastActivity(tx: Tx, ids: string[]): Promise<Map<string, string>>
 export const listRecordTypesTool = defineMcpTool({
   name: 'records_list_types',
   title: 'List Record Types',
-  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown, where ==text== highlights in yellow, =={red}text== highlights in another color and {red}text{/red} colors the text (colors: yellow, red, teal, green, purple); records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. A field\'s filterOps are filter operators it takes beyond its kind\'s (an address field\'s consent), each with the choices its params accept. A field whose kind another layer adds (a kind with a dot, e.g. billing.money) has valueSchema, the JSON Schema of its value, and settings when its value must also meet them; unavailable means the layer that provides its kind isn\'t loaded, so it can\'t be written or filtered. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
+  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown, where ==text== highlights in yellow, =={red}text== highlights in another color and {red}text{/red} colors the text (colors: yellow, red, teal, green, purple); records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. A field\'s filterOps are filter operators it takes beyond its kind\'s (an address field\'s consent), each with the choices its params accept. A field whose kind another layer adds (a kind with a dot, e.g. billing.money) has valueSchema, the JSON Schema of its value, and settings when its value must also meet them; unavailable means the layer that provides its kind isn\'t loaded, so it can\'t be written or filtered. A field marked searchable is matched by records_search\'s query, along with the name and any email addresses or phone numbers. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
   appId: 'records',
   scope: 'records.read',
   readOnly: true,
@@ -309,6 +309,7 @@ export const listRecordTypesTool = defineMcpTool({
             label: d.label,
             kind: d.kind,
             required: d.required,
+            ...(d.searchable ? { searchable: true } : {}),
             ...(d.multiple ? { multiple: true } : {}),
             ...(d.channelType ? { channelType: d.channelType } : {}),
             ...(d.single ? { single: true } : {}),
@@ -341,14 +342,14 @@ export const listRecordTypesTool = defineMcpTool({
 export const searchRecordsTool = defineMcpTool({
   name: 'records_search',
   title: 'Search Records',
-  description: 'Search records of one type by text (matches names and any email addresses or phone numbers), status, or an exact email/phone. Closed records are left out unless includeClosed is true. Each result has its primary addresses, status, last activity and a url to its page, so you can tell records with the same name apart and link to them.',
+  description: 'Search records of one type by text (matches names, any email addresses or phone numbers, and the fields records_list_types marks searchable, such as a task\'s description), status, or an exact email/phone. Closed records are left out unless includeClosed is true. Each result has its primary addresses, status, last activity and a url to its page, so you can tell records with the same name apart and link to them.',
   appId: 'records',
   scope: 'records.read',
   readOnly: true,
   input: z.object({
     org: orgInput,
     type: typeInput,
-    query: z.string().max(200).optional().describe('Text to look for in names, emails and phone numbers.'),
+    query: z.string().max(200).optional().describe('Text to look for in names, emails, phone numbers and searchable fields.'),
     status: z.string().max(41).optional().describe('Only records with this status key.'),
     channel: z.string().max(320).optional().describe('An exact email address or phone number.'),
     includeClosed: z.boolean().optional(),
@@ -1057,6 +1058,7 @@ const fieldSpecInput = z.object({
   label: z.string().trim().min(1).max(80),
   kind: z.string().describe('One of the kinds in records_list_types → kinds.'),
   required: z.boolean().optional(),
+  searchable: z.boolean().optional().describe('Whether records_search\'s query matches this field. Text, long text and rich text fields are searchable by default; tags and multi-select fields can be made searchable, and so can fields of a kind another layer adds when that layer allows it; other kinds can\'t.'),
   options: optionsInput.optional(),
   channelType: z.string().max(41).optional().describe('Address fields only: "email" or "phone".'),
   target: z.string().max(41).optional().describe('Connection fields only: the record type it links to, e.g. "milestones".'),
@@ -1074,6 +1076,7 @@ async function addFieldTo(tx: Tx, tenant: TenantContext, typeKey: string, spec: 
     kind: spec.kind,
     label: spec.label,
     required: spec.required,
+    searchable: spec.searchable,
     options: spec.options,
     channelType: spec.channelType,
     target: spec.target,
@@ -1144,7 +1147,7 @@ const optionsPatchInput = z.record(
 export const updateFieldTool = defineMcpTool({
   name: 'records_update_field',
   title: 'Update Field',
-  description: 'Rename a field, add or relabel choices of a dropdown, multi-select, tags or status field — e.g. add a new quarter to a milestones field — mark which statuses close a record, or put the choices in order. Pass only what changes; options you pass are added or changed, others stay.',
+  description: 'Rename a field, add or relabel choices of a dropdown, multi-select, tags or status field — e.g. add a new quarter to a milestones field — mark which statuses close a record, put the choices in order, or choose whether text search matches the field. Pass only what changes; options you pass are added or changed, others stay.',
   appId: 'records',
   scope: 'records.schema.manage',
   input: z.object({
@@ -1152,6 +1155,7 @@ export const updateFieldTool = defineMcpTool({
     type: typeInput,
     field: z.string().max(41).describe('The field key.'),
     label: z.string().trim().min(1).max(80).optional(),
+    searchable: z.boolean().nullable().optional().describe('Whether records_search\'s query matches this field (text, long text, rich text, tags and multi-select fields, and kinds another layer adds when that layer allows it); null goes back to the default for its kind.'),
     options: optionsPatchInput.optional(),
     optionOrder: z.array(z.string().regex(RECORDS_OPTION_KEY_RE)).max(100).optional().describe('Option keys in display order (a status field\'s order is its board\'s column order); keys left out follow in their current order.')
   }).strict(),
@@ -1169,6 +1173,7 @@ export const updateFieldTool = defineMcpTool({
         : undefined
       const field = await updateField(tx, tenant, input.type, input.field, {
         ...(input.label ? { label: input.label } : {}),
+        ...(input.searchable !== undefined ? { searchable: input.searchable } : {}),
         ...(options ? { options } : {}),
         ...(input.optionOrder ? { optionOrder: input.optionOrder } : {})
       })
@@ -1177,6 +1182,7 @@ export const updateFieldTool = defineMcpTool({
           key: field.key,
           label: field.label,
           kind: field.kind,
+          searchable: field.searchable ?? false,
           options: field.options ? Object.fromEntries(Object.entries(field.options).filter(([, o]) => !o.deleted).map(([k, o]) => [k, o.label])) : undefined
         }
       })

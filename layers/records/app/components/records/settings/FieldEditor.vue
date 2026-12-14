@@ -11,7 +11,7 @@
 // offered only when that layer is loaded. Admin-creatable kinds other layers
 // register follow the built-in ones when the server can store them too, and
 // their extra inputs travel as `settings`.
-import { getRecordsFieldKinds, getRecordsFieldKindSettings, isRecordsLayerFieldKind } from '#records'
+import { getRecordsFieldKinds, getRecordsFieldKindSettings, isRecordsLayerFieldKind, recordsKindCanSearch, recordsKindSearchedByDefault } from '#records'
 import type { RecordsFieldOption } from '#records'
 import type { RecordsFieldSetting, RecordsTypeSections } from '../../../utils/field-kinds'
 import type { RecordsUpdateFieldPatch } from '../../../composables/useRecordsSchemaAdmin'
@@ -41,6 +41,7 @@ const kind = ref('text')
 const icon = ref<string | null>(null)
 const section = ref('')
 const required = ref(false)
+const searchable = ref(false)
 const kindExtras = ref<Record<string, unknown>>({})
 const optionsDraft = ref<Record<string, RecordsFieldOption>>({})
 const keyTouched = ref(false)
@@ -69,6 +70,7 @@ watch(open, async (v) => {
     icon.value = props.field.icon
     section.value = props.field.section ?? ''
     required.value = props.field.required
+    searchable.value = props.field.searchable ?? false
     kindExtras.value = {
       ...(props.field.settings ?? {}),
       ...(props.field.channelType ? { channelType: props.field.channelType } : {}),
@@ -83,13 +85,16 @@ watch(open, async (v) => {
     icon.value = null
     section.value = ''
     required.value = false
+    searchable.value = recordsKindSearchedByDefault('text')
     kindExtras.value = {}
     optionsDraft.value = {}
   }
 })
 
-watch(kind, () => {
-  if (!isEdit.value) kindExtras.value = {}
+watch(kind, (v) => {
+  if (isEdit.value) return
+  kindExtras.value = {}
+  searchable.value = recordsKindSearchedByDefault(v)
 })
 
 watch(label, (v) => {
@@ -97,6 +102,8 @@ watch(label, (v) => {
 })
 
 const isOptionKind = computed(() => RECORDS_OPTION_KINDS.has(kind.value))
+// The name is always searched, so only other fields of a searchable kind get the switch.
+const canSearch = computed(() => recordsKindCanSearch(kind.value) && !props.field?.column && !props.field?.orphan)
 const kindSettings = computed(() => getRecordsFieldKindSettings(kind.value))
 const keyValid = computed(() => RECORDS_SLUG_CLIENT_RE.test(fieldKey.value))
 
@@ -162,6 +169,7 @@ async function submit() {
         icon: icon.value ?? undefined,
         section: section.value === '' ? undefined : section.value,
         required: required.value && kind.value !== 'attachments',
+        ...(canSearch.value ? { searchable: searchable.value } : {}),
         options: isOptionKind.value && Object.keys(optionsDraft.value).length > 0
           ? optionsDraft.value
           : undefined,
@@ -176,6 +184,7 @@ async function submit() {
       if (label.value.trim() !== props.field.label) patch.label = label.value.trim()
       if (icon.value !== props.field.icon) patch.icon = icon.value
       if (required.value !== props.field.required) patch.required = required.value
+      if (canSearch.value && searchable.value !== (props.field.searchable ?? false)) patch.searchable = searchable.value
       const currentSection = props.field.section ?? ''
       if (section.value !== currentSection) {
         patch.section = section.value === '' ? null : section.value
@@ -363,6 +372,17 @@ const deleteLabel = computed(() => {
           >
             <USwitch
               v-model="required"
+              :disabled="saving"
+            />
+          </UFormField>
+
+          <UFormField v-if="canSearch">
+            <template #label>
+              Searchable
+              <InfoTip text="Searching a list, or asking an agent to find records, also looks in this field." />
+            </template>
+            <USwitch
+              v-model="searchable"
               :disabled="saving"
             />
           </UFormField>

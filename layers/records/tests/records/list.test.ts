@@ -156,6 +156,108 @@ describe('free-text search', () => {
   })
 })
 
+describe('searchable fields', () => {
+  async function createTask(opts: Opts, fields: Record<string, unknown>): Promise<{ id: string }> {
+    return await $fetch<{ id: string }>('/api/records/entries/task', { method: 'POST', body: { fields }, ...opts })
+  }
+
+  async function listTasks(opts: Opts, q: string): Promise<ListResponse> {
+    return await $fetch<ListResponse>(`/api/records/entries/task?q=${encodeURIComponent(q)}`, opts)
+  }
+
+  async function setSearchable(opts: Opts, type: string, field: string, searchable: boolean | null): Promise<{ searchable: boolean }> {
+    const res = await $fetch<{ field: { searchable: boolean } }>(`/api/records/schema/types/${type}/fields/${field}`, {
+      method: 'PATCH',
+      body: { searchable },
+      ...opts
+    })
+    return res.field
+  }
+
+  async function overrideRow(orgId: string, type: string, field: string) {
+    const rows = await sql`
+      SELECT searchable_override FROM records_fields
+      WHERE org_id = ${orgId} AND type_key = ${type} AND field_key = ${field}
+    `
+    return rows[0]
+  }
+
+  it('matches a rich text description until the field is made unsearchable', async () => {
+    const { org, auth } = await createRecordsOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const task = await createTask(opts, { name: 'test-records Roof', description: 'Clear the **gutter** before winter' })
+    await createTask(opts, { name: 'test-records Other' })
+
+    const found = await listTasks(opts, 'gutter')
+    expect(found.items.map(i => i.id)).toEqual([task.id])
+    expect(await overrideRow(org.id, 'task', 'description')).toBeUndefined()
+
+    expect(await setSearchable(opts, 'task', 'description', false)).toMatchObject({ searchable: false })
+    expect(await overrideRow(org.id, 'task', 'description')).toMatchObject({ searchable_override: false })
+    expect((await listTasks(opts, 'gutter')).total).toBe(0)
+
+    // Back to the code default: the override row goes away.
+    expect(await setSearchable(opts, 'task', 'description', true)).toMatchObject({ searchable: true })
+    expect(await overrideRow(org.id, 'task', 'description')).toBeUndefined()
+    expect((await listTasks(opts, 'gutter')).total).toBe(1)
+  })
+
+  it('leaves hidden fields out of search', async () => {
+    const { org, auth } = await createRecordsOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    await createTask(opts, { name: 'test-records Roof', description: 'gutter' })
+    await $fetch('/api/records/schema/types/task/fields/description', { method: 'PATCH', body: { hidden: true }, ...opts })
+    expect((await listTasks(opts, 'gutter')).total).toBe(0)
+  })
+
+  it('searches tags and multi-select labels only once turned on', async () => {
+    const { org, auth } = await createRecordsOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const tagged = await createTask(opts, { name: 'test-records Tagged', tags: ['roofing'] })
+    expect((await listTasks(opts, 'roofing')).total).toBe(0)
+    await setSearchable(opts, 'task', 'tags', true)
+    expect(await overrideRow(org.id, 'task', 'tags')).toMatchObject({ searchable_override: true })
+    expect((await listTasks(opts, 'roof')).items.map(i => i.id)).toEqual([tagged.id])
+
+    const es = await createContact(opts, { name: 'test-records ES', languages: ['es'] })
+    expect((await list(opts, { q: 'Spanish' })).total).toBe(0)
+    await setSearchable(opts, 'contacts', 'languages', true)
+    const bySpanish = await list(opts, { q: 'span' })
+    expect(bySpanish.items.map(i => i.id)).toEqual([es.id])
+  })
+
+  it('takes the setting on a new custom field and stores it only when it differs from the kind', async () => {
+    const { org, auth } = await createRecordsOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    await $fetch('/api/records/schema/types/task/fields', {
+      method: 'POST',
+      body: { fieldKey: 'site_notes', kind: 'textarea', label: 'Site notes', searchable: true },
+      ...opts
+    })
+    expect(await overrideRow(org.id, 'task', 'site_notes')).toMatchObject({ searchable_override: null })
+    const created = await $fetch<{ field: { searchable: boolean } }>('/api/records/schema/types/task/fields', {
+      method: 'POST',
+      body: { fieldKey: 'private_notes', kind: 'textarea', label: 'Private notes', searchable: false },
+      ...opts
+    })
+    expect(created.field.searchable).toBe(false)
+    expect(await overrideRow(org.id, 'task', 'private_notes')).toMatchObject({ searchable_override: false })
+
+    await createTask(opts, { name: 'test-records Notes', site_notes: 'ladder', private_notes: 'scaffold' })
+    expect((await listTasks(opts, 'ladder')).total).toBe(1)
+    expect((await listTasks(opts, 'scaffold')).total).toBe(0)
+  })
+
+  it('400s for the name and for kinds search can\'t match', async () => {
+    const { org, auth } = await createRecordsOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const onName = await setSearchable(opts, 'task', 'name', false).catch(e => e)
+    expect(onName.statusCode).toBe(400)
+    const onDate = await setSearchable(opts, 'task', 'due_date', true).catch(e => e)
+    expect(onDate.statusCode).toBe(400)
+  })
+})
+
 describe('visibility', () => {
   it('members without view_all see only assigned or shared records', async () => {
     const { org, auth } = await createRecordsOrgWith(sql, ['admin'])

@@ -76,7 +76,7 @@ export interface RecordsListOpts {
    * this is "list these records if I may see them", not raw hydration.
    */
   ids?: string[]
-  /** Text search over record names and any driver-backed values (addresses). */
+  /** Text search over record names, driver-backed values (addresses) and the type's searchable fields. */
   q?: string
   /** Leaves out records whose status is one of these (records with no status stay). */
   excludeStatuses?: string[]
@@ -723,14 +723,33 @@ function compileFilterGroup(
   return group.match === 'all' ? eb.and(parts) : eb.or(parts)
 }
 
-// Free-text search: record name plus whatever driver-backed values each
+// Free-text search: record name, whatever driver-backed values each
 // registered storage driver searches (raw or normalized addresses), so "555"
-// or "jane@" find the contact.
-function qPredicate(eb: Eb, q: string): Expression<SqlBool> {
+// or "jane@" find the contact, and the type's shown searchable fields (a
+// registered kind's at its search path).
+function qPredicate(eb: Eb, q: string, defs: RecordsFieldSetting[]): Expression<SqlBool> {
   const pattern = likePattern(q)
   const legs: Expression<SqlBool>[] = [eb('records_entries.name', 'ilike', pattern)]
   for (const driver of getRecordsStorageDrivers()) {
     if (driver.search) legs.push(driver.search(eb, pattern))
+  }
+  const needle = q.toLowerCase()
+  for (const def of defs) {
+    if (!def.searchable || def.hidden) continue
+    if (isRecordsLayerFieldKind(def.kind)) {
+      const search = getRecordsFieldKind(def.kind)?.search
+      if (search) legs.push(eb(sql`data #>> ${sql.val([def.key, ...(search.path ?? [])])}::text[]`, 'ilike', pattern))
+    } else if (def.storage === 'jsonb') {
+      legs.push(eb(jsonbText(def.key), 'ilike', pattern))
+    } else if (def.kind === 'tags') {
+      legs.push(entriesCond(eb, def, { op: 'contains', value: q }))
+    } else if (def.kind === 'multi_select') {
+      // Entries hold option keys; match on the labels people see.
+      const keys = Object.entries(def.options ?? {})
+        .filter(([, option]) => option.label.toLowerCase().includes(needle))
+        .map(([key]) => key)
+      if (keys.length > 0) legs.push(entriesCond(eb, def, { op: 'in', values: keys }))
+    }
   }
   return eb.or(legs)
 }
@@ -897,7 +916,7 @@ export async function listRecords(
     preds.push(eb => eb('records_entries.id', 'in', ids))
   }
   const q = opts.q?.trim()
-  if (q) preds.push(eb => qPredicate(eb, q))
+  if (q) preds.push(eb => qPredicate(eb, q, defs))
   const excluded = opts.excludeStatuses ?? []
   if (excluded.length > 0) {
     preds.push(eb => eb.or([
