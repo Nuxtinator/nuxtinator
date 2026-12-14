@@ -1,6 +1,7 @@
 // Client-side shapes of the views API responses. Dates arrive as ISO
 // strings over JSON; the server DTOs are the source of truth for meaning.
 import type { RecordsFilterGroup } from '#records/client'
+import type { ViewsCardColor } from './views-card-colors'
 
 export type ViewsLayout = 'kanban' | 'table' | 'list' | 'calendar'
 export type ViewsVisibility = 'private' | 'org' | 'teams'
@@ -72,6 +73,13 @@ export interface ViewsDefinition {
   dateField?: string
   /** Calendar: a second date field; a record spans from `dateField` to it. */
   endField?: string
+  /** Card colors: a record takes the color of the first rule whose filter it matches. */
+  colors?: ViewsColorRule[]
+}
+
+export interface ViewsColorRule {
+  color: ViewsCardColor
+  filter: RecordsFilterGroup
 }
 
 export interface ViewsTab {
@@ -82,6 +90,8 @@ export interface ViewsTab {
   definition: ViewsDefinition
   /** On a built-in that stands for a record: the sort that record keeps in place of the tab's, or null. */
   recordSort?: { field: string, dir: 'asc' | 'desc' } | null
+  /** On a built-in that stands for a record: the card color rules that record keeps, or null. */
+  recordColors?: ViewsColorRule[] | null
 }
 
 export interface ViewSummary {
@@ -212,6 +222,8 @@ export interface ViewsBoardItem {
   ownCard?: true
   /** Values of the view's own fields, keyed by field key (views with fields only). */
   viewValues?: Record<string, unknown>
+  /** The color of the tab's first color rule the record matches, for the person looking. */
+  color?: ViewsCardColor
   /** Added on screen and not saved yet: shown dimmed, and not opened, dragged or edited until it is. */
   pending?: true
 }

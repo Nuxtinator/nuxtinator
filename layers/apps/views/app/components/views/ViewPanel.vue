@@ -23,6 +23,7 @@ import type { RecordsFieldSetting, RecordsFilterGroup } from '#records/client'
 import type {
   ViewsBoardItem,
   ViewsCardLayout,
+  ViewsColorRule,
   ViewsColumnDef,
   ViewsConnectionDisplay,
   ViewsDefinition,
@@ -1032,6 +1033,38 @@ async function onRecordSort(next: { field: string, dir: 'asc' | 'desc' } | null)
   }
 }
 
+// A card's board keeps its color rules for that card; other tabs keep their own.
+const colorRules = computed<ViewsColorRule[]>(() =>
+  (view.value?.recordId ? tab.value?.recordColors : tab.value?.definition.colors) ?? [])
+const canEditColors = computed(() => {
+  const v = view.value
+  if (!v) return false
+  if (v.recordId) return !!v.canOrder
+  return !v.builtIn && canEditDefinition.value
+})
+
+async function onColors(rules: ViewsColorRule[]) {
+  const v = view.value
+  const t = tab.value
+  if (!v || !t) return
+  if (!v.recordId) {
+    await patchTabDefinition((d) => {
+      if (rules.length > 0) d.colors = rules
+      else delete d.colors
+    }, 'Failed to save the card colors')
+    return
+  }
+  saving.value = true
+  try {
+    await $fetch(`/api/views/${v.id}/tabs/${t.id}/record-colors`, { method: 'PUT', body: { colors: rules } })
+    await refresh()
+  } catch (err) {
+    toast.add({ color: 'error', title: recordsErrorMessage(err, 'Failed to save the card colors') })
+  } finally {
+    saving.value = false
+  }
+}
+
 function onTabFilter(filter: RecordsFilterGroup | null) {
   patchTabDefinition((d) => {
     if (filter) d.filter = filter
@@ -1516,10 +1549,13 @@ const menuItems = computed(() => {
       :record-sort="tab?.recordSort"
       :can-sort-record="!!view.canOrder"
       :manual-ordered="view.recordId ? tabRecords?.ordered : true"
+      :color-rules="colorRules"
+      :can-edit-colors="canEditColors"
       :saving="saving"
       @definition-filter="onTabFilter"
       @definition-sort="onTabSort"
       @record-sort="onRecordSort"
+      @colors="onColors"
     />
 
     <UAlert

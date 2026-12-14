@@ -10,7 +10,8 @@
 // details; clicking its subtasks value opens the board of those subtasks.
 // Fields the tab keeps on its cards when empty show as "Add <field>" until
 // set, and clicking one, set or not, opens its editor on the card.
-// Right-clicking the card opens its actions (useViewsCardMenu).
+// Right-clicking the card opens its actions (useViewsCardMenu). A card that
+// matches one of the tab's color rules is tinted and bordered in its color.
 import type { RecordsFieldSetting } from '#records/client'
 import type { ViewsBoardItem, ViewsConnectionDisplay } from '../../utils/views-types'
 import type { ViewsCardValue } from '../../composables/useViewsCardValues'
@@ -82,6 +83,8 @@ const closed = computed(() => {
   return !!status && !!props.fields.find(f => f.column === 'status')?.options?.[status]?.closed
 })
 
+const colorStyle = computed(() => viewsCardColorStyle(props.item.color))
+
 const cardMenu = useViewsCardMenu()
 const menuItems = computed(() => props.item.pending ? [] : cardMenu(props.item))
 
@@ -103,8 +106,11 @@ function editorProps(edit: { field: RecordsFieldSetting, value: unknown }) {
       v-bind="$attrs"
       type="button"
       draggable="true"
-      class="w-full text-left rounded-lg border border-(--ui-border) bg-(--ui-bg-elevated) px-3 py-2 space-y-1 shadow-xs hover:border-(--ui-border-accented) cursor-grab active:cursor-grabbing transition"
-      :class="item.pending ? 'opacity-60' : closed ? 'opacity-50 hover:opacity-100' : ''"
+      class="w-full text-left rounded-lg border px-3 py-2 space-y-1 shadow-xs cursor-grab active:cursor-grabbing transition"
+      :class="[
+        colorStyle?.card ?? 'border-(--ui-border) bg-(--ui-bg-elevated) hover:border-(--ui-border-accented)',
+        item.pending ? 'opacity-60' : closed ? 'opacity-50 hover:opacity-100' : ''
+      ]"
       :style="item.pending ? { pointerEvents: 'none' } : undefined"
       @click="emit('open', item.id)"
       @dragstart="onDragStart"
