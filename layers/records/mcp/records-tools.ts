@@ -1058,7 +1058,7 @@ const fieldSpecInput = z.object({
   label: z.string().trim().min(1).max(80),
   kind: z.string().describe('One of the kinds in records_list_types → kinds.'),
   required: z.boolean().optional(),
-  searchable: z.boolean().optional().describe('Whether records_search\'s query matches this field. Text, long text and rich text fields are searchable by default; tags and multi-select fields can be made searchable; other kinds can\'t.'),
+  searchable: z.boolean().optional().describe('Whether records_search\'s query matches this field. Text, long text and rich text fields are searchable by default; tags and multi-select fields can be made searchable, and so can fields of a kind another layer adds when that layer allows it; other kinds can\'t.'),
   options: optionsInput.optional(),
   channelType: z.string().max(41).optional().describe('Address fields only: "email" or "phone".'),
   target: z.string().max(41).optional().describe('Connection fields only: the record type it links to, e.g. "milestones".'),
@@ -1155,7 +1155,7 @@ export const updateFieldTool = defineMcpTool({
     type: typeInput,
     field: z.string().max(41).describe('The field key.'),
     label: z.string().trim().min(1).max(80).optional(),
-    searchable: z.boolean().nullable().optional().describe('Whether records_search\'s query matches this field (text, long text, rich text, tags and multi-select fields only); null goes back to the default for its kind.'),
+    searchable: z.boolean().nullable().optional().describe('Whether records_search\'s query matches this field (text, long text, rich text, tags and multi-select fields, and kinds another layer adds when that layer allows it); null goes back to the default for its kind.'),
     options: optionsPatchInput.optional(),
     optionOrder: z.array(z.string().regex(RECORDS_OPTION_KEY_RE)).max(100).optional().describe('Option keys in display order (a status field\'s order is its board\'s column order); keys left out follow in their current order.')
   }).strict(),

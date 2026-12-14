@@ -160,6 +160,47 @@ describe('a registered field kind', () => {
   })
 })
 
+describe('searching a registered kind', () => {
+  async function setSearchable(opts: Opts, field: string, searchable: boolean | null) {
+    return await $fetch<{ field: Record<string, unknown> }>(`/api/records/schema/types/${TYPE}/fields/${field}`, {
+      method: 'PATCH',
+      body: { searchable },
+      ...opts
+    })
+  }
+
+  it('matches the part of the value its search path names, once the field is made searchable', async () => {
+    const { org, admin } = await setup()
+    const { field } = await addField(admin, { fieldKey: 'total', kind: 'dev.money', label: 'Total' })
+    expect(field.searchable).toBe(false)
+    await create(admin, { name: 'test-records Paris', total: { amount: 40, currency: 'EUR' } })
+    await create(admin, { name: 'test-records Boston', total: { amount: 12, currency: 'USD' } })
+    expect(await names(admin, { q: 'EUR' })).toEqual([])
+
+    expect((await setSearchable(admin, 'total', true)).field.searchable).toBe(true)
+    const [row] = await sql`
+      SELECT searchable_override FROM records_fields WHERE org_id = ${org.id} AND type_key = ${TYPE} AND field_key = 'total'
+    `
+    expect(row!.searchable_override).toBe(true)
+    expect(await names(admin, { q: 'eur' })).toEqual(['test-records Paris'])
+    // Only the currency is searched, never the stored JSON.
+    expect(await names(admin, { q: 'amount' })).toEqual([])
+    expect(await names(admin, { q: '40' })).toEqual([])
+  })
+
+  it('is marked searchable for agents and found by records_search', async () => {
+    const { org, admin, user } = await setup()
+    await addField(admin, { fieldKey: 'total', kind: 'dev.money', label: 'Total', searchable: true })
+    await create(admin, { name: 'test-records Paris', total: { amount: 40, currency: 'EUR' } })
+    const { token } = await issueMcpBearer(sql, user.id, ['records.read'])
+    const types = data(await callMcpTool(token, 'records_list_types', { org: org.slug }))
+    const fields = (types.types as Array<{ key: string, fields: Array<{ key: string, searchable?: boolean }> }>).find(t => t.key === TYPE)!.fields
+    expect(fields.find(f => f.key === 'total')?.searchable).toBe(true)
+    const found = data(await callMcpTool(token, 'records_search', { org: org.slug, type: TYPE, query: 'EUR' }))
+    expect((found.records as Array<{ name: string }>).map(r => r.name)).toEqual(['test-records Paris'])
+  })
+})
+
 describe('a field whose kind\'s layer isn\'t loaded', () => {
   // A custom field row of a registered-looking kind no layer provides, with a stored value.
   async function setupGone() {
@@ -195,6 +236,14 @@ describe('a field whose kind\'s layer isn\'t loaded', () => {
     }
     const [row] = await sql<Array<{ data: Record<string, unknown> }>>`SELECT data FROM records_entries WHERE id = ${rec.id}`
     expect(row!.data.rating).toEqual({ stars: 4 })
+  })
+
+  it('can\'t be made searchable, and search skips it', async () => {
+    const { admin } = await setupGone()
+    const err = await $fetch(`/api/records/schema/types/${TYPE}/fields/rating`, { method: 'PATCH', body: { searchable: true }, ...admin }).catch(e => e)
+    expect(err.statusCode).toBe(400)
+    expect(await names(admin, { q: 'Kept' })).toEqual(['test-records Kept'])
+    expect(await names(admin, { q: 'stars' })).toEqual([])
   })
 
   it('doesn\'t stop records being created when it\'s required', async () => {

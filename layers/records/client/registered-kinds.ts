@@ -18,6 +18,16 @@ export interface RecordsFieldKindCompare {
   as: 'text' | 'number' | 'date'
 }
 
+/**
+ * How text search reads a kind's values: the part of the value at `path`
+ * (the whole value when omitted) as text. `default` says whether its fields
+ * are searched unless a manifest or an admin says otherwise.
+ */
+export interface RecordsFieldKindSearch {
+  path?: string[]
+  default?: boolean
+}
+
 export interface RecordsFieldKindDef {
   /** `<layer id>.<name>`, e.g. 'billing.money'. */
   key: string
@@ -28,6 +38,8 @@ export interface RecordsFieldKindDef {
   compare?: RecordsFieldKindCompare
   /** The value as one line of text, wherever it shows as text (cells, cards, the timeline). */
   format: (value: unknown, settings: Record<string, unknown>) => string
+  /** Absent: text search never matches the kind. */
+  search?: RecordsFieldKindSearch
   /** Filter operators beyond the compare family's; the server part compiles them. */
   filterOps?: RecordsFilterExtraOp[]
   /** Whether the schema builder and records_add_field may add fields of this kind. */
@@ -45,6 +57,9 @@ export function registerRecordsFieldKind(def: RecordsFieldKindDef): void {
   }
   if (def.compare?.path?.some(p => !PATH_RE.test(p))) {
     throw new Error(`Field kind '${def.key}': compare path segments must be [A-Za-z0-9_]+`)
+  }
+  if (def.search?.path?.some(p => !PATH_RE.test(p))) {
+    throw new Error(`Field kind '${def.key}': search path segments must be [A-Za-z0-9_]+`)
   }
   _kinds.set(def.key, def)
 }

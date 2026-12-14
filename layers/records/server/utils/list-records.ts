@@ -725,7 +725,8 @@ function compileFilterGroup(
 
 // Free-text search: record name, whatever driver-backed values each
 // registered storage driver searches (raw or normalized addresses), so "555"
-// or "jane@" find the contact, and the type's shown searchable fields.
+// or "jane@" find the contact, and the type's shown searchable fields (a
+// registered kind's at its search path).
 function qPredicate(eb: Eb, q: string, defs: RecordsFieldSetting[]): Expression<SqlBool> {
   const pattern = likePattern(q)
   const legs: Expression<SqlBool>[] = [eb('records_entries.name', 'ilike', pattern)]
@@ -735,7 +736,10 @@ function qPredicate(eb: Eb, q: string, defs: RecordsFieldSetting[]): Expression<
   const needle = q.toLowerCase()
   for (const def of defs) {
     if (!def.searchable || def.hidden) continue
-    if (def.storage === 'jsonb') {
+    if (isRecordsLayerFieldKind(def.kind)) {
+      const search = getRecordsFieldKind(def.kind)?.search
+      if (search) legs.push(eb(sql`data #>> ${sql.val([def.key, ...(search.path ?? [])])}::text[]`, 'ilike', pattern))
+    } else if (def.storage === 'jsonb') {
       legs.push(eb(jsonbText(def.key), 'ilike', pattern))
     } else if (def.kind === 'tags') {
       legs.push(entriesCond(eb, def, { op: 'contains', value: q }))
