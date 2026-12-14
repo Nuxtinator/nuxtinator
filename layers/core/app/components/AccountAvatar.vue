@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Account row: the user's avatar, with upload (when public storage is
-// configured) and remove.
+// configured) and remove. A chosen image goes through the crop step first.
 const { user, checkAuth } = useAuth()
 const toast = useToast()
 
@@ -14,7 +14,10 @@ const errorMessage = (err: unknown) => (err as { data?: { statusMessage?: string
 const input = ref<HTMLInputElement | null>(null)
 const busy = ref<'upload' | 'remove' | null>(null)
 
-async function upload(event: Event) {
+const cropFile = ref<File | null>(null)
+const cropOpen = ref(false)
+
+function choose(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (input.value) input.value.value = ''
   if (!file) return
@@ -22,6 +25,12 @@ async function upload(event: Event) {
     toast.add({ title: `Use a ${data.value.types_text} image`, color: 'error' })
     return
   }
+  cropFile.value = file
+  cropOpen.value = true
+}
+
+// The size limit applies to the cropped image, so a large photo still fits.
+async function upload(file: File) {
   if (file.size > data.value.max_mb * 1024 * 1024) {
     toast.add({ title: `Image too large (max ${data.value.max_mb} MB)`, color: 'error' })
     return
@@ -72,8 +81,14 @@ async function remove() {
           type="file"
           :accept="data.types.join(',')"
           class="hidden"
-          @change="upload"
+          @change="choose"
         >
+        <AvatarCropModal
+          v-model:open="cropOpen"
+          :file="cropFile"
+          :types="data.types"
+          @crop="upload"
+        />
         <UButton
           color="neutral"
           variant="outline"
