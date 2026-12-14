@@ -176,7 +176,7 @@ function stateClass(active: boolean) {
   height: 16px;
   padding: 0 4px;
   background: var(--ui-primary);
-  color: white;
+  color: var(--ui-text-inverted);
   font-size: 0.625rem;
   font-weight: 600;
   border-radius: 999px;
