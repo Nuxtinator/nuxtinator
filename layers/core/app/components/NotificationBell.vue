@@ -39,9 +39,8 @@ async function markAllRead() {
     <UChip
       :text="unreadCount > 99 ? '99+' : unreadCount"
       :show="unreadCount > 0"
-      size="2xl"
       color="primary"
-      inset
+      :ui="{ base: 'h-3.5 min-w-3.5 px-1 text-[9px] font-semibold leading-none' }"
     >
       <UButton
         icon="i-lucide-bell"

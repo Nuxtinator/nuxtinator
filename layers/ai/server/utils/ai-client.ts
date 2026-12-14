@@ -37,6 +37,7 @@ import { fromAnthropicResponse, readAnthropicStream, toAnthropicBody } from './a
 import { aiFakeComplete, aiFakeDecide, aiFakeGenerate, aiFakeEmbed, aiFakeTranscribe } from './ai-test-fake'
 import { fromOpenRouterDecisionResponse, fromTinfoilDecisionResponse, toOpenRouterDecisionBody, toTinfoilDecisionBody } from './ai-decisions'
 import { withAiRetries } from './ai-retry'
+import { providerHttpError } from './ai-provider-errors'
 import { getEmbeddingModelInfo } from './ai-embedding-model-list'
 import { AI_USAGE_EMBEDDING_FEATURE, attachUsageScope, readUsageScope, recordUsage, usageScopeOf, type AiUsageScope } from './ai-usage'
 
@@ -66,7 +67,8 @@ import { AI_USAGE_EMBEDDING_FEATURE, attachUsageScope, readUsageScope, recordUsa
 //
 // Error contract (consumers branch on these): 400 = the request can't run on
 // the resolved model (e.g. images to a text-only model); 503 = not configured;
-// 502 = transient upstream (retry); 500 = auth/other misconfig (check server logs).
+// 402 = the provider account is out of credits; 502 = transient upstream
+// (retry); 500 = auth/other misconfig (check server logs).
 // Non-streaming round trips retry 502s themselves (ai-retry.ts) before one
 // surfaces. The raw provider message is never forwarded to the client.
 
@@ -326,13 +328,7 @@ async function providerRequest(run: ResolvedRun, endpoint: string, body: BodyIni
     if (!process.env.VITEST) {
       console.error(`[ai] ${AI_PROVIDER_LABELS[run.provider]} ${res.status}: ${detail}`)
     }
-    if (res.status === 429 || res.status >= 500) {
-      throw createError({ statusCode: 502, statusMessage: 'The AI provider is busy. Try again in a moment.' })
-    }
-    if (res.status === 401 || res.status === 403) {
-      throw createError({ statusCode: 500, statusMessage: 'AI provider auth failed — check the server logs.' })
-    }
-    throw createError({ statusCode: 500, statusMessage: 'AI request was rejected — check the server logs.' })
+    throw providerHttpError(res.status, detail, AI_PROVIDER_LABELS[run.provider])
   }
 
   return res
