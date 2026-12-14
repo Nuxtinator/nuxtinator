@@ -398,6 +398,14 @@ export const searchRecordsTool = defineMcpTool({
   }
 })
 
+// The type of the record with this id, when the caller may read that type.
+// Otherwise the same 404 as a hidden record, so existence is never leaked.
+async function readableTypeOf(tx: Tx, tenant: TenantContext, id: string): Promise<string> {
+  const row = await tx.selectFrom('records_entries').select('record_type').where('id', '=', id).executeTakeFirst()
+  if (row && await resolveTypePermission(tx, tenant, row.record_type, 'read')) return row.record_type
+  throw createError({ statusCode: 404, statusMessage: 'Record not found.' })
+}
+
 export const getRecordTool = defineMcpTool({
   name: 'records_get',
   title: 'Get Record',
@@ -405,18 +413,23 @@ export const getRecordTool = defineMcpTool({
   appId: 'records',
   scope: 'records.read',
   readOnly: true,
-  input: z.object({ org: orgInput, type: typeInput, id: idInput }).strict(),
+  input: z.object({
+    org: orgInput,
+    type: typeInput.optional().describe('Record type key, e.g. "task" or "contacts". Leave it out when you only have the id (e.g. from a page url); the record\'s own type is used.'),
+    id: idInput
+  }).strict(),
   handler: async (input, ctx) => {
     return await run(ctx, input.org, 'records.read', async (tx, tenant) => {
-      await requireTypePermission(tx, tenant, input.type, 'read')
-      const { defs, rules } = await typeContext(tx, tenant, input.type)
-      await assertRecordVisible(tx, tenant, input.type, input.id)
-      const record = await getRecord(tx, tenant, input.type, input.id)
+      const type = input.type ?? await readableTypeOf(tx, tenant, input.id)
+      await requireTypePermission(tx, tenant, type, 'read')
+      const { defs, rules } = await typeContext(tx, tenant, type)
+      await assertRecordVisible(tx, tenant, type, input.id)
+      const record = await getRecord(tx, tenant, type, input.id)
 
       return text(`Record ${record.id}`, {
         record: { ...recordOut(record, rules, tenant), fields: await withLinkedDetails(tx, tenant, record, defs) },
         linkedUserId: record.userId,
-        canEdit: await canUpdateRecord(tx, tenant, input.type, input.id)
+        canEdit: await canUpdateRecord(tx, tenant, type, input.id)
       })
     })
   }

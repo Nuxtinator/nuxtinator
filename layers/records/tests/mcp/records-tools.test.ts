@@ -75,6 +75,8 @@ describe('records MCP tool listing and scopes', () => {
     const { token } = await issueMcpBearer(sql, user.id, ['records.read'])
 
     data(await callMcpTool(token, 'records_get', { org: org.slug, type: 'contacts', id: rec.id }))
+    const untyped = data(await callMcpTool(token, 'records_get', { org: org.slug, id: rec.id }))
+    expect(untyped.record).toMatchObject({ id: rec.id, type: 'contacts' })
 
     const update = await callMcpTool(token, 'records_update', { org: org.slug, type: 'contacts', id: rec.id, fields: { nickname: 'x' } })
     expect(update.isError).toBe(true)
@@ -92,6 +94,9 @@ describe('records MCP permission paths', () => {
     const get = await callMcpTool(token, 'records_get', { org: org.slug, type: 'contacts', id: rec.id })
     expect(get.isError).toBe(true)
     expect(get.content[0]!.text).toContain('Record not found')
+    const untyped = await callMcpTool(token, 'records_get', { org: org.slug, id: rec.id })
+    expect(untyped.isError).toBe(true)
+    expect(untyped.content[0]!.text).toContain('Record not found')
 
     const search = data(await callMcpTool(token, 'records_search', { org: org.slug, type: 'contacts', query: 'Hidden' }))
     expect(search.total).toBe(0)
@@ -106,7 +111,7 @@ describe('records MCP permission paths', () => {
       body: { typeKey, label: 'Projects', labelSingular: 'Project' },
       ...adminOpts
     })
-    await $fetch(`/api/records/entries/${typeKey}`, { method: 'POST', body: { fields: { name: 'test-records Project' } }, ...adminOpts })
+    const project = await $fetch<{ id: string }>(`/api/records/entries/${typeKey}`, { method: 'POST', body: { fields: { name: 'test-records Project' } }, ...adminOpts })
 
     // Contacts access but none of the records.entries.* slugs custom types share.
     const role = await createRole(sql, org.id, ['crm.access', 'records.read', 'records.write', 'crm.contacts.read', 'crm.contacts.create'])
@@ -124,6 +129,10 @@ describe('records MCP permission paths', () => {
 
     const create = await callMcpTool(token, 'records_create', { org: org.slug, type: typeKey, fields: { name: 'test-records Nope' } })
     expect(create.isError).toBe(true)
+
+    const untyped = await callMcpTool(token, 'records_get', { org: org.slug, id: project.id })
+    expect(untyped.isError).toBe(true)
+    expect(untyped.content[0]!.text).toContain('Record not found')
   })
 
   it('refuses an update without an edit share, and allows it with one', async () => {
