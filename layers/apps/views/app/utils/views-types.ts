@@ -151,6 +151,23 @@ export interface ViewsFavorite {
   viewName: string | null
 }
 
+/** The views pinned for the org and the ones the caller starred (server/utils/shelf.ts). */
+export interface ViewsShelf {
+  /** Pinned view ids, in their order. */
+  pinned: string[]
+  /** Starred view ids, oldest first. */
+  starred: string[]
+  canPin: boolean
+}
+
+/** What a pinned view's panel shows (server/utils/view-summary.ts). */
+export interface ViewsSummary {
+  layout: ViewsLayout
+  total: number
+  statuses: Array<{ key: string, label: string, color: string | null, closed: boolean, count: number }>
+  upcoming: Array<{ id: string, name: string, status: string | null, due: string | null, assignedTo: string[] }>
+}
+
 /** The built-in view that shows one task's subtasks as a board. */
 export const VIEWS_SUBTASKS_KEY = 'subtasks'
 

@@ -228,7 +228,7 @@ export function viewsDefaultSort(tab: Pick<ViewTabRow, 'layout'>): ViewTabDefini
 
 // The tab narrows the view: both filters apply. The caller's sort overrides
 // the tab's saved one for this request only.
-function mergedListOpts(view: ViewRow, tab: ViewTabRow, overlay: ViewsRecordsOverlay) {
+export function mergedListOpts(view: ViewRow, tab: ViewTabRow, overlay: ViewsRecordsOverlay) {
   const viewDef = view.definition as ViewDefinition
   const tabDef = tab.definition as ViewTabDefinition
   const saved = tabDef.sort ?? viewsDefaultSort(tab)

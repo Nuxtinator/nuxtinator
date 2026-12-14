@@ -125,8 +125,26 @@ export interface ViewFavoritesTable {
   created_at: ColumnType<Date, Date | string | undefined, Date | string>
 }
 
+// A view pinned for everyone in the org (see views_008).
+export interface ViewPinsTable {
+  view_id: string
+  // Pinned views show in this order, lowest first.
+  position: number
+  pinned_by: string | null
+  created_at: ColumnType<Date, Date | string | undefined, Date | string>
+}
+
+// A view a person starred for themselves (see views_008).
+export interface ViewStarsTable {
+  user_id: string
+  view_id: string
+  created_at: ColumnType<Date, Date | string | undefined, Date | string>
+}
+
 declare global {
   interface NuxtinatorDatabaseTables {
+    views_pins: ViewPinsTable
+    views_stars: ViewStarsTable
     views_favorites: ViewFavoritesTable
     views_column_order: ViewColumnOrderTable
     views_record_tabs: ViewRecordTabsTable
