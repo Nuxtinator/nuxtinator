@@ -274,7 +274,7 @@ export async function receiveFeedbackMessage(tx: Tx, orgId: string | null, input
     await applyFieldPatch(tx, ctx, FEEDBACK_RECORD_TYPE, input.recordId, { status: 'new' }, { system: { actorLabel: `${authorName}'s reply` } })
   }
 
-  await notifyTeamOfReply(tx, {
+  await notifyTeamOfReply(tx, orgId, {
     recordId: input.recordId,
     title: record.name,
     authorName,
@@ -285,14 +285,17 @@ export async function receiveFeedbackMessage(tx: Tx, orgId: string | null, input
 }
 
 // The item's assignees, else the project's notify list (else the org default),
-// limited to people who can see the project.
-async function notifyTeamOfReply(tx: Tx, n: { recordId: string, title: string, authorName: string, body: string, projectId: string | null, assigneeIds: string[] }): Promise<void> {
+// plus the team members who wrote to the person, limited to people who can see
+// the project.
+async function notifyTeamOfReply(tx: Tx, orgId: string | null, n: { recordId: string, title: string, authorName: string, body: string, projectId: string | null, assigneeIds: string[] }): Promise<void> {
   let recipients = n.assigneeIds
   if (recipients.length === 0 && n.projectId) {
     const project = await tx.selectFrom('projects').select('post_meta').where('id', '=', n.projectId).executeTakeFirst()
     recipients = resolveFeedbackNotifyRecipientIds(project?.post_meta)
     if (recipients.length === 0) recipients = await getSetting<string[]>(tx, FEEDBACK_SETTINGS_NAMESPACE, DEFAULT_NOTIFY_SETTING_KEY)
   }
+  const writers = await teamWritersOf(tx, orgId, n.recordId)
+  recipients = [...new Set([...recipients, ...writers])]
   if (n.projectId) recipients = await filterRecipients(tx, 'projects', n.projectId, recipients)
   if (recipients.length === 0) return
   const known = await tx.selectFrom('users').select('id').where('id', 'in', recipients).execute()
@@ -305,6 +308,25 @@ async function notifyTeamOfReply(tx: Tx, n: { recordId: string, title: string, a
     link: feedbackItemLink(n.recordId),
     email: 'immediate' as const
   })))
+}
+
+// Team members who have written to the item's person and still belong to the org.
+async function teamWritersOf(tx: Tx, orgId: string | null, recordId: string): Promise<string[]> {
+  let q = tx
+    .selectFrom('feedback_messages as m')
+    .select('m.author_user_id')
+    .distinct()
+    .where('m.record_id', '=', recordId)
+    .where('m.direction', '=', 'out')
+    .where('m.author_user_id', 'is not', null)
+  if (orgId) {
+    q = q.where(eb => eb.exists(eb
+      .selectFrom('memberships as ms')
+      .select('ms.user_id')
+      .whereRef('ms.user_id', '=', 'm.author_user_id')
+      .where('ms.org_id', '=', orgId)))
+  }
+  return (await q.execute()).map(r => r.author_user_id!).filter(Boolean)
 }
 
 // Unread for a user: the person wrote since that user last opened the item.

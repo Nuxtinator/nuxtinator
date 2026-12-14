@@ -9,6 +9,7 @@ import {
   getHostAdminDb,
   cleanupFeedbackTestData,
   createFeedbackOrgWith,
+  addFeedbackMember,
   withOrgHeader,
   createTestProject,
   submitTestFeedback,
@@ -86,6 +87,25 @@ describe('feedback submitter page', () => {
       SELECT direction, via FROM feedback_messages WHERE record_id = ${s.open} AND direction = 'in'
     `
     expect(inbound).toEqual({ direction: 'in', via: 'link' })
+  })
+
+  it('tells whoever wrote to the person about their reply, beside the notify list', async () => {
+    const { org, auth, user } = await createFeedbackOrgWith(sql, ['admin'])
+    const h = withOrgHeader(auth, org.slug)
+    const listed = await addFeedbackMember(sql, org.id, ['member'])
+    const project = await createTestProject(sql, { org_id: org.id })
+    await sql`UPDATE projects SET post_meta = ${sql.json({ notify_user_ids: [listed.user.id] })} WHERE id = ${project.id}`
+    const item = await submitTestFeedback(sql, project.id, { email: 'test-feedback-page@example.com' })
+    const { token } = await submitterLinkToken(auth, org.slug, item)
+    await $fetch(`/api/feedback/items/${item}/messages`, { method: 'POST', body: { body: 'Which page?' }, ...h })
+    await sql`DELETE FROM notifications WHERE org_id = ${org.id}`
+
+    await $fetch(`/api/feedback/public/${token}/items/${item}/messages`, { method: 'POST', body: { body: 'The sign-up page.' } })
+
+    const rows = await sql<{ user_id: string }[]>`
+      SELECT user_id FROM notifications WHERE org_id = ${org.id} AND app_id = 'feedback' AND title LIKE '%replied%'
+    `
+    expect(rows.map(r => r.user_id).sort()).toEqual([user.id, listed.user.id].sort())
   })
 
   it('404 when replying to a closed item', async () => {
