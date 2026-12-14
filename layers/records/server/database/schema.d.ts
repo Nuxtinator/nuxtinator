@@ -116,6 +116,7 @@ export interface RecordFieldsTable {
   label_override: string | null
   hidden: Generated<boolean>
   required_override: boolean | null
+  searchable_override: boolean | null
   order_override: number | null
   section_override: string | null
   icon_override: string | null

@@ -13,7 +13,7 @@
 import type { Selectable } from 'kysely'
 import { defineSettings, type DbClient } from '#core/server/utils/settings'
 import type { Database } from '#core/server/database/schema'
-import { RECORDS_DEFAULT_TAGS_FIELD, RECORDS_REMINDER_FIELD, RECORDS_REMINDER_KEY, RECORDS_REPEAT_FIELD, RECORDS_REPEAT_KEY, RECORDS_TAGS_KEY, isRecordsTagsField, storageOf } from '#records'
+import { RECORDS_DEFAULT_TAGS_FIELD, RECORDS_REMINDER_FIELD, RECORDS_REMINDER_KEY, RECORDS_REPEAT_FIELD, RECORDS_REPEAT_KEY, RECORDS_TAGS_KEY, isRecordsTagsField, recordsKindCanSearch, recordsKindSearchedByDefault, storageOf } from '#records'
 import type {
   RecordsCardConnectionDisplay,
   RecordsCardLayout,
@@ -233,6 +233,12 @@ export interface RecordsFieldSetting {
   source?: string
   /** Set only by system writes (code-declared only). */
   readOnly?: boolean
+  /**
+   * Whether text search matches the field's values: the admin's override ⊳
+   * the manifest's ⊳ the kind's default. Always false for kinds search can't
+   * match and for the name column, which search always matches.
+   */
+  searchable?: boolean
   /** Long text shown as an add button while empty (code-declared only). */
   emptyAsButton?: boolean
   settings?: Record<string, unknown>
@@ -280,6 +286,17 @@ function statusDefaultOf(def: RecordsFieldDef, options: Record<string, RecordsFi
   return Object.entries(options).find(([, o]) => !o.deleted && !o.closed)?.[0] ?? def.default
 }
 
+/** Whether a field is searched when no admin override says otherwise. */
+export function recordsSearchableDefault(def: Pick<RecordsFieldDef, 'kind' | 'column' | 'searchable'>): boolean {
+  if (def.column || !recordsKindCanSearch(def.kind)) return false
+  return def.searchable ?? recordsKindSearchedByDefault(def.kind)
+}
+
+function searchableOf(def: Pick<RecordsFieldDef, 'kind' | 'column' | 'searchable'>, override: boolean | null | undefined): boolean {
+  if (def.column || !recordsKindCanSearch(def.kind)) return false
+  return override ?? recordsSearchableDefault(def)
+}
+
 function mergeManifestField(key: string, def: RecordsFieldDef, row: RecordFieldRow | undefined): RecordsFieldSetting {
   const options = mergeOptions(def.options, row?.config)
   return {
@@ -309,6 +326,7 @@ function mergeManifestField(key: string, def: RecordsFieldDef, row: RecordFieldR
     source: def.kind === 'ref' ? def.source : undefined,
     readOnly: def.readOnly === true ? true : undefined,
     emptyAsButton: def.emptyAsButton === true ? true : undefined,
+    searchable: searchableOf(def, row?.searchable_override),
     settings: def.settings,
     custom: false,
     orphan: false
@@ -346,6 +364,7 @@ function mergeOrphanField(row: RecordFieldRow): RecordsFieldSetting {
     ...(kind === 'connection' ? customHierarchyOf(row.config) : {}),
     multiple: kind === 'connection' || people ? true : undefined,
     grantsAccess: people ? true : undefined,
+    searchable: custom ? searchableOf({ kind }, row.searchable_override) : false,
     custom,
     orphan: !custom
   }

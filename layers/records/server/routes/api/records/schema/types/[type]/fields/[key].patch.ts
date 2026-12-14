@@ -1,6 +1,6 @@
 // PATCH /api/records/schema/types/:type/fields/:key
 // Updates a field's presentation: label (null reverts a manifest field to
-// its code label), hidden, required, order, section, options and
+// its code label), hidden, required, searchable, order, section, options and
 // optionOrder (option keys in display order; null reverts). Option
 // values carry the option's full desired state (null removes the override /
 // custom option). For manifest fields only actual overrides are persisted —
@@ -29,6 +29,8 @@ const Body = z.object({
   icon: z.string().trim().min(1).max(80).nullish(),
   hidden: z.boolean().optional(),
   required: z.boolean().nullish(),
+  // null reverts to the code default.
+  searchable: z.boolean().nullish(),
   order: z.number().int().min(-100000).max(100000).nullish(),
   section: z.string().trim().min(1).max(60).nullish(),
   options: z.record(z.string(), Option.nullable()).optional(),
@@ -53,6 +55,7 @@ export default defineEventHandler(async (event) => {
         icon: field.icon ?? null,
         section: field.section ?? null,
         required: field.required,
+        searchable: field.searchable ?? false,
         hidden: field.hidden,
         order: field.order,
         options: field.options ?? null,

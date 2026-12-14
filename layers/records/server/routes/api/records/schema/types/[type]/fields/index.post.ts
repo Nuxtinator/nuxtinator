@@ -31,6 +31,7 @@ const Body = z.object({
   icon: z.string().trim().min(1).max(80).optional(),
   section: z.string().trim().min(1).max(60).optional(),
   required: z.boolean().optional(),
+  searchable: z.boolean().optional(),
   options: z.record(z.string(), Option).optional(),
   // communication_channel only; must exist in the merged channel-type catalog.
   channelType: z.string().trim().min(1).max(60).optional(),
@@ -57,6 +58,7 @@ export default defineEventHandler(async (event) => {
         icon: field.icon ?? null,
         section: field.section ?? null,
         required: field.required,
+        searchable: field.searchable ?? false,
         hidden: field.hidden,
         order: field.order,
         options: field.options ?? null,

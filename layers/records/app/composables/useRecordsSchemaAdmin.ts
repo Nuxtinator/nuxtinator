@@ -38,6 +38,7 @@ export interface RecordsCreateFieldInput {
   icon?: string
   section?: string
   required?: boolean
+  searchable?: boolean
   options?: Record<string, RecordsFieldOption>
   /** Kind-specific inputs from a registered kind-settings component (e.g. channelType). */
   [extra: string]: unknown
@@ -49,6 +50,8 @@ export interface RecordsUpdateFieldPatch {
   icon?: string | null
   hidden?: boolean
   required?: boolean | null
+  /** null reverts to the code default. */
+  searchable?: boolean | null
   order?: number | null
   section?: string | null
   /** Full desired state per option key; null removes the override/option. */

@@ -128,6 +128,12 @@ export interface RecordsFieldDef {
    * instead of an open editor, for notes most records never need.
    */
   emptyAsButton?: boolean
+  /**
+   * Whether text search (a list's `q`, records_search) matches this field's
+   * values. Defaults to its kind's (RECORDS_SEARCHABLE_KINDS); kinds missing
+   * there can't be searched.
+   */
+  searchable?: boolean
   /** Kind-specific extras with no schema of their own. */
   settings?: Record<string, unknown>
 }
@@ -252,6 +258,28 @@ export const RECORDS_DEFAULT_TAGS_FIELD = {
 /** Whether `field` is a type's always-shown tags field. */
 export function isRecordsTagsField(field: { key: string, kind: string }): boolean {
   return field.key === RECORDS_TAGS_KEY && field.kind === 'tags'
+}
+
+/**
+ * The kinds text search can match, each with whether its fields are searched
+ * by default. A multi-select matches on its options' labels.
+ */
+export const RECORDS_SEARCHABLE_KINDS: Partial<Record<RecordsFieldKind, boolean>> = {
+  text: true,
+  textarea: true,
+  rich_text: true,
+  tags: false,
+  multi_select: false
+}
+
+/** Whether search can match fields of `kind` at all. */
+export function recordsKindCanSearch(kind: string): boolean {
+  return kind in RECORDS_SEARCHABLE_KINDS
+}
+
+/** Whether a field of `kind` is searched when nothing says otherwise. */
+export function recordsKindSearchedByDefault(kind: string): boolean {
+  return RECORDS_SEARCHABLE_KINDS[kind as RecordsFieldKind] ?? false
 }
 
 /** Identity helper that preserves literal types (option keys stay literal). */
