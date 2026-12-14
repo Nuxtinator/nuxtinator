@@ -114,7 +114,7 @@ function stateClass(active: boolean) {
           class="rail-badge"
           :class="{ 'rail-badge-inline': expanded }"
         >
-          {{ byApp[link.appId]! > 99 ? '99+' : byApp[link.appId] }}
+          <span class="rail-badge-count">{{ byApp[link.appId]! > 99 ? '99+' : byApp[link.appId] }}</span>
         </span>
       </NuxtLink>
     </template>
@@ -179,10 +179,16 @@ function stateClass(active: boolean) {
   color: var(--ui-text-inverted);
   font-size: 0.625rem;
   font-weight: 600;
+  line-height: 1;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Trims the font's space above capitals and below the baseline, so the digits sit in the middle of the pill. */
+.rail-badge-count {
+  text-box: trim-both cap alphabetic;
 }
 
 .rail-badge-inline {
