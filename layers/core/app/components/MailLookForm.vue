@@ -113,7 +113,7 @@ function loadPreview() {
     const seq = ++previewSeq
     try {
       const res = await $fetch<{ html: string }>(`${base.value}/preview`, { method: 'POST', body: form.value })
-      if (seq === previewSeq) previewHtml.value = `<!doctype html><html><body style="margin:0;background:#f9fafb">${res.html}</body></html>`
+      if (seq === previewSeq) previewHtml.value = res.html
     } catch {
       // The preview keeps its last good render.
     }

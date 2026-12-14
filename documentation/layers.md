@@ -871,7 +871,38 @@ const { html, text } = await renderSystemEmailFor(orgId, {
 await enqueueMail(tx, { stream: 'system', orgId, to, subject, html, text })
 ```
 
-The look (name, logo, colour, footer) is the host's `app.config` `email` key, then what the host admin chose on `/admin/email` → Look (host setting `core:email_look`), then what the org chose on its email settings (org setting `core:email_look`, with tenancy). Each setting holds only the fields someone chose. `getEmailLook(orgId)` returns the merged look; `renderSystemEmail(input, look)` in `#core/server/utils/email-layout` renders with one you already have. For content of your own, `wrapSystemEmail(title, contentHtml, brand?, look?)` puts already-escaped HTML in the same frame, with `emailStylesFor(look)` and `escapeEmailHtml` to build it. Core's templates (`sendTemplateEmail`) take the host's look. Mail a person writes to someone (a reply from the team, an inbox message) doesn't use the layout: a banner makes it read as automated.
+The look (name, logo, colour, footer) is the host's `app.config` `email` key, then what the host admin chose on `/admin/email` → Look (host setting `core:email_look`), then what the org chose on its email settings (org setting `core:email_look`, with tenancy). Each setting holds only the fields someone chose. `getEmailLook(orgId)` returns the merged look; `renderSystemEmail(input, look)` in `#core/server/utils/email-layout` renders with one you already have. Core's templates (`sendTemplateEmail`) and notification emails take the host's look. Mail a person writes to someone (a reply from the team, an inbox message) doesn't use the layout: a banner makes it read as automated.
+
+Besides the fields above, the content (`EmailContent`) takes `preview` (the line inboxes show after the subject) and `sections` (lists of links under headings, as the notification digest uses). A paragraph or footnote is plain text or runs of it: `['Sent to ', { text: email, strong: true }, '.']`, or `{ text: 'Reset your password', url }` for a link. The plain-text part is built from the same content, so nothing is written twice. `wrapSystemEmail(title, contentHtml, brand?, look?)` is the default layout's frame around HTML you have escaped yourself (`emailStylesFor(look)`, `escapeEmailHtml`); a host's own layout never sees that HTML, so prefer content.
+
+**A host's own layout.** A host whose email should look like nothing core offers replaces the layout for every system email (core's templates, notifications and layers' notices) from a Nitro plugin:
+
+```ts
+// server/plugins/email-layout.ts
+import { registerEmailLayout, renderEmailText, emailDocument, escapeEmailHtml } from '#core/server/utils/email-layout'
+
+export default defineNitroPlugin(() => {
+  registerEmailLayout((content, { look, siteName }) => ({
+    html: emailDocument(content.title, `<table role="presentation">…${escapeEmailHtml(content.greeting)}…</table>`, content.preview),
+    text: renderEmailText(content, look)
+  }))
+})
+```
+
+The layout gets the content and the look and escapes every value itself. Mail clients need tables and inline styles, images at absolute URLs as PNG, JPEG or GIF (never SVG), and no web fonts; `emailDocument` adds the light `color-scheme` meta that keeps clients from inverting the email, and the hidden preview line. `defaultEmailLayout` is core's, for a layout that changes only some emails.
+
+**A template's wording.** `registerEmailTemplate(name, template)` from `#core/server/utils/email-templates` replaces one of core's templates (`passwordReset`, `verification`, `emailChangeVerification`, `emailChanged`, `accountExists`, `invite`, `shareInvite`, `notification`, `welcome`, `bulk`, `test`) or adds one under a new name, for every send through `sendTemplateEmail`. A template is a subject and the content; start from core's to change part of it:
+
+```ts
+import { emailTemplates, registerEmailTemplate } from '#core/server/utils/email-templates'
+
+registerEmailTemplate('passwordReset', {
+  subject: data => `Reset your ${data.appName} password`,
+  content: data => ({ ...emailTemplates.passwordReset.content(data), footnote: 'Didn\'t ask for this? Write to help@example.org.' })
+})
+```
+
+The template keeps its stream: password reset, verification and the email-change notices go on `account`, everything else on `system`.
 
 ### Inbound handlers, event handlers, send guards
 
