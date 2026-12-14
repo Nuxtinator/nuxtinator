@@ -76,14 +76,13 @@ watch(id, () => {
   editingIds.value = new Set()
 })
 
-const approvable = computed(() => pendingItems.value.filter(s => s.section_exists))
+const approvable = computed(() => pendingItems.value.filter(s => s.section_exists && s.conflicts === 0))
 
 type Action = 'approve' | 'reject' | 'withdraw'
 const busy = ref(false)
 const error = ref<string | null>(null)
 
-// Reject always asks (for an optional note); approve asks only when it would
-// overwrite changes made since the suggestion; withdraw asks when it covers
+// Reject always asks (for an optional note); withdraw asks when it covers
 // more than one section.
 const confirm = ref<{ action: Action, ids?: string[], content?: string } | null>(null)
 const confirmOpen = computed({
@@ -99,7 +98,6 @@ function targets(ids?: string[]): SuggestionItem[] {
 function request(action: Action, ids?: string[], content?: string) {
   const items = targets(ids)
   const needsConfirm = action === 'reject'
-    || (action === 'approve' && items.some(s => s.stale))
     || (action === 'withdraw' && items.length > 1)
   if (needsConfirm) {
     rejectNote.value = ''
@@ -147,15 +145,7 @@ const confirmCopy = computed(() => {
   if (c.action === 'reject') {
     return { title: `Reject ${what}?`, description: '', label: 'Reject', color: 'error' as const }
   }
-  if (c.action === 'withdraw') {
-    return { title: `Withdraw ${what}?`, description: 'They leave the review queue and nothing is changed.', label: 'Withdraw', color: 'error' as const }
-  }
-  return {
-    title: `Approve ${what}?`,
-    description: 'At least one section changed after it was suggested. Approving replaces the current content, including those changes. Earlier content stays in version history.',
-    label: 'Approve',
-    color: 'primary' as const
-  }
+  return { title: `Withdraw ${what}?`, description: 'They leave the review queue and nothing is changed.', label: 'Withdraw', color: 'error' as const }
 })
 
 useHead({ title: () => set.value ? `Suggested changes to ${set.value.portfolio_name}` : 'Suggestion' })

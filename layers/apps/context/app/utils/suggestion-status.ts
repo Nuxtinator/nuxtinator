@@ -23,6 +23,9 @@ export interface SuggestionItem {
   proposed_content: string
   current_content: string
   stale: boolean
+  merged_content: string | null
+  conflicts: number
+  other_pending: Array<{ set_id: string, author_id: string | null, author_name: string | null, created_at: string }>
   decided_by_name: string | null
   decided_at: string | null
   review_note: string | null

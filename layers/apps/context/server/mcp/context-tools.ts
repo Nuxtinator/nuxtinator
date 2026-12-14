@@ -42,7 +42,10 @@ import {
   createSuggestionSet,
   getSuggestionSetOr404,
   listOwnSuggestions,
+  othersPendingCounts,
   ownPendingSuggestion,
+  pendingForSection,
+  REVIEW_PERMISSION,
   reviseSuggestionSet,
   withdrawSuggestions,
   type NewSuggestion
@@ -74,6 +77,12 @@ const PRIVACY_INSTRUCTION = 'Privacy: do not include personal information about 
 const SUGGESTED_NOTE = 'Pending review by an admin; the section keeps its current content until the suggestion is approved.'
 
 const REVISE_INSTRUCTION = 'To change a suggestion you already made, or to add another section to it, call update_suggestion with its suggestion_set_id instead of suggesting again.'
+
+const MERGE_NOTE = 'When approved, a suggestion merges with changes made to the section since: changes to different lines are kept on both sides, and overlapping ones are left for the reviewer to resolve.'
+
+function othersPendingNote(n: number): string {
+  return n > 0 ? ` ${n} other suggestion(s) on this section are also awaiting review. ${MERGE_NOTE}` : ''
+}
 
 function hasContent(content: string | undefined | null): boolean {
   return (content ?? '').trim().length > 0
@@ -144,7 +153,7 @@ export const listSectionsTool = defineMcpTool({
 export const readSectionTool = defineMcpTool({
   name: 'read_section',
   title: 'Read Section',
-  description: 'Read the markdown content of a single portfolio section. Returns content and last_edited_at (pass last_edited_at to update_section for optimistic-lock conflict detection), plus pending_suggestion_id and pending_suggestion_set_id when you have a suggestion awaiting review on it.',
+  description: `Read the markdown content of a single portfolio section. Returns content and last_edited_at (pass last_edited_at to update_section for optimistic-lock conflict detection), plus pending_suggestion_id and pending_suggestion_set_id when you have a suggestion awaiting review on it, and other_pending_suggestions: how many suggestions by other people await review on it. ${MERGE_NOTE} If you can review suggestions, others_pending lists them; read one with read_suggestion.`,
   appId: 'context',
   scope: 'context.read',
   input: z.object({
@@ -164,13 +173,29 @@ export const readSectionTool = defineMcpTool({
         const defs = await getPortfolioSections(tx, exists)
         const def = defs.find(d => d.key === input.section_key)
         const pending = await ownPendingSuggestion(tx, input.portfolio_id, input.section_key, ctx.auth.userId)
+        const all = await pendingForSection(tx, input.portfolio_id, input.section_key, {
+          userId: ctx.auth.userId,
+          isReviewer: org.perms.has(REVIEW_PERMISSION)
+        })
+        const others = all.visible.filter(p => p.author_id !== ctx.auth.userId)
         const result = {
           key: input.section_key,
           title: def?.title ?? input.section_key,
           content: section?.content ?? '',
           last_edited_at: section?.last_edited_at ? new Date(section.last_edited_at).toISOString() : null,
           pending_suggestion_id: pending?.id ?? null,
-          pending_suggestion_set_id: pending?.set_id ?? null
+          pending_suggestion_set_id: pending?.set_id ?? null,
+          other_pending_suggestions: all.total - (pending ? 1 : 0),
+          ...(org.perms.has(REVIEW_PERMISSION)
+            ? {
+                others_pending: others.map(p => ({
+                  suggestion_id: p.id,
+                  suggestion_set_id: p.set_id,
+                  author_name: p.author_name,
+                  created_at: new Date(p.created_at).toISOString()
+                }))
+              }
+            : {})
         }
         return textResult(`Section "${result.title}" (${result.content.length} chars).`, result)
       })
@@ -322,11 +347,13 @@ export const updateSectionTool = defineMcpTool({
             portfolio_id: input.portfolio_id,
             keys: [input.section_key]
           }, asAuditExecutor(tx))
-          return textResult(`Suggested an update to section "${input.section_key}". ${SUGGESTED_NOTE}`, {
+          const others = (await othersPendingCounts(tx, input.portfolio_id, [input.section_key], ctx.auth.userId)).get(input.section_key) ?? 0
+          return textResult(`Suggested an update to section "${input.section_key}". ${SUGGESTED_NOTE}${othersPendingNote(others)}`, {
             key: input.section_key,
             status: 'suggested' as const,
             suggestion_id: suggestions[0]!.id,
-            suggestion_set_id: setId
+            suggestion_set_id: setId,
+            other_pending_suggestions: others
           })
         }
 
@@ -422,6 +449,7 @@ export const bulkUpdateSectionsTool = defineMcpTool({
         }
 
         let setId: string | null = null
+        let othersPending = false
         if (toSuggest.length > 0) {
           const created = await createSuggestionSet(tx, {
             portfolioId: input.portfolio_id,
@@ -432,10 +460,13 @@ export const bulkUpdateSectionsTool = defineMcpTool({
           setId = created.setId
           // A key repeated in one call supersedes its earlier entry.
           const idByKey = new Map(created.suggestions.map(s => [s.key, s.id]))
+          const others = await othersPendingCounts(tx, input.portfolio_id, toSuggest.map(t => t.key), ctx.auth.userId)
           for (const t of toSuggest) {
             t.result.suggestion_id = idByKey.get(t.key)
             t.result.suggestion_set_id = setId
+            t.result.other_pending_suggestions = others.get(t.key) ?? 0
           }
+          othersPending = [...others.values()].some(n => n > 0)
           await mcpLog('CREATE', 'context_suggestion_sets', setId, ctx, {
             portfolio_id: input.portfolio_id,
             keys: toSuggest.map(t => t.key)
@@ -444,7 +475,8 @@ export const bulkUpdateSectionsTool = defineMcpTool({
 
         return textResult(
           `Processed ${results.length} update(s).`
-          + (toSuggest.length > 0 ? ` ${toSuggest.length} suggested — ${SUGGESTED_NOTE}` : ''),
+          + (toSuggest.length > 0 ? ` ${toSuggest.length} suggested — ${SUGGESTED_NOTE}` : '')
+          + (othersPending ? ` Some of these sections also have other people's suggestions awaiting review (other_pending_suggestions). ${MERGE_NOTE}` : ''),
           { results, ...(setId ? { suggestion_set_id: setId } : {}) }
         )
       })
@@ -725,7 +757,7 @@ export const withdrawSuggestionTool = defineMcpTool({
 export const readSuggestionTool = defineMcpTool({
   name: 'read_suggestion',
   title: 'Read Suggestion',
-  description: 'Read one of your own suggestions: each section it touches with its status, the proposed content, and whether the section changed since it was suggested (stale). Use before update_suggestion to see what the suggestion currently proposes.',
+  description: 'Read one of your own suggestions (or anyone\'s, if you can review suggestions): each section it touches with its status, the proposed content, and whether the section changed since it was suggested (stale). Use before update_suggestion to see what the suggestion currently proposes.',
   appId: 'context',
   scope: 'context.read',
   input: z.object({
@@ -735,7 +767,7 @@ export const readSuggestionTool = defineMcpTool({
   handler: async (input, ctx) => {
     try {
       return await withOrgPermission(ctx.event, { appId: 'context', org: input.org }, 'context.read', async (tx, org) => {
-        const set = await getSuggestionSetOr404(tx, input.suggestion_set_id, { userId: ctx.auth.userId, isReviewer: false }, await getContextTeamScope(ctx.event, tx, org))
+        const set = await getSuggestionSetOr404(tx, input.suggestion_set_id, { userId: ctx.auth.userId, isReviewer: org.perms.has(REVIEW_PERMISSION) }, await getContextTeamScope(ctx.event, tx, org))
         return textResult(`Suggestion on ${set.portfolio_name} with ${set.suggestions.length} section(s).`, {
           suggestion_set_id: set.id,
           portfolio_id: set.portfolio_id,

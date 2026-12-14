@@ -13,19 +13,26 @@ const emit = defineEmits<{ approve: [content?: string], reject: [], withdraw: []
 const pending = computed(() => props.suggestion.status === 'pending')
 const status = computed(() => CONTEXT_SUGGESTION_STATUSES[props.suggestion.status])
 
-// A pending suggestion diffs against what approving would replace (the
-// current content); a stale one can also be compared with what it was
-// written against. A decided one always shows the change as suggested.
+// A pending suggestion shows what approving does to the current content: the
+// proposal, or for a stale one the merge with changes made since. A stale one
+// can also show the change as suggested, against what it was written against.
+// A decided one always shows the change as suggested.
 const compareWith = ref<'current' | 'base'>('current')
-const before = computed(() => pending.value && compareWith.value === 'current'
+const vsCurrent = computed(() => pending.value && compareWith.value === 'current')
+const before = computed(() => vsCurrent.value
   ? props.suggestion.current_content
   : props.suggestion.base_content)
+const after = computed(() => vsCurrent.value
+  ? props.suggestion.merged_content ?? props.suggestion.proposed_content
+  : props.suggestion.proposed_content)
+const conflicted = computed(() => pending.value && props.suggestion.conflicts > 0)
+const otherPending = computed(() => pending.value ? props.suggestion.other_pending : [])
 
 // A reviewer can edit the proposed content and approve the edited version.
 const editing = ref(false)
 const draft = ref('')
 function startEdit() {
-  draft.value = props.suggestion.proposed_content
+  draft.value = props.suggestion.merged_content ?? props.suggestion.proposed_content
   editing.value = true
 }
 watch(pending, (p) => { if (!p) editing.value = false })
@@ -76,13 +83,36 @@ watch(editing, e => emit('editing', e))
       description="This section was removed from the portfolio, so the suggestion can't be approved."
     />
     <UAlert
+      v-else-if="conflicted"
+      color="error"
+      variant="subtle"
+      icon="i-lucide-git-merge"
+      class="rounded-none"
+      :description="`The section changed after this was suggested, and ${suggestion.conflicts === 1 ? 'one change overlaps' : `${suggestion.conflicts} changes overlap`}. Edit the suggestion and keep the wording you want between the <<<<<<< and >>>>>>> lines before approving.`"
+    />
+    <UAlert
       v-else-if="pending && suggestion.stale"
       color="warning"
       variant="subtle"
-      icon="i-lucide-triangle-alert"
+      icon="i-lucide-git-merge"
       class="rounded-none"
-      description="The section changed after this was suggested. Approving replaces the current content, including those changes."
+      description="The section changed after this was suggested. Approving merges this suggestion with those changes; both are kept."
     />
+    <div
+      v-if="otherPending.length"
+      class="px-3 py-2 border-b border-(--ui-border) text-xs text-(--ui-text-muted) flex flex-wrap items-center gap-x-3 gap-y-1"
+    >
+      <span class="flex items-center gap-1">
+        Also pending on this section
+        <InfoTip text="Approve them one after another. Each approval merges with the changes already made; only changes to the same lines need resolving." />
+      </span>
+      <UTooltip v-for="o in otherPending" :key="o.set_id" :text="o.author_name ?? 'Unknown'">
+        <NuxtLink :to="`/context/suggestions/${o.set_id}`" class="flex items-center gap-1.5 hover:text-(--ui-text)">
+          <UAvatar size="2xs" v-bind="userAvatarProps({ id: o.author_id, name: o.author_name })" />
+          <RelativeTime :value="o.created_at" hover-only />
+        </NuxtLink>
+      </UTooltip>
+    </div>
 
     <ContextSuggestionEditor
       v-if="editing"
@@ -91,7 +121,7 @@ watch(editing, e => emit('editing', e))
       :label="`Edit suggestion for ${suggestion.section_title}`"
     />
     <div v-else class="max-h-[32rem] overflow-auto px-3 py-2 text-sm">
-      <ContextTextDiff :before="before" :after="suggestion.proposed_content" />
+      <ContextTextDiff :before="before" :after="after" />
     </div>
 
     <div
@@ -131,7 +161,7 @@ watch(editing, e => emit('editing', e))
           size="xs"
           color="success"
           icon="i-lucide-check"
-          :disabled="busy || !suggestion.section_exists"
+          :disabled="busy || !suggestion.section_exists || conflicted"
           @click="emit('approve')"
         >
           Approve

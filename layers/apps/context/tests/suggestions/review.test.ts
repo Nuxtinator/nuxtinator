@@ -217,7 +217,7 @@ describe('context suggest mode', () => {
     expect(versions).toEqual([{ edited_by: admin.id, source: 'suggestion', suggestion_id: suggestionId, content: 'Suggested text, tidied.' }])
   })
 
-  it('flags a suggestion whose section changed since, and approval still overwrites', async () => {
+  it('flags a suggestion whose section changed since, and refuses to approve overlapping changes until edited', async () => {
     const { org, adminAuth, portfolio, token } = await setup()
     const res = await callMcpTool(token, 'update_section', {
       org: org.slug, portfolio_id: portfolio.id, section_key: 'identity', content: 'Suggested.'
@@ -241,10 +241,72 @@ describe('context suggest mode', () => {
     )
     expect(queue.sets.find(s => s.id === setId)?.stale_count).toBe(1)
 
-    await $fetch(`/api/context/suggestions/${setId}/decide`, {
+    expect(detail.set.suggestions[0]).toMatchObject({ conflicts: 1 })
+
+    await expect($fetch(`/api/context/suggestions/${setId}/decide`, {
       method: 'POST', body: { action: 'approve' }, ...withOrgHeader(adminAuth, org.slug)
+    })).rejects.toMatchObject({ statusCode: 409 })
+    expect(await content(portfolio.id, 'identity')).toBe('Edited in the web.')
+
+    const suggestionId = res.structuredContent?.suggestion_id as string
+    await expect($fetch(`/api/context/suggestions/${setId}/decide`, {
+      method: 'POST',
+      body: { action: 'approve', suggestion_ids: [suggestionId], content: '<<<<<<< current section\nEdited in the web.\n=======\nSuggested.\n>>>>>>> suggestion' },
+      ...withOrgHeader(adminAuth, org.slug)
+    })).rejects.toMatchObject({ statusCode: 400 })
+
+    await $fetch(`/api/context/suggestions/${setId}/decide`, {
+      method: 'POST',
+      body: { action: 'approve', suggestion_ids: [suggestionId], content: 'Suggested.' },
+      ...withOrgHeader(adminAuth, org.slug)
     })
     expect(await content(portfolio.id, 'identity')).toBe('Suggested.')
+  })
+
+  it('suggestions from two people on one section both survive approval when they touch different lines', async () => {
+    const { org, admin, adminAuth, portfolio, token } = await setup()
+    const base = '# Identity\n\nStatus: done, doing.\n\nTone: warm.'
+    await sql`UPDATE context_sections SET content = ${base} WHERE portfolio_id = ${portfolio.id} AND section_key = 'identity'`
+    const adminToken = await issueMcpBearer(sql, admin.id, ['context.read', 'context.write'])
+
+    const first = await callMcpTool(token, 'update_section', {
+      org: org.slug, portfolio_id: portfolio.id, section_key: 'identity',
+      content: base.replace('Status: done, doing.', 'Status: shipped, building.')
+    })
+    expect(first.structuredContent).toMatchObject({ other_pending_suggestions: 0 })
+
+    const read = await callMcpTool(adminToken, 'read_section', {
+      org: org.slug, portfolio_id: portfolio.id, section_key: 'identity'
+    })
+    expect(read.structuredContent).toMatchObject({ pending_suggestion_id: null, other_pending_suggestions: 1 })
+
+    const second = await callMcpTool(adminToken, 'update_section', {
+      org: org.slug, portfolio_id: portfolio.id, section_key: 'identity',
+      content: base.replace('# Identity', '# Identity\n\nSee the design guide.')
+    })
+    expect(second.structuredContent).toMatchObject({ status: 'suggested', other_pending_suggestions: 1 })
+    expect(second.content[0]?.text).toContain('1 other suggestion(s)')
+
+    const firstSet = first.structuredContent?.suggestion_set_id as string
+    const secondSet = second.structuredContent?.suggestion_set_id as string
+    const before = await $fetch<{ set: { suggestions: Array<{ other_pending: Array<{ set_id: string }> }> } }>(
+      `/api/context/suggestions/${firstSet}`, { ...withOrgHeader(adminAuth, org.slug) }
+    )
+    expect(before.set.suggestions[0]!.other_pending.map(o => o.set_id)).toEqual([secondSet])
+
+    await $fetch(`/api/context/suggestions/${firstSet}/decide`, {
+      method: 'POST', body: { action: 'approve' }, ...withOrgHeader(adminAuth, org.slug)
+    })
+    const merged = '# Identity\n\nSee the design guide.\n\nStatus: shipped, building.\n\nTone: warm.'
+    const detail = await $fetch<{ set: { suggestions: Array<{ stale: boolean, conflicts: number, merged_content: string }> } }>(
+      `/api/context/suggestions/${secondSet}`, { ...withOrgHeader(adminAuth, org.slug) }
+    )
+    expect(detail.set.suggestions[0]).toMatchObject({ stale: true, conflicts: 0, merged_content: merged })
+
+    await $fetch(`/api/context/suggestions/${secondSet}/decide`, {
+      method: 'POST', body: { action: 'approve' }, ...withOrgHeader(adminAuth, org.slug)
+    })
+    expect(await content(portfolio.id, 'identity')).toBe(merged)
   })
 
   it('a rejection note reaches the suggester through list_suggestions', async () => {

@@ -2,8 +2,10 @@
 // per call) instead of writing the section; a reviewer approves or rejects
 // each suggestion, and an approval writes the section through
 // `saveSectionContent` as a version stamped `suggestion`, authored by the
-// suggester. Each suggestion keeps the content it was based on, so review
-// can flag a section that changed after it was suggested.
+// suggester. Each suggestion keeps the content it was based on, so when the
+// section changed after it was suggested (another approval, a direct edit),
+// approving merges the suggestion into the current content; overlapping
+// changes are a conflict the reviewer resolves.
 
 import { sql, type Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
@@ -14,6 +16,7 @@ import { assertTeamAccess, filterRecipients, teamVisible, type TeamScope } from 
 import type { ContextSuggestionStatus } from '../database/schema'
 import { MAX_SECTION_BYTES, saveSectionContent } from './section-helpers'
 import { getPortfolioSections } from './section-settings'
+import { hasConflictMarkers, threeWayMerge } from './three-way-merge'
 
 type Tx = Transaction<Database>
 
@@ -306,6 +309,13 @@ async function sectionTitles(tx: Tx, portfolioIds: string[]): Promise<Map<string
   return out
 }
 
+export interface OtherPendingSuggestion {
+  set_id: string
+  author_id: string | null
+  author_name: string | null
+  created_at: Date
+}
+
 export interface SuggestionDetail {
   id: string
   section_key: string
@@ -316,6 +326,12 @@ export interface SuggestionDetail {
   proposed_content: string
   current_content: string
   stale: boolean
+  // What approving writes, for a pending stale suggestion (null otherwise);
+  // holds conflict markers when `conflicts` > 0.
+  merged_content: string | null
+  conflicts: number
+  // Other pending suggestions on the same section that the viewer may open.
+  other_pending: OtherPendingSuggestion[]
   decided_by_name: string | null
   decided_at: Date | null
   review_note: string | null
@@ -382,11 +398,18 @@ export async function getSuggestionSetOr404(
     .execute()
 
   const defs = new Map((await getPortfolioSections(tx, set.portfolio_id)).map(s => [s.key, s.title]))
+  const others = await otherPendingByKey(
+    tx, set.portfolio_id, setId, rows.filter(r => r.status === 'pending').map(r => r.section_key), viewer
+  )
 
   return {
     ...set,
     suggestions: rows.map((r) => {
       const current = r.current_content ?? ''
+      const stale = current !== r.base_content
+      const merged = r.status === 'pending' && stale
+        ? threeWayMerge(r.base_content, current, r.proposed_content)
+        : null
       return {
         id: r.id,
         section_key: r.section_key,
@@ -396,13 +419,47 @@ export async function getSuggestionSetOr404(
         base_content: r.base_content,
         proposed_content: r.proposed_content,
         current_content: current,
-        stale: current !== r.base_content,
+        stale,
+        merged_content: merged?.content ?? null,
+        conflicts: merged?.conflicts ?? 0,
+        other_pending: r.status === 'pending' ? others.get(r.section_key) ?? [] : [],
         decided_by_name: r.decided_by_name,
         decided_at: r.decided_at,
         review_note: r.review_note
       }
     })
   }
+}
+
+// Pending suggestions from other sets on the given sections, oldest first,
+// keyed by section: all of them for a reviewer, the viewer's own otherwise.
+async function otherPendingByKey(
+  tx: Tx,
+  portfolioId: string,
+  setId: string,
+  keys: string[],
+  viewer: SuggestionViewer
+): Promise<Map<string, OtherPendingSuggestion[]>> {
+  const out = new Map<string, OtherPendingSuggestion[]>()
+  if (keys.length === 0) return out
+  const rows = await tx
+    .selectFrom('context_suggestions as sg')
+    .innerJoin('context_suggestion_sets as ss', 'ss.id', 'sg.set_id')
+    .leftJoin('users as u', 'u.id', 'ss.author_id')
+    .select(['sg.section_key', 'sg.set_id', 'ss.author_id', 'u.display_name as author_name', 'sg.created_at'])
+    .where('sg.portfolio_id', '=', portfolioId)
+    .where('sg.section_key', 'in', keys)
+    .where('sg.status', '=', 'pending')
+    .where('sg.set_id', '<>', setId)
+    .$if(!viewer.isReviewer, qb => qb.where('ss.author_id', '=', viewer.userId))
+    .orderBy('sg.created_at')
+    .execute()
+  for (const r of rows) {
+    const list = out.get(r.section_key) ?? []
+    list.push({ set_id: r.set_id, author_id: r.author_id, author_name: r.author_name, created_at: r.created_at })
+    out.set(r.section_key, list)
+  }
+  return out
 }
 
 // 404 unless the set exists and the caller's teams can see its portfolio.
@@ -423,7 +480,7 @@ export async function assertSuggestionSetVisible(tx: Tx, setId: string, scope: T
 async function pendingInSet(tx: Tx, setId: string, ids?: string[]) {
   const rows = await tx
     .selectFrom('context_suggestions')
-    .select(['id', 'portfolio_id', 'section_key', 'proposed_content'])
+    .select(['id', 'portfolio_id', 'section_key', 'base_content', 'proposed_content'])
     .where('set_id', '=', setId)
     .where('status', '=', 'pending')
     .orderBy('created_at')
@@ -442,9 +499,11 @@ async function pendingInSet(tx: Tx, setId: string, ids?: string[]) {
 
 // Approve or reject pending suggestions in a set. An approval writes the
 // section as the suggester (the reviewer when the suggester's account is
-// gone) and links the version to the suggestion. `content` approves a single
-// suggestion with the reviewer's edits; that version is written as the
-// reviewer, and the suggestion keeps the content as proposed.
+// gone) and links the version to the suggestion; when the section changed
+// since the suggestion was made, it writes the three-way merge, and a
+// conflict refuses the approval (409) until the reviewer edits it. `content`
+// approves a single suggestion with the reviewer's edits; that version is
+// written as the reviewer, and the suggestion keeps the content as proposed.
 export async function decideSuggestions(
   tx: Tx,
   setId: string,
@@ -461,6 +520,9 @@ export async function decideSuggestions(
   if (input.content !== undefined && (input.action !== 'approve' || input.ids?.length !== 1)) {
     throw createError({ statusCode: 400, statusMessage: 'Edited content approves exactly one suggestion.' })
   }
+  if (input.content !== undefined && hasConflictMarkers(input.content)) {
+    throw createError({ statusCode: 400, statusMessage: 'Resolve the conflicts (the <<<<<<< and >>>>>>> blocks) before approving.' })
+  }
 
   const targets = await pendingInSet(tx, setId, input.ids)
   const decided: Array<{ id: string, portfolio_id: string, section_key: string, section_id?: string, version_id?: string }> = []
@@ -468,9 +530,10 @@ export async function decideSuggestions(
     let written: { section_id: string, version_id: string } | undefined
     if (input.action === 'approve') {
       const edited = input.content !== undefined && input.content !== t.proposed_content
+      const content = input.content ?? await mergedProposal(tx, t)
       const { section, versionId } = await saveSectionContent(
         tx, t.portfolio_id, t.section_key,
-        edited ? input.content! : t.proposed_content,
+        content,
         edited ? reviewerId : (set.author_id ?? reviewerId),
         { source: 'suggestion', suggestionId: t.id }
       )
@@ -490,6 +553,29 @@ export async function decideSuggestions(
   }
   await resolveSetNotifications(tx, setId)
   return decided
+}
+
+// The suggestion merged into the section's current content, which is locked
+// so concurrent approvals on the section merge one after the other.
+async function mergedProposal(
+  tx: Tx,
+  t: { portfolio_id: string, section_key: string, base_content: string, proposed_content: string }
+): Promise<string> {
+  const row = await tx
+    .selectFrom('context_sections')
+    .select('content')
+    .where('portfolio_id', '=', t.portfolio_id)
+    .where('section_key', '=', t.section_key)
+    .forUpdate()
+    .executeTakeFirst()
+  const merged = threeWayMerge(t.base_content, row?.content ?? '', t.proposed_content)
+  if (merged.conflicts > 0) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'The section changed since this was suggested, and some changes overlap. Edit the suggestion to resolve them before approving.'
+    })
+  }
+  return merged.content
 }
 
 // The author takes back pending suggestions from their own set.
@@ -670,6 +756,27 @@ export async function listOwnSuggestions(
   if (opts.portfolioId) q = q.where('sg.portfolio_id', '=', opts.portfolioId)
   if (opts.status) q = q.where('sg.status', '=', opts.status)
   return await q.execute()
+}
+
+// Pending suggestions by other authors, counted per section key.
+export async function othersPendingCounts(
+  tx: Tx,
+  portfolioId: string,
+  keys: string[],
+  authorId: string
+): Promise<Map<string, number>> {
+  if (keys.length === 0) return new Map()
+  const rows = await tx
+    .selectFrom('context_suggestions as sg')
+    .innerJoin('context_suggestion_sets as ss', 'ss.id', 'sg.set_id')
+    .select(['sg.section_key', sql<string>`count(*)`.as('n')])
+    .where('sg.portfolio_id', '=', portfolioId)
+    .where('sg.section_key', 'in', keys)
+    .where('sg.status', '=', 'pending')
+    .where(eb => eb.or([eb('ss.author_id', '<>', authorId), eb('ss.author_id', 'is', null)]))
+    .groupBy('sg.section_key')
+    .execute()
+  return new Map(rows.map(r => [r.section_key, Number(r.n)]))
 }
 
 // The caller's pending suggestion on a section, if any.
