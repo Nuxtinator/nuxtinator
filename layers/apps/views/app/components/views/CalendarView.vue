@@ -5,7 +5,8 @@
 // the same number of days); the Unscheduled tray lists records with no date,
 // ready to drag onto a day. Each day's "+" adds a record on that day.
 // Records placed by Created or Updated stay where they are. A record that
-// matches one of the tab's color rules shows as a chip in its color.
+// matches one of the tab's color rules shows as a chip in its color, and
+// once any does, the others turn neutral so the primary tint can't pass for one.
 import type { RecordsFieldSetting } from '#records/client'
 import type { ViewRecords, ViewsBoardItem, ViewsTabView } from '../../utils/views-types'
 
@@ -80,6 +81,12 @@ const byDay = computed(() => {
 
 function isDone(item: ViewsBoardItem): boolean {
   return !!props.doneStatus && item.status === props.doneStatus.done
+}
+
+const anyColored = computed(() => props.records.items.some(i => i.color))
+function chipClass(item: ViewsBoardItem): string {
+  return viewsCardColorStyle(item.color)?.chip
+    ?? (anyColored.value ? 'bg-(--ui-bg-elevated) hover:bg-(--ui-bg-accented)' : 'bg-(--ui-primary)/10 hover:bg-(--ui-primary)/20')
 }
 
 function statusDot(item: ViewsBoardItem): string {
@@ -265,7 +272,7 @@ const unscheduledCount = computed(() => props.records.unscheduled?.total ?? 0)
               :draggable="movable"
               class="flex items-center gap-1 px-1.5 py-0.5 text-xs text-left truncate"
               :class="[
-                viewsCardColorStyle(placed.item.color)?.chip ?? 'bg-(--ui-primary)/10 hover:bg-(--ui-primary)/20',
+                chipClass(placed.item),
                 placed.fromBefore ? '-ml-1 rounded-l-none' : 'rounded-l',
                 placed.toAfter ? '-mr-1 rounded-r-none' : 'rounded-r',
                 movable ? 'cursor-grab active:cursor-grabbing' : '',
