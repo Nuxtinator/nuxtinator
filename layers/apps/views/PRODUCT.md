@@ -11,8 +11,8 @@ Getting to a view. People come to open one they already know, so the page leads 
 ## What it holds
 
 - **Pinned for everyone.** Views pinned for the whole org, in the order they were arranged, each showing how its records stand (counts per status, what's due next) so people can check it without opening it. Only a view open to Everyone can be pinned. A pinned view someone narrows to a team or makes private drops out for the people who can no longer open it.
-- **All views.** Every view a person can open, in one list sorted by name, narrowed by who it's for (Everyone, Teams, Private, Shared with me) or by typing its name.
-- **Starred.** Views each person stars for themselves, then the cards and card boards they marked as favorites.
+- **Starred.** Views each person stars for themselves, then the cards and card boards they marked as favorites. Left out for someone with neither.
+- **Everyone, then Private.** Every other view a person can open, in lists by who it's for: open to everyone (with the person's teams' views under it), and private (with views shared with them under it). Names only, sorted by name, narrowed by typing a name.
 
 ## Constraints
 

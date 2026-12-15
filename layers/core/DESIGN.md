@@ -68,8 +68,8 @@ Either way, destructive actions open behind an outlined error button and confirm
 ## Dialogs and feedback
 
 - Creating something starts from an "Add …" button that opens a modal with its fields. No input field sitting next to the create button on the page.
-- A list of things meant for different people (Everyone, a team, only me) is one table with filter chips by audience, sorted by name, not a column per audience; the page's one "New …" button opens the create modal set to the chosen chip's audience.
-- Items declared in code that nobody can change (a built-in view) are listed with the rest and carry a "Built-in" badge in their row and their header. They show no rename, sharing or settings controls; a "Copy" action makes an editable one.
+- A list page of things meant for different people (Everyone, a team, only me) is a list per audience, side by side, rows showing icon and name only, sorted by name. Each list's header has a ghost "+" that opens the create modal already set to that audience; a narrower audience's list (a team, shared with me) sits under its wider one and shows only when it has something.
+- Items declared in code that nobody can change (a built-in view) sit in the list they belong to and carry a "Built-in" badge in their row and their header. They show no rename, sharing or settings controls; a "Copy" action makes an editable one.
 - People on a card or list row are avatars only, never names (`userAvatarProps`), with the name as the tooltip.
 - To show another app's content inside your page (a meeting's tasks), embed that app's own panel without its back button and title, with an "Open in <App>" link. Don't build a second UI for the same data.
 - A modal with a form uses `UModal`'s `title`, `#body` and `#footer`: the title in the header, fields in the body with `space-y-5`, Cancel and the main action at the end of the footer (the submit button points at the form with `form="<id>"`).
