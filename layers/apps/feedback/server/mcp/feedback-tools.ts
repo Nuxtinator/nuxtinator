@@ -91,7 +91,7 @@ const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const
 const POST_TYPES = ['task', 'feature', 'bug', 'artifact', 'feedback'] as const
 
 // post_meta keys that are fields of the item; the rest stay as machine data.
-const META_FIELDS = new Set(['plan', 'testing_results', 'phase'])
+const META_FIELDS = new Set(['plan', 'testing_results', 'what_was_done', 'phase'])
 
 function splitPostMeta(meta: Record<string, unknown>): { fields: RecordsFieldPatch, rest: Record<string, unknown> } {
   const fields: RecordsFieldPatch = {}
@@ -192,6 +192,7 @@ export const listCardsTool = defineMcpTool({
             ...((r.meta ?? {}) as Record<string, unknown>),
             ...(fields.plan ? { plan: fields.plan } : {}),
             ...(fields.testing_results ? { testing_results: fields.testing_results } : {}),
+            ...(fields.what_was_done ? { what_was_done: fields.what_was_done } : {}),
             ...(fields.phase ? { phase: fields.phase } : {}),
             ...(Array.isArray(fields.tags) && fields.tags.length > 0 ? { tags: fields.tags } : {}),
             ...(submission.problem_description ? { problem_description: submission.problem_description } : {}),
@@ -210,7 +211,7 @@ export const listCardsTool = defineMcpTool({
 export const getCardTool = defineMcpTool({
   name: 'feedback_get_card',
   title: 'Read Card',
-  description: 'Read one card in full, as Markdown: its fields, what the person who sent it wrote, the page and device it came from, the conversation with them and the team\'s internal notes (oldest first), the Description, Plan and Testing results, and links to the screenshots and files sent with it or added to it. The person who sent it is not named. The card\'s fields (Description, Plan and Testing results included) and file links also come back as data, with its column, and the whole Markdown as `markdown`. The file links are signed and work for at least 18 hours without signing in; open one to see the picture. feedback_list_cards shows only a summary of each card.',
+  description: 'Read one card in full, as Markdown: its fields, what the person who sent it wrote, the page and device it came from, the conversation with them and the team\'s internal notes (oldest first), the Description, Plan, Testing results and What was done, and links to the screenshots and files sent with it or added to it. The person who sent it is not named. The card\'s fields (Description, Plan, Testing results and What was done included) and file links also come back as data, with its column, and the whole Markdown as `markdown`. The file links are signed and work for at least 18 hours without signing in; open one to see the picture. feedback_list_cards shows only a summary of each card.',
   appId: 'feedback',
   scope: 'feedback.read',
   readOnly: true,
@@ -374,7 +375,7 @@ export const moveCardTool = defineMcpTool({
 export const updateCardTool = defineMcpTool({
   name: 'feedback_update_card',
   title: 'Update Card',
-  description: 'Update a card\'s title, description, priority, or post_meta. Use append_description to add a work log (e.g. the commit hash that resolved it) without overwriting the original text. post_meta_merge shallow-merges keys into the existing post_meta; its plan, testing_results and phase keys set those fields of the card.',
+  description: 'Update a card\'s title, description, priority, or post_meta. Use append_description to add to the description without overwriting the original text. post_meta_merge shallow-merges keys into the existing post_meta; its plan, testing_results, what_was_done and phase keys set those fields of the card. what_was_done is the team\'s record of how the card was resolved (the change, commit, PR or release); only the team sees it.',
   appId: 'feedback',
   scope: 'feedback.write',
   input: z.object({

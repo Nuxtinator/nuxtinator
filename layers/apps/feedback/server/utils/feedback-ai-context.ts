@@ -73,6 +73,7 @@ export interface FeedbackItemData {
   description: string | null
   plan: string | null
   testing_results: string | null
+  what_was_done: string | null
   files: Array<{ name: string, url: string, mime: string }>
   /** The team member who added it; null for what came in through the widget or email. */
   created_by: string | null
@@ -148,7 +149,7 @@ export async function feedbackItemForAi(tx: Tx, ctx: TenantContext, id: string, 
     }
   }
 
-  for (const [key, label] of [['description', 'Description'], ['plan', 'Plan'], ['testing_results', 'Testing results']] as const) {
+  for (const [key, label] of [['description', 'Description'], ['plan', 'Plan'], ['testing_results', 'Testing results'], ['what_was_done', 'What was done']] as const) {
     const text = textField(f[key])
     if (text) lines.push('', `## ${label}`, text)
   }
@@ -189,6 +190,7 @@ export async function feedbackItemForAi(tx: Tx, ctx: TenantContext, id: string, 
       description: textField(f.description),
       plan: textField(f.plan),
       testing_results: textField(f.testing_results),
+      what_was_done: textField(f.what_was_done),
       files: all.map(a => ({ name: a.name, url: a.url, mime: a.mime })),
       created_by: createdBy,
       created_at: record.createdAt.toISOString(),

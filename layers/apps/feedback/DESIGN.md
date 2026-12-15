@@ -172,7 +172,7 @@ Priority (Low neutral, Medium info, High warning, Critical error) and Phase (Bac
 The records detail page with Feedback plugged in (`timelineFirst`, `hideStatusBadge`), the same view a card opens in from the Board. Main column, top to bottom:
 
 1. **Header:** back link naming the project, the title (editable), no status badge; actions, all small outline: **Copy for AI** (clipboard icon), **Move to** (swap icon, chevron) listing every other status, then Share and the delete icon from records.
-2. **The team's text:** Description, Plan and Testing results as stacked rich-text editors once they have text; while empty, small outline "+ Description" / "+ Plan" / "+ Testing results" buttons in one row.
+2. **The team's text:** Description, Plan, Testing results and What was done as stacked rich-text editors once they have text; while empty, small outline "+ Description" / "+ Plan" / "+ Testing results" / "+ What was done" buttons in one row. What was done is the team's record of how the item was resolved; the person who sent it never sees it.
 3. **Conversation** (below).
 4. Created / Updated line in relative times (hidden below `lg`).
 
@@ -222,11 +222,11 @@ The person's avatar colour keys on their submitter id on every card (report and 
 - **Move to with Undo.** Picking a status saves at once and toasts "Moved to <Status>" (success) with an outline Undo action that restores the previous status without a second toast. Moving to Done also fires confetti. Toasts last 3s with a countdown ring on the close button.
 - **Sending a message** toasts "Sent to <name>", plus "Moved to Pending until they reply." when waiting, then refreshes the conversation and sidebar counts.
 - **Keyboard.** Cmd/Ctrl+Enter adds an internal note and sends the submitter's reply box on their page; the team's Reply sends only from its button. Send buttons are disabled while the text is empty.
-- **Copy for AI** puts the item on the clipboard as Markdown (built by `GET /api/feedback/items/:id/ai-context`): title and fields, what they reported, the conversation with notes oldest first, Description / Plan / Testing results, signed file links, an action line chosen by status (Doing by its phase), and the machine data as JSON. The clipboard write starts inside the click (Safari). Toast "Copied for AI".
+- **Copy for AI** puts the item on the clipboard as Markdown (built by `GET /api/feedback/items/:id/ai-context`): title and fields, what they reported, the conversation with notes oldest first, Description / Plan / Testing results / What was done, signed file links, an action line chosen by status (Doing by its phase), and the machine data as JSON. The clipboard write starts inside the click (Safari). Toast "Copied for AI".
 - **Live refresh.** The inbox and sidebar counts reload quietly every 30 seconds while the browser tab is visible, and again on returning to it. Quiet reloads never show a spinner or replace the list with an error.
 - **Opening an item marks it read** and refreshes the sidebar counts.
 - **URL state.** `?view=board` (Inbox is the default, no param), `?tab=pending|in_progress|closed` (Open default), `?q=`, `?type=`, `?assignee=me|none|<userId>`. Changes use `replace`, so Back leaves the project rather than stepping through filters; any URL reopens the same list. `/feedback` opens the project used last, else the first.
-- **Empty as button.** Long-text fields marked `emptyAsButton` (Description, Plan, Testing results) take no space until someone adds one; they sit at the top of the main column, above the conversation.
+- **Empty as button.** Long-text fields marked `emptyAsButton` (Description, Plan, Testing results, What was done) take no space until someone adds one; they sit at the top of the main column, above the conversation.
 - Board view is the views layer's built-in board for the project (status columns), embedded; Feedback adds no board UI of its own.
 
 ## Status vocabulary: team vs submitter

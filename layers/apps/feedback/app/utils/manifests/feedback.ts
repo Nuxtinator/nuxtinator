@@ -91,7 +91,8 @@ export const feedbackManifest = defineRecordType({
     description: { kind: 'rich_text', label: 'Description', emptyAsButton: true, section: 'work', order: 1 },
     plan: { kind: 'rich_text', label: 'Plan', icon: 'i-lucide-list-checks', emptyAsButton: true, section: 'work', order: 2 },
     testing_results: { kind: 'rich_text', label: 'Testing results', icon: 'i-lucide-flask-conical', emptyAsButton: true, section: 'work', order: 3 },
-    attachments: { kind: 'attachments', label: 'Files', icon: 'i-lucide-paperclip', section: 'work', order: 4 }
+    what_was_done: { kind: 'rich_text', label: 'What was done', icon: 'i-lucide-circle-check-big', emptyAsButton: true, section: 'work', order: 4 },
+    attachments: { kind: 'attachments', label: 'Files', icon: 'i-lucide-paperclip', section: 'work', order: 5 }
   },
   card: {
     fields: ['type', 'submitter', 'assignee', 'priority', 'tags', 'attachments']

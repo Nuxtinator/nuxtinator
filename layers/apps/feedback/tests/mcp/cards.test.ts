@@ -128,4 +128,28 @@ describe('MCP feedback card tools', () => {
       files: [expect.objectContaining({ name: 'read-shot.png', mime: 'image/png' })]
     })
   })
+
+  it('records what was done on a card and reads it back', async () => {
+    const user = await createFeedbackUser(sql)
+    const org = await createFeedbackOrg(sql)
+    await addTestMembership(sql, { user_id: user.id, org_id: org.id, roles: ['admin'] })
+    const token = await issueMcpBearer(sql, user.id, ['feedback.read', 'feedback.write'])
+    const project = await callMcpTool(token, 'feedback_create_project', { org: org.slug, name: 'test-feedback-mcp-done' })
+    const projectId = project.structuredContent?.id as string
+    const created = await callMcpTool(token, 'feedback_create_card', { org: org.slug, project_id: projectId, title: 'Fix the footer', column: 'DOING' })
+    const cardId = created.structuredContent?.id as string
+
+    const updated = await callMcpTool(token, 'feedback_update_card', { org: org.slug, card_id: cardId, post_meta_merge: { what_was_done: 'Fixed in abc1234, released in web 1.2.0.' } })
+    expect(updated.isError, updated.content[0]?.text).toBeFalsy()
+
+    const card = await callMcpTool(token, 'feedback_get_card', { org: org.slug, card_id: cardId })
+    expect(card.content[0]!.text).toContain('## What was done\nFixed in abc1234, released in web 1.2.0.')
+    expect(card.structuredContent).toMatchObject({ what_was_done: 'Fixed in abc1234, released in web 1.2.0.' })
+
+    const listed = await callMcpTool(token, 'feedback_list_cards', { org: org.slug, project_id: projectId, column: 'DOING' })
+    const cards = listed.structuredContent?.cards as Array<{ post_meta: Record<string, unknown> }>
+    expect(cards[0]!.post_meta).toMatchObject({ what_was_done: 'Fixed in abc1234, released in web 1.2.0.' })
+    const [item] = await sql<{ meta: Record<string, unknown> }[]>`SELECT meta FROM feedback_items WHERE record_id = ${cardId}`
+    expect(item!.meta).not.toHaveProperty('what_was_done')
+  })
 })
