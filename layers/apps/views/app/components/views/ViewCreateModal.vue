@@ -11,14 +11,14 @@
 // columns. A list may group into sections by a field. A calendar places
 // records by a date field. What the view holds can't change
 // later. On success it navigates straight to the new view. `audience` sets
-// who it starts open to: 'mine' starts private; 'teams' starts on the
-// caller's team (they pick when they have several), or Everyone when they
-// have none.
+// who it starts open to: 'mine' starts private; 'everyone' starts open to
+// Everyone; 'teams' starts on the caller's team (they pick when they have
+// several), or Everyone when they have none.
 import type { RecordsFieldSetting } from '#records/client'
 import type { ViewsLayout, ViewsVisibility } from '../../utils/views-types'
 
 const props = withDefaults(defineProps<{
-  audience?: 'mine' | 'teams'
+  audience?: 'mine' | 'teams' | 'everyone'
 }>(), {
   audience: 'mine'
 })
@@ -130,6 +130,10 @@ watch(open, (v) => {
 watch([open, teamsPending], () => {
   if (!open.value || audienceApplied.value || teamsPending.value) return
   audienceApplied.value = true
+  if (props.audience === 'everyone') {
+    visibility.value = 'org'
+    return
+  }
   if (props.audience !== 'teams') return
   const myTeams = teams.value.filter(t => t.mine && !t.archived)
   if (teamsMode.value === 'teams' && myTeams.length > 0) {

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // Views landing: the views pinned for everyone in the org as panels (their
-// records per status and what's due next), then every view the caller can
-// open in one table, filtered by who it's for, beside the caller's starred
-// views and favorite cards and boards. "Find a view" (or /) filters the table
-// and the starred list. Lists sort by name, so a view stays where people
-// left it.
+// records per status and what's due next), then three columns: the caller's
+// starred views and favorite cards and boards (left out when there are none),
+// the views open to everyone (and to the caller's teams), and the caller's
+// private views (and those shared with them). Lists show names only, sorted by
+// name, so a view stays where people left it. "Find a view" (or /) filters
+// every list.
 import type { ViewSummary } from '../../utils/views-types'
 
 definePageMeta({ middleware: 'auth' })
@@ -14,8 +15,6 @@ const { items: favorites, refresh: refreshFavorites } = useViewsFavorites()
 const { shelf, refresh: refreshShelf, setPinOrder } = useViewsShelf()
 const { types, ensureTypes } = useRecordsTypes()
 const { user } = useAuth()
-const route = useRoute()
-const router = useRouter()
 
 const loaded = ref(false)
 onMounted(async () => {
@@ -89,65 +88,15 @@ function onDrop(event: DragEvent, index: number) {
   setPinOrder(ids)
 }
 
-// --- all views -----------------------------------------------------------------
+// --- groups ------------------------------------------------------------------
 
-type Audience = 'all' | 'everyone' | 'teams' | 'private' | 'shared'
-const AUDIENCES: Array<{ key: Audience, label: string }> = [
-  { key: 'all', label: 'All' },
-  { key: 'everyone', label: 'Everyone' },
-  { key: 'teams', label: 'Teams' },
-  { key: 'private', label: 'Private' },
-  { key: 'shared', label: 'Shared with me' }
-]
-
-function audienceOf(v: ViewSummary): Exclude<Audience, 'all'> {
-  if (v.visibility === 'org') return 'everyone'
-  if (v.visibility === 'teams') return 'teams'
-  return v.builtIn || v.ownerId === myId.value ? 'private' : 'shared'
-}
-
-const audience = computed<Audience>({
-  get: () => {
-    const raw = route.query.show
-    return AUDIENCES.some(a => a.key === raw) ? raw as Audience : 'all'
-  },
-  set: (show) => { router.replace({ query: { ...route.query, show: show === 'all' ? undefined : show } }) }
-})
-
-const counts = computed(() => {
-  const out: Record<Audience, number> = { all: 0, everyone: 0, teams: 0, private: 0, shared: 0 }
-  for (const v of all.value) {
-    out.all++
-    out[audienceOf(v)]++
-  }
-  return out
-})
-const chips = computed(() => AUDIENCES.filter(a => a.key === 'all' || a.key === audience.value || counts.value[a.key] > 0))
-
-type SortKey = 'name' | 'type' | 'layout' | 'owner'
-const sort = ref<{ key: SortKey, dir: 1 | -1 }>({ key: 'name', dir: 1 })
-function sortBy(key: SortKey) {
-  sort.value = sort.value.key === key ? { key, dir: sort.value.dir === 1 ? -1 : 1 } : { key, dir: 1 }
-}
-function sortValue(v: ViewSummary, key: SortKey): string {
-  if (key === 'type') return typeLabel(v.recordTypeKey)
-  if (key === 'layout') return VIEWS_LAYOUT_META[v.layout].label
-  if (key === 'owner') return v.builtIn ? '' : v.ownerName
-  return v.name
-}
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
-
-const rows = computed(() => all.value
-  .filter(v => audience.value === 'all' || audienceOf(v) === audience.value)
-  .filter(matches)
-  .sort((a, b) => sort.value.dir * (collator.compare(sortValue(a, sort.value.key), sortValue(b, sort.value.key)) || collator.compare(a.name, b.name))))
-
-const columns: Array<{ key: SortKey, label: string }> = [
-  { key: 'name', label: 'Name' },
-  { key: 'type', label: 'Type' },
-  { key: 'layout', label: 'Layout' },
-  { key: 'owner', label: 'Owner' }
-]
+const shown = computed(() => all.value.filter(matches).sort((a, b) => collator.compare(a.name, b.name)))
+const everyone = computed(() => shown.value.filter(v => v.visibility === 'org'))
+const teamViews = computed(() => shown.value.filter(v => v.visibility === 'teams'))
+const privateViews = computed(() => shown.value.filter(v => v.visibility === 'private' && (v.builtIn || v.ownerId === myId.value)))
+const sharedWithMe = computed(() => shown.value.filter(v => v.visibility === 'private' && !v.builtIn && v.ownerId !== myId.value))
+const searching = computed(() => q.value.trim() !== '')
 
 // --- starred -------------------------------------------------------------------
 
@@ -158,13 +107,19 @@ const shownFavorites = computed(() => {
   const needle = q.value.trim().toLowerCase()
   return needle ? favorites.value.filter(f => f.name.toLowerCase().includes(needle)) : favorites.value
 })
+const showStarred = computed(() => starred.value.length > 0 || shownFavorites.value.length > 0)
+const nothingFound = computed(() => searching.value && shown.value.length === 0 && !showStarred.value)
 const viewsPath = useViewsPath()
 const { toggleStar } = useViewsShelf()
 
 // --- create --------------------------------------------------------------------
 
 const createOpen = ref(false)
-const createAudience = computed(() => audience.value === 'everyone' || audience.value === 'teams' ? 'teams' : 'mine')
+const createAudience = ref<'mine' | 'teams' | 'everyone'>('mine')
+function openCreate(audience: 'mine' | 'teams' | 'everyone') {
+  createAudience.value = audience
+  createOpen.value = true
+}
 
 useHead({ title: 'Views' })
 </script>
@@ -201,7 +156,7 @@ useHead({ title: 'Views' })
       </UInput>
       <UButton
         icon="i-lucide-plus"
-        @click="createOpen = true"
+        @click="openCreate('mine')"
       >
         New view
       </UButton>
@@ -277,126 +232,31 @@ useHead({ title: 'Views' })
       Pin a view open to Everyone from its ⋯ menu to show it here for the whole org.
     </p>
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] items-start">
-      <UCard :ui="{ header: 'p-0 sm:p-0', body: 'p-0 sm:p-0' }">
-        <template #header>
-          <div class="flex flex-wrap items-center gap-2 px-4 py-3">
-            <h2 class="font-semibold mr-2">
-              All views
-            </h2>
-            <div
-              class="flex flex-wrap gap-1.5"
-              role="group"
-              aria-label="Show views for"
-            >
-              <UButton
-                v-for="a in chips"
-                :key="a.key"
-                size="xs"
-                color="neutral"
-                :variant="audience === a.key ? 'solid' : 'outline'"
-                class="rounded-full"
-                :aria-pressed="audience === a.key"
-                @click="audience = a.key"
-              >
-                {{ a.label }}
-                <span class="opacity-70">{{ counts[a.key] }}</span>
-              </UButton>
-            </div>
-          </div>
-        </template>
-
-        <div role="table">
-          <div
-            class="hidden md:grid grid-cols-[1.25rem_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,.9fr)_minmax(0,1.1fr)_auto] gap-x-3 px-4 py-2 text-xs font-medium text-(--ui-text-dimmed) bg-(--ui-bg-elevated)/40 border-b border-(--ui-border)"
-            role="row"
-          >
-            <span role="columnheader" />
-            <div
-              v-for="c in columns"
-              :key="c.key"
-              role="columnheader"
-              :aria-sort="sort.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'"
-            >
-              <button
-                type="button"
-                class="flex items-center gap-1 text-left hover:text-(--ui-text)"
-                @click="sortBy(c.key)"
-              >
-                {{ c.label }}
-                <UIcon
-                  v-if="sort.key === c.key"
-                  :name="sort.dir === 1 ? 'i-lucide-arrow-up' : 'i-lucide-arrow-down'"
-                  class="size-3"
-                />
-              </button>
-            </div>
-            <span role="columnheader">Who sees it</span>
-            <span
-              class="w-16"
-              role="columnheader"
-            ><span class="sr-only">Actions</span></span>
-          </div>
-
-          <div
-            v-if="!loaded && pending"
-            class="divide-y divide-(--ui-border)"
-          >
-            <div
-              v-for="n in 5"
-              :key="n"
-              class="flex items-center gap-3 px-4 py-3"
-            >
-              <USkeleton class="size-5 rounded" />
-              <USkeleton class="h-4 w-48" />
-            </div>
-          </div>
-          <div
-            v-else-if="rows.length > 0"
-            class="divide-y divide-(--ui-border)"
-          >
-            <ViewsViewTableRow
-              v-for="view in rows"
-              :key="view.id"
-              :view="view"
-              :mine="view.ownerId === myId"
-            />
-          </div>
-          <div
-            v-else-if="!error"
-            class="flex flex-col items-center gap-3 px-4 py-10 text-sm text-(--ui-text-muted)"
-          >
-            <template v-if="q.trim()">
-              No views match “{{ q.trim() }}”.
-              <UButton
-                variant="outline"
-                color="neutral"
-                size="sm"
-                @click="q = ''"
-              >
-                Clear search
-              </UButton>
-            </template>
-            <template v-else>
-              No views here yet.
-              <UButton
-                icon="i-lucide-plus"
-                size="sm"
-                @click="createOpen = true"
-              >
-                New view
-              </UButton>
-            </template>
-          </div>
-        </div>
-      </UCard>
-
+    <div
+      v-if="nothingFound"
+      class="flex flex-col items-center gap-3 py-10 text-sm text-(--ui-text-muted)"
+    >
+      No views match “{{ q.trim() }}”.
+      <UButton
+        variant="outline"
+        color="neutral"
+        size="sm"
+        @click="q = ''"
+      >
+        Clear search
+      </UButton>
+    </div>
+    <div
+      v-else
+      class="grid gap-6 items-start md:grid-cols-2"
+      :class="showStarred ? 'xl:grid-cols-3' : ''"
+    >
       <UCard
-        class="order-first lg:order-none"
-        :ui="{ header: 'px-4 py-3 sm:px-4', body: 'p-0 sm:p-0 py-1 sm:py-1' }"
+        v-if="showStarred"
+        :ui="{ header: 'px-4 py-2.5 sm:px-4', body: 'p-0 sm:p-0 py-1 sm:py-1' }"
       >
         <template #header>
-          <h2 class="flex items-center gap-2 font-semibold">
+          <h2 class="flex items-center gap-2 h-8 font-semibold">
             <UIcon
               name="i-lucide-star"
               class="size-4 text-(--ui-text-muted)"
@@ -435,18 +295,6 @@ useHead({ title: 'Views' })
             </UTooltip>
           </li>
         </ul>
-        <p
-          v-else-if="!q.trim()"
-          class="px-4 py-3 text-sm text-(--ui-text-muted)"
-        >
-          Star a view to keep it here.
-        </p>
-        <p
-          v-else-if="shownFavorites.length === 0"
-          class="px-4 py-3 text-sm text-(--ui-text-muted)"
-        >
-          No starred views match.
-        </p>
 
         <template v-if="shownFavorites.length > 0">
           <h3 class="px-4 pt-3 pb-1 text-xs font-medium text-(--ui-text-dimmed)">
@@ -462,6 +310,52 @@ useHead({ title: 'Views' })
           </ul>
         </template>
       </UCard>
+
+      <div
+        v-if="!searching || everyone.length + teamViews.length > 0"
+        class="space-y-6"
+      >
+        <ViewsViewGroup
+          v-if="!searching || everyone.length > 0"
+          title="Everyone"
+          icon="i-lucide-users"
+          :views="everyone"
+          :loading="!loaded"
+          add-label="New view for everyone"
+          empty="No views open to everyone yet."
+          @add="openCreate('everyone')"
+        />
+        <ViewsViewGroup
+          v-if="teamViews.length > 0"
+          title="Teams"
+          icon="i-lucide-users-round"
+          :views="teamViews"
+          add-label="New view for a team"
+          @add="openCreate('teams')"
+        />
+      </div>
+
+      <div
+        v-if="!searching || privateViews.length + sharedWithMe.length > 0"
+        class="space-y-6"
+      >
+        <ViewsViewGroup
+          v-if="!searching || privateViews.length > 0"
+          title="Private"
+          icon="i-lucide-lock"
+          :views="privateViews"
+          :loading="!loaded"
+          add-label="New private view"
+          empty="No private views yet."
+          @add="openCreate('mine')"
+        />
+        <ViewsViewGroup
+          v-if="sharedWithMe.length > 0"
+          title="Shared with me"
+          icon="i-lucide-link"
+          :views="sharedWithMe"
+        />
+      </div>
     </div>
 
     <ViewsViewCreateModal
