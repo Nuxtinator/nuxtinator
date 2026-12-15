@@ -675,11 +675,17 @@ async function applyUserRefsOp(
 
 async function applyConnectionsOp(
   tx: Tx,
+  ctx: TenantContext,
   typeKey: string,
   recordId: string,
   def: RecordsFieldSetting,
   list: ParsedList
 ): Promise<void> {
+  if (def.pair) await assertPairTargetsSeen(tx, ctx, recordId, def, list)
+  if (def.pair === 'mirror' && def.reverseKey) {
+    await applyMirrorOp(tx, recordId, def.reverseKey, list)
+    return
+  }
   // Rows surfaced in reverse under this field belong to the other side —
   // deletes must reach them too, or the UI could never remove them.
   const reverseSources = recordsConnectionReverseKeys(typeKey, def)
@@ -726,6 +732,66 @@ async function applyConnectionsOp(
     })))
     .onConflict(oc => oc.doNothing())
     .execute()
+}
+
+// A two-way pair stores each link once, from the primary's record, so a
+// mirror's links are rows from the linked record keyed by the primary.
+async function applyMirrorOp(tx: Tx, recordId: string, primaryKey: string, list: ParsedList): Promise<void> {
+  if (list.force) {
+    await tx
+      .deleteFrom('records_connections')
+      .where('to_record_id', '=', recordId)
+      .where('field_key', '=', primaryKey)
+      .execute()
+  } else {
+    const removeIds = list.items.filter(i => i.delete).map(i => String(i.value))
+    if (removeIds.length > 0) {
+      await tx
+        .deleteFrom('records_connections')
+        .where('to_record_id', '=', recordId)
+        .where('field_key', '=', primaryKey)
+        .where('from_record_id', 'in', removeIds)
+        .execute()
+    }
+  }
+  const adds = [...new Set(list.items.filter(i => !i.delete).map(i => String(i.value)))]
+  if (adds.length === 0) return
+  await tx
+    .insertInto('records_connections')
+    .values(adds.map(fromId => ({
+      from_record_id: fromId,
+      field_key: primaryKey,
+      to_record_id: recordId
+    })))
+    .onConflict(oc => oc.doNothing())
+    .execute()
+}
+
+// A two-way link shows on the linked record too, so a new one may only name
+// a record the caller can see. Links the record already holds are left
+// alone, so a full-list edit keeps the ones the caller can't see.
+async function assertPairTargetsSeen(
+  tx: Tx,
+  ctx: TenantContext,
+  recordId: string,
+  def: RecordsFieldSetting,
+  list: ParsedList
+): Promise<void> {
+  const ids = [...new Set(list.items.filter(i => !i.delete).map(i => String(i.value)))]
+  if (ids.length === 0) return
+  const held = def.pair === 'mirror'
+    ? await tx.selectFrom('records_connections').select('from_record_id as id')
+        .where('to_record_id', '=', recordId).where('field_key', '=', def.reverseKey!).where('from_record_id', 'in', ids).execute()
+    : await tx.selectFrom('records_connections').select('to_record_id as id')
+        .where('from_record_id', '=', recordId).where('field_key', '=', def.key).where('to_record_id', 'in', ids).execute()
+  const heldIds = new Set(held.map(r => r.id))
+  const fresh = ids.filter(id => !heldIds.has(id))
+  if (fresh.length === 0) return
+  const visible = await visibleRecordIds(tx, ctx, fresh)
+  const unseen = fresh.find(id => !visible.has(id))
+  if (unseen) {
+    throw createError({ statusCode: 400, statusMessage: `${def.key}: no ${def.target} record with id ${unseen}` })
+  }
 }
 
 // Removals first, then the merge, so a key that is both nulled and re-set in
@@ -1098,7 +1164,7 @@ export async function applyFieldPatch(
         if (hierarchy && def.hierarchy) {
           moves.push(...await applyHierarchyOp(tx, ctx, hierarchy, id, def, list, isCreate))
         } else {
-          await applyConnectionsOp(tx, typeKey, id, def, list)
+          await applyConnectionsOp(tx, ctx, typeKey, id, def, list)
         }
         break
       case 'channels':

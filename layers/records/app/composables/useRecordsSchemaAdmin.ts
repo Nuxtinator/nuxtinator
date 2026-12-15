@@ -59,6 +59,8 @@ export interface RecordsUpdateFieldPatch {
   options?: Record<string, RecordsFieldOption | null>
   /** Option keys in display order; null reverts to the code order. */
   optionOrder?: string[] | null
+  /** A one-way custom connection: makes it two-way, adding this field to the target type. */
+  reverse?: { label: string, key?: string }
 }
 
 /** Kinds admins may create, with picker labels (mirrors the server whitelist). */

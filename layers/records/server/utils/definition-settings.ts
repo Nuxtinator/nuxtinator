@@ -226,6 +226,12 @@ export interface RecordsFieldSetting {
   reverseKey?: string
   /** connection: the parent or children side of a hierarchy the type takes part in. */
   hierarchy?: 'parent' | 'children'
+  /**
+   * connection: one half of a two-way link with no hierarchy (custom fields
+   * only). The primary stores every link; the mirror, on the target type,
+   * shows the primary's links from the other side and writes them as the primary's.
+   */
+  pair?: 'primary' | 'mirror'
   channelType?: string
   /** communication_channel: the field holds at most one address (code-declared only). */
   single?: boolean
@@ -339,7 +345,8 @@ function mergeOrphanField(row: RecordFieldRow): RecordsFieldSetting {
   // Custom fields never promote to record columns, so storage is clamped to
   // entries or jsonb — except connection, whose target type is
   // kept in config and whose edges are forward-only unless it is one side of
-  // a hierarchy pair (config.hierarchy with config.reverseKey), attachments, whose files
+  // a hierarchy pair (config.hierarchy with config.reverseKey) or of a
+  // two-way pair (config.pair with config.reverseKey), attachments, whose files
   // live in their own table, user_select, a multi-person field in user refs
   // that lets the people it names see the record, and communication_channel,
   // whose one definition input (the channel type, kept in config by the
@@ -361,7 +368,7 @@ function mergeOrphanField(row: RecordFieldRow): RecordsFieldSetting {
     options: mergeOptions(undefined, row.config),
     channelType: typeof row.config.channelType === 'string' ? row.config.channelType : undefined,
     target: typeof row.config.target === 'string' ? row.config.target : undefined,
-    ...(kind === 'connection' ? customHierarchyOf(row.config) : {}),
+    ...(kind === 'connection' ? customPairOf(row.config) : {}),
     multiple: kind === 'connection' || people ? true : undefined,
     grantsAccess: people ? true : undefined,
     searchable: custom ? searchableOf({ kind }, row.searchable_override) : false,
@@ -376,13 +383,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-// A custom connection's side of a hierarchy pair: config.hierarchy, with the
-// key of its pair on the target type in config.reverseKey.
-function customHierarchyOf(config: Record<string, unknown>): Pick<RecordsFieldSetting, 'hierarchy' | 'reverseKey'> {
-  const side = config.hierarchy
+// A custom connection's side of a hierarchy pair (config.hierarchy) or of a
+// two-way pair (config.pair), with the key of its other half on the target
+// type in config.reverseKey.
+function customPairOf(config: Record<string, unknown>): Pick<RecordsFieldSetting, 'hierarchy' | 'pair' | 'reverseKey'> {
   const reverseKey = config.reverseKey
-  if ((side !== 'parent' && side !== 'children') || typeof reverseKey !== 'string' || reverseKey === '') return {}
-  return { hierarchy: side, reverseKey }
+  if (typeof reverseKey !== 'string' || reverseKey === '') return {}
+  const side = config.hierarchy
+  if (side === 'parent' || side === 'children') return { hierarchy: side, reverseKey }
+  const pair = config.pair
+  if (pair === 'primary' || pair === 'mirror') return { pair, reverseKey }
+  return {}
 }
 
 // The name column is intrinsic to every record type — the create pipeline
@@ -522,12 +533,13 @@ export async function recordsAncestorTypes(tx: DbClient, typeKey: string): Promi
 
 // Field keys whose connection rows surface in reverse under `def` of
 // `typeKey` records: every code field declared with `target: typeKey,
-// reverseKey: def.key`, and the pair of a custom field that names what sits
-// under a record (those rows are written from the child). Connection rows store
+// reverseKey: def.key`, the pair of a custom field that names what sits
+// under a record (those rows are written from the child), and the primary of
+// a two-way pair's mirror (those rows are written as the primary's). Connection rows store
 // only the writing side's field_key, so a key shared by two types pointing at
 // different targets would be ambiguous — field keys are expected to be
 // distinct across connection vocabularies.
-export function recordsConnectionReverseKeys(typeKey: string, def: Pick<RecordsFieldSetting, 'key' | 'custom' | 'reverseKey' | 'hierarchy'>): string[] {
+export function recordsConnectionReverseKeys(typeKey: string, def: Pick<RecordsFieldSetting, 'key' | 'custom' | 'reverseKey' | 'hierarchy' | 'pair'>): string[] {
   const sources = new Set<string>()
   for (const manifest of getRegisteredRecordTypes()) {
     for (const [key, field] of Object.entries(manifest.fields)) {
@@ -536,7 +548,7 @@ export function recordsConnectionReverseKeys(typeKey: string, def: Pick<RecordsF
       }
     }
   }
-  if (def.custom && def.reverseKey && def.hierarchy !== 'parent') sources.add(def.reverseKey)
+  if (def.custom && def.reverseKey && def.hierarchy !== 'parent' && def.pair !== 'primary') sources.add(def.reverseKey)
   return [...sources]
 }
 

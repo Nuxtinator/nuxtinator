@@ -6,7 +6,8 @@
 // (connection requires a target record type, communication_channel a
 // channelType from the merged catalog), plus the admin-creatable kinds other
 // layers register, whose `settings` their layer checks. A connection with `nesting` makes the
-// link a hierarchy and creates its other half on the target type. Returns { field } in the same shape as
+// link a hierarchy and creates its other half on the target type; one with `reverse` makes it
+// two-way and creates the field showing its links on the target type. Returns { field } in the same shape as
 // GET /api/records/schema/types/:type/fields entries. 409 on key collision with
 // a manifest or existing custom field. Permission: records.schema.manage.
 
@@ -42,6 +43,11 @@ const Body = z.object({
   target: z.string().trim().min(1).max(41).optional(),
   // connection only: 'children' = the linked records sit under this type's, 'parent' = the reverse.
   nesting: z.enum(['parent', 'children']).optional(),
+  // connection only, without nesting: the field added to the target type to show the links there.
+  reverse: z.object({
+    label: z.string().trim().min(1).max(80),
+    key: z.string().regex(RECORDS_SCHEMA_SLUG_RE, 'Must be a slug: [a-z][a-z0-9_]{1,40}').optional()
+  }).strict().optional(),
   // A registered kind's extra definition inputs.
   settings: z.record(z.string(), z.unknown()).optional()
 })
@@ -73,6 +79,7 @@ export default defineEventHandler(async (event) => {
         single: field.single ?? false,
         target: field.target ?? null,
         hierarchy: field.hierarchy ?? null,
+        pair: field.pair ?? null,
         reverseKey: field.reverseKey ?? null,
         source: field.source ?? null,
         multiple: field.multiple ?? false,

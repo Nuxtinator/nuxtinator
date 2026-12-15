@@ -365,6 +365,18 @@ export async function getViewsGroupValues(
     return out
   }
 
+  // A two-way mirror's links are stored as its primary's, from the linked record.
+  if (field.storage === 'connections' && field.pair === 'mirror' && field.reverseKey) {
+    const rows = await tx
+      .selectFrom('records_connections')
+      .select(['from_record_id', 'to_record_id'])
+      .where('to_record_id', 'in', ids)
+      .where('field_key', '=', field.reverseKey)
+      .execute()
+    for (const row of rows) out.get(row.to_record_id)!.push(row.from_record_id)
+    return out
+  }
+
   // Forward edges only: a board groups by what the record points at.
   if (field.storage === 'connections') {
     const rows = await tx

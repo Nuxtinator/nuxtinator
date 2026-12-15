@@ -8,11 +8,14 @@
 // through their own format and components; a kind whose layer isn't loaded
 // shows its stored value read-only.
 
-import type { Component } from 'vue'
+import type { Component, InjectionKey, Ref } from 'vue'
 import { getRecordsFieldKind, getRecordsFieldKindComponents, isRecordsLayerFieldKind } from '#records'
 import type { RecordsAttachmentValue, RecordsBuiltinFieldKind, RecordsFieldKind, RecordsFieldOption, RecordsLinkValue, RecordsRefValue } from '#records'
 import { recordsStripColorMarks } from '#records/editor'
 import type { RecordsFilterExtraOp } from '../../client/filters'
+
+/** The record type the schema builder's field editor is editing, for its kind settings components. */
+export const RECORDS_FIELD_EDITOR_TYPE: InjectionKey<Ref<string>> = Symbol('records-field-editor-type')
 
 /** A merged field definition as served by GET /api/records/schema/types/:type/fields. */
 export interface RecordsFieldSetting {
@@ -33,6 +36,8 @@ export interface RecordsFieldSetting {
   target: string | null
   /** connection: the parent or children side of a hierarchy the type takes part in. */
   hierarchy?: 'parent' | 'children' | null
+  /** connection: one half of a two-way link; the mirror shows the primary's links from the target type. */
+  pair?: 'primary' | 'mirror' | null
   /** connection: the key of its pair on the target type, when it has one. */
   reverseKey?: string | null
   /** ref: the registered ref source its ids belong to. */
