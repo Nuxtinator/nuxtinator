@@ -85,9 +85,9 @@ Theme tokens live in [layers/core/app/assets/css/main.css](../layers/core/app/as
 
 ## Lists by audience
 
-- **Things meant for different people (Everyone, a team, only me) are one table with filter chips by audience, sorted by name, and one "New …" button set to the chosen chip's audience.** Code-declared items sit in the same table with a "Built-in" badge. First seen on the views landing page.
-  - A column per audience (Teams / Mine, each with a "+") was rejected: rows sorted by recent edits drifted, a column couldn't say which team a row was for without hovering, and on a phone the second column started below the first one's rows.
-  - A separate "Built-in" row above the columns was dropped with them.
+- **Things meant for different people (Everyone, a team, only me) are a list per audience, side by side, with a "+" in each list's header that opens the create modal set to that audience.** Rows show the item's icon and name only, sorted by name; actions appear on hover. A list for a narrower audience (a team, shared with me) sits under its wider one and shows only when it has something. Code-declared items sit in the list they belong to with a "Built-in" badge. First seen on the views landing page.
+  - One table of every item with chips by audience and columns for type, owner and who sees it was rejected: it mixed every audience in one list, and the columns repeated what people didn't need.
+  - Rows sorted by recent edits were rejected: the most-used items drifted.
 
 ## Settings pages
 
