@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nuxtinator: build Nuxt apps from layers</title>
+<meta name="description" content="Nuxtinator: Own a small Nuxt app. Pull sign-in, admin, organizations, email and ready-made apps into it from versioned layers, and bump a version to upgrade.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@400;500;600;700&family=Space+Grotesk:wght@700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#layers">Skip to the layers</a>
+<header class="top">
+  <a class="brand" href="#top" aria-label="Nuxtinator home"><img src="logo.svg" alt="" width="30" height="30">Nuxtinator</a>
+  <nav aria-label="Main">
+    <a href="#layers">Layers</a>
+    <a href="#start">Start a project</a>
+    <a href="https://github.com/Nuxtinator/nuxtinator/blob/master/documentation/layers.md">Docs</a>
+    <a href="https://github.com/Nuxtinator/nuxtinator">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="pitch">
+      <h1>Your app is<br>the <em>top layer.</em></h1>
+      <p>Own a small Nuxt app. Pull sign-in, admin, organizations, email and ready-made apps into it from versioned layers, and bump a version to upgrade.</p>
+    </div>
+    <div class="order">
+      <p class="k">Paste into Claude Code, in an empty folder</p>
+      <code class="prompt">Read https:/<wbr>/<wbr>raw.githubusercontent.com/<wbr>Nuxtinator/<wbr>nuxtinator/<wbr>master/<wbr>README.md and follow its assembly instructions to scaffold a new Nuxt app.</code>
+      <div class="order-actions">
+        <button class="btn" type="button" data-copy>Copy the starter prompt</button>
+        <a class="ghost" href="#start">How it works →</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="stack" aria-label="The layer stack">
+    <div class="level host" style="--i:0">
+      <div class="slot"><div class="slab"><b>your app</b></div></div>
+      <div class="label"><h2>A small Nuxt app you own</h2>
+        <p class="tag">host · yours</p>
+        <p>Config, branding and the pages only your project has. Everything under it comes from layers.</p></div>
+    </div>
+    <div class="level apps" style="--i:1">
+      <div class="slot"><div class="slab"><div class="tiles"><a class="tile" href="#layer-messages" data-layer="messages" aria-label="messages" aria-describedby="pitch-messages"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></svg></a><a class="tile" href="#layer-videos" data-layer="videos" aria-label="videos" aria-describedby="pitch-videos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="m16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect width="14" height="12" x="2" y="6" rx="2"/></g></svg></a><a class="tile" href="#layer-files" data-layer="files" aria-label="files" aria-describedby="pitch-files"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></a><a class="tile" href="#layer-feedback" data-layer="feedback" aria-label="feedback" aria-describedby="pitch-feedback"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M6 14a12 12 0 0 0 2.4 7.2a2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14M8 6v8"/></g></svg></a><a class="tile" href="#layer-views" data-layer="views" aria-label="views" aria-describedby="pitch-views"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v14m7-14v8m7-8v18"/></svg></a><a class="tile" href="#layer-crm" data-layer="crm" aria-label="crm" aria-describedby="pitch-crm"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M16 2v2M7 21v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2M8 2v2"/><circle cx="12" cy="10" r="3"/><rect width="18" height="18" x="3" y="3" rx="2"/></g></svg></a><a class="tile" href="#layer-inbox" data-layer="inbox" aria-label="inbox" aria-describedby="pitch-inbox"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg></a><a class="tile" href="#layer-context" data-layer="context" aria-label="context" aria-describedby="pitch-context"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v16m8.001-2A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2a5 5 0 0 1 4-2z"/></svg></a><a class="tile" href="#layer-helpinator" data-layer="helpinator" aria-label="helpinator" aria-describedby="pitch-helpinator"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2m16 0h2m-7-1v2m-6-2v2"/></g></svg></a><a class="tile" href="#layer-list-of-100" data-layer="list-of-100" aria-label="list-of-100" aria-describedby="pitch-list-of-100"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></g></svg></a></div></div></div>
+      <div class="label"><h2>Ready-made apps</h2>
+        <p class="tag">apps · optional · 10</p>
+        <p class="names"><span class="nm"><a href="#layer-messages" data-layer="messages">messages</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-videos" data-layer="videos">videos</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-files" data-layer="files">files</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-feedback" data-layer="feedback">feedback</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-views" data-layer="views">views</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-crm" data-layer="crm">crm</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-inbox" data-layer="inbox">inbox</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-context" data-layer="context">context</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-helpinator" data-layer="helpinator">helpinator</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-list-of-100" data-layer="list-of-100">list-of-100</a></span></p></div>
+    </div>
+    <div class="level platform" style="--i:2">
+      <div class="slot"><div class="slab"><div class="tiles"><a class="tile" href="#layer-tenancy" data-layer="tenancy" aria-label="tenancy" aria-describedby="pitch-tenancy"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 12h4m-4-4h4m0 13v-3a2 2 0 0 0-4 0v3"/><path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"/><path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/></g></svg></a><a class="tile" href="#layer-social-auth" data-layer="social-auth" aria-label="social-auth" aria-describedby="pitch-social-auth"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></g></svg></a><a class="tile" href="#layer-oauth" data-layer="oauth" aria-label="oauth" aria-describedby="pitch-oauth"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12l2 2l4-4"/></g></svg></a><a class="tile" href="#layer-mcp" data-layer="mcp" aria-label="mcp" aria-describedby="pitch-mcp"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 22v-5m3-9V2m2 6a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1zM9 8V2"/></svg></a><a class="tile" href="#layer-ai" data-layer="ai" aria-label="ai" aria-describedby="pitch-ai"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4m2-2h-4"/><circle cx="4" cy="20" r="2"/></g></svg></a><a class="tile" href="#layer-records" data-layer="records" aria-label="records" aria-describedby="pitch-records"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></g></svg></a><a class="tile" href="#layer-dev" data-layer="dev" aria-label="dev" aria-describedby="pitch-dev"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2M6.453 15h11.094M8.5 2h7"/></svg></a></div></div></div>
+      <div class="label"><h2>What apps stand on</h2>
+        <p class="tag">platform · optional · 7</p>
+        <p class="names"><span class="nm"><a href="#layer-tenancy" data-layer="tenancy">tenancy</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-social-auth" data-layer="social-auth">social-auth</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-oauth" data-layer="oauth">oauth</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-mcp" data-layer="mcp">mcp</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-ai" data-layer="ai">ai</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-records" data-layer="records">records</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-dev" data-layer="dev">dev</a></span></p></div>
+    </div>
+    <div class="level foundation" style="--i:3">
+      <div class="slot"><div class="slab"><div class="tiles"><a class="tile" href="#layer-core" data-layer="core" aria-label="core" aria-describedby="pitch-core"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 20v2m0-20v2m5 16v2m0-20v2M2 12h2m-2 5h2M2 7h2m16 5h2m-2 5h2M20 7h2M7 20v2M7 2v2"/><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="8" height="8" x="8" y="8" rx="1"/></g></svg></a><a class="tile" href="#layer-mail" data-layer="mail" aria-label="mail" aria-describedby="pitch-mail"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="m22 7l-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect width="20" height="16" x="2" y="4" rx="2"/></g></svg></a></div></div></div>
+      <div class="label"><h2>Sign-in, admin and email</h2>
+        <p class="tag">foundation · always on · 2</p>
+        <p class="names"><span class="nm"><a href="#layer-core" data-layer="core">core</a><span aria-hidden="true"> ·</span></span> <span class="nm"><a href="#layer-mail" data-layer="mail">mail</a></span></p></div>
+    </div>
+    <aside class="callout" aria-hidden="true">
+      <p class="hint">Point at a tile to see what that layer does.</p>
+    </aside>
+  </section>
+
+  <section id="layers" class="catalogue" aria-labelledby="layers-title">
+    <div class="section-head">
+      <h2 id="layers-title">Every layer</h2>
+      <p>19 layers. Core and mail are in every project; the rest are yours to pick. An app brings the layers it stands on with it.</p>
+    </div>
+    <div class="cols">
+      <div class="col foundation">
+        <h3 class="col-title">Foundation · Always on</h3>
+        <article class="it" id="layer-core" data-version="5.7.0" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 20v2m0-20v2m5 16v2m0-20v2M2 12h2m-2 5h2M2 7h2m16 5h2m-2 5h2M20 7h2M7 20v2M7 2v2"/><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="8" height="8" x="8" y="8" rx="1"/></g></svg>
+          <div>
+            <h4 class="it-name">core <span class="ver">5.7.0</span></h4>
+            <p class="it-pitch" id="pitch-core">Sign-in, admin, roles and permissions, the app launcher and the database migrations every project runs on.</p>
+          </div>
+        </article>
+        <article class="it" id="layer-mail" data-version="1.3.0" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="m22 7l-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect width="20" height="16" x="2" y="4" rx="2"/></g></svg>
+          <div>
+            <h4 class="it-name">mail <span class="ver">1.3.0</span></h4>
+            <p class="it-pitch" id="pitch-mail">Sends and receives email through Mailgun, SES, SendGrid or Cloudflare, with bounces and unsubscribes handled.</p>
+          </div>
+        </article>
+      </div>
+      <div class="col platform">
+        <h3 class="col-title">Platform · Optional</h3>
+        <article class="it" id="layer-tenancy" data-version="4.4.1" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 12h4m-4-4h4m0 13v-3a2 2 0 0 0-4 0v3"/><path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"/><path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/></g></svg>
+          <div>
+            <h4 class="it-name">tenancy <span class="ver">4.4.1</span></h4>
+            <p class="it-pitch" id="pitch-tenancy">Many organizations in one app, each with its own members, apps and data kept apart.</p>
+          </div>
+        </article>
+        <article class="it" id="layer-social-auth" data-version="0.6.0" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></g></svg>
+          <div>
+            <h4 class="it-name">social-auth <span class="ver">0.6.0</span></h4>
+            <p class="it-pitch" id="pitch-social-auth">Sign in with Google and Apple, on the web and in native apps.</p>
+          </div>
+        </article>
+        <article class="it" id="layer-oauth" data-version="1.6.0" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12l2 2l4-4"/></g></svg>
+          <div>
+            <h4 class="it-name">oauth <span class="ver">1.6.0</span></h4>
+            <p class="it-pitch" id="pitch-oauth">Lets other apps connect on a person’s behalf with OAuth 2.1 tokens.</p>
+          </div>
+        </article>
+        <article class="it" id="layer-mcp" data-version="2.1.0" data-brings="oauth">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 22v-5m3-9V2m2 6a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1zM9 8V2"/></svg>
+          <div>
+            <h4 class="it-name">mcp <span class="ver">2.1.0</span></h4>
+            <p class="it-pitch" id="pitch-mcp">Opens your app to AI assistants as an MCP server.</p>
+            <p class="it-needs">Brings oauth</p>
+          </div>
+        </article>
+        <article class="it" id="layer-ai" data-version="0.11.2" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4m2-2h-4"/><circle cx="4" cy="20" r="2"/></g></svg>
+          <div>
+            <h4 class="it-name">ai <span class="ver">0.11.2</span></h4>
+            <p class="it-pitch" id="pitch-ai">One AI backend every layer can use: OpenRouter, Tinfoil, OpenAI or Anthropic.</p>
+          </div>
+        </article>
+        <article class="it" id="layer-records" data-version="0.21.0" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></g></svg>
+          <div>
+            <h4 class="it-name">records <span class="ver">0.21.0</span></h4>
+            <p class="it-pitch" id="pitch-records">Your own record types and fields, with lists, sharing, comments and history.</p>
+          </div>
+        </article>
+        <article class="it" id="layer-dev" data-version="1.1.3" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2M6.453 15h11.094M8.5 2h7"/></svg>
+          <div>
+            <h4 class="it-name">dev <span class="ver">1.1.3</span></h4>
+            <p class="it-pitch" id="pitch-dev">A kitchen page of every interface part, for building and testing.</p>
+          </div>
+        </article>
+      </div>
+      <div class="col apps">
+        <h3 class="col-title">Apps · Optional</h3>
+        <article class="it" id="layer-messages" data-version="1.3.0" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></svg>
+          <div>
+            <h4 class="it-name">messages <span class="ver">1.3.0</span></h4>
+            <p class="it-pitch" id="pitch-messages">Team channels, direct messages, comments and reactions.</p>
+          </div>
+        </article>
+        <article class="it" id="layer-videos" data-version="1.4.0" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="m16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect width="14" height="12" x="2" y="6" rx="2"/></g></svg>
+          <div>
+            <h4 class="it-name">videos <span class="ver">1.4.0</span></h4>
+            <p class="it-pitch" id="pitch-videos">Record your screen or camera and share the video.</p>
+          </div>
+        </article>
+        <article class="it" id="layer-files" data-version="1.8.0" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+          <div>
+            <h4 class="it-name">files <span class="ver">1.8.0</span></h4>
+            <p class="it-pitch" id="pitch-files">Upload files, write docs, publish small sites and share them by link.</p>
+          </div>
+        </article>
+        <article class="it" id="layer-feedback" data-version="2.10.0" data-brings="records, views">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M6 14a12 12 0 0 0 2.4 7.2a2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14M8 6v8"/></g></svg>
+          <div>
+            <h4 class="it-name">feedback <span class="ver">2.10.0</span></h4>
+            <p class="it-pitch" id="pitch-feedback">A feedback button for any website that drops bug reports and ideas on a board.</p>
+            <p class="it-needs">Brings records, views</p>
+          </div>
+        </article>
+        <article class="it" id="layer-views" data-version="0.15.0" data-brings="records">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v14m7-14v8m7-8v18"/></svg>
+          <div>
+            <h4 class="it-name">views <span class="ver">0.15.0</span></h4>
+            <p class="it-pitch" id="pitch-views">Boards, lists and tables over any record type, private or shared.</p>
+            <p class="it-needs">Brings records</p>
+          </div>
+        </article>
+        <article class="it" id="layer-crm" data-version="0.8.1" data-brings="records">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M16 2v2M7 21v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2M8 2v2"/><circle cx="12" cy="10" r="3"/><rect width="18" height="18" x="3" y="3" rx="2"/></g></svg>
+          <div>
+            <h4 class="it-name">crm <span class="ver">0.8.1</span></h4>
+            <p class="it-pitch" id="pitch-crm">Contacts with email and phone channels, consent and suppression.</p>
+            <p class="it-needs">Brings records</p>
+          </div>
+        </article>
+        <article class="it" id="layer-inbox" data-version="1.2.0" data-brings="crm, records">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+          <div>
+            <h4 class="it-name">inbox <span class="ver">1.2.0</span></h4>
+            <p class="it-pitch" id="pitch-inbox">A shared email inbox your team triages and answers together.</p>
+            <p class="it-needs">Brings crm, records</p>
+          </div>
+        </article>
+        <article class="it" id="layer-context" data-version="1.15.0" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v16m8.001-2A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2a5 5 0 0 1 4-2z"/></svg>
+          <div>
+            <h4 class="it-name">context <span class="ver">1.15.0</span></h4>
+            <p class="it-pitch" id="pitch-context">Portfolios that describe your organization, written by your team and read by AI assistants.</p>
+          </div>
+        </article>
+        <article class="it" id="layer-helpinator" data-version="0.8.0" data-brings="ai, context">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2m16 0h2m-7-1v2m-6-2v2"/></g></svg>
+          <div>
+            <h4 class="it-name">helpinator <span class="ver">0.8.0</span></h4>
+            <p class="it-pitch" id="pitch-helpinator">An AI help chat for your website that answers from your own pages.</p>
+            <p class="it-needs">Brings ai, context</p>
+          </div>
+        </article>
+        <article class="it" id="layer-list-of-100" data-version="1.2.0" data-brings="">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></g></svg>
+          <div>
+            <h4 class="it-name">list-of-100 <span class="ver">1.2.0</span></h4>
+            <p class="it-pitch" id="pitch-list-of-100">Steward the 100 relationships God has put in your life.</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="start" class="start" aria-labelledby="start-title">
+    <div class="section-head">
+      <h2 id="start-title">Start a project</h2>
+      <p>Nuxtinator projects are put together by Claude Code from the repository’s own instructions.</p>
+    </div>
+    <ol class="steps">
+      <li><b>Ask</b><p>Open Claude Code in an empty folder and paste the prompt. Name the layers you want, or let it ask you.</p></li>
+      <li><b>Assemble</b><p>It confirms the list, adds what each layer needs, fetches them, and writes an env file with only their settings.</p></li>
+      <li><b>Run</b><p>Fill in the env file, then <code>bun run setup</code> and <code>bun run dev</code>. Upgrading a layer later is a version bump.</p></li>
+    </ol>
+    <div class="prompts">
+      <div class="prompt-card">
+        <p class="k">The prompt</p>
+        <code class="prompt">Read https:/<wbr>/<wbr>raw.githubusercontent.com/<wbr>Nuxtinator/<wbr>nuxtinator/<wbr>master/<wbr>README.md and follow its assembly instructions to scaffold a new Nuxt app.</code>
+        <button class="btn" type="button" data-copy>Copy the starter prompt</button>
+      </div>
+      <div class="prompt-card soft">
+        <p class="k">Then, optionally, say what you need</p>
+        <code class="prompt">I want multi-tenant orgs, a shared inbox with contacts, OAuth and MCP, and the messages and files apps.</code>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span class="brand small"><img src="logo.svg" alt="" width="22" height="22">Nuxtinator</span>
+  <a href="https://github.com/Nuxtinator/nuxtinator">Source on GitHub</a>
+  <a href="https://github.com/Nuxtinator/nuxtinator#readme">README</a>
+  <a href="https://github.com/Nuxtinator/nuxtinator/blob/master/documentation/layers.md">Writing a layer</a>
+</footer>
+
+<script>
+const prompt = "Read https://raw.githubusercontent.com/Nuxtinator/nuxtinator/master/README.md and follow its assembly instructions to scaffold a new Nuxt app."
+for (const b of document.querySelectorAll('[data-copy]')) {
+  const label = b.textContent
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(prompt) } catch { return }
+    b.textContent = 'Copied'
+    b.classList.add('done')
+    setTimeout(() => { b.textContent = label; b.classList.remove('done') }, 2000)
+  })
+}
+const callout = document.querySelector('.callout')
+let lit = []
+function show(el) {
+  const id = el.dataset.layer
+  for (const x of lit) x.classList.remove('lit')
+  lit = [...document.querySelectorAll(`[data-layer="${id}"]`)]
+  for (const x of lit) x.classList.add('lit')
+  const src = document.getElementById(`layer-${id}`)
+  const line = (cls, text) => Object.assign(document.createElement('p'), { className: cls, textContent: text })
+  const name = line('c-name', id)
+  name.append(line('ver', src.dataset.version))
+  callout.replaceChildren(name, line('it-pitch', src.querySelector('.it-pitch').textContent))
+  if (src.dataset.brings) callout.append(line('it-needs', `Brings ${src.dataset.brings}`))
+  callout.classList.add('on')
+  callout.style.top = `${el.closest('.level').offsetTop + 60}px`
+}
+for (const el of document.querySelectorAll('.stack [data-layer]')) {
+  el.addEventListener('pointerenter', () => show(el))
+  el.addEventListener('focus', () => show(el))
+}
+</script>
+</body>
+</html>
