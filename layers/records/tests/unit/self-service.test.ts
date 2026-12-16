@@ -26,6 +26,7 @@ describe('isRecordsSelfOp', () => {
 describe('isRecordsSelfPatch', () => {
   const defs = [
     { key: 'volunteers', selfService: true },
+    { key: 'retired', selfService: true, hidden: true },
     { key: 'helpers' }
   ] as RecordsFieldSetting[]
 
@@ -34,5 +35,6 @@ describe('isRecordsSelfPatch', () => {
     expect(isRecordsSelfPatch(defs, { helpers: { values: [{ value: ME }] } }, ME)).toBe(false)
     expect(isRecordsSelfPatch(defs, { volunteers: { values: [{ value: ME }] }, name: 'x' }, ME)).toBe(false)
     expect(isRecordsSelfPatch(defs, {}, ME)).toBe(false)
+    expect(isRecordsSelfPatch(defs, { retired: { values: [{ value: ME }] } }, ME)).toBe(false)
   })
 })

@@ -224,7 +224,11 @@ export interface RecordsFieldSetting {
   grantsAccess?: boolean
   /** user_select: whether it can also name people records (contacts): config.peopleRecords ⊳ the manifest's. */
   peopleRecords?: boolean
-  /** Multi-person user_select: people who can see the record add or remove themselves: config.selfService ⊳ the manifest's. */
+  /**
+   * Multi-person user_select: people who can see the record add or remove
+   * themselves: config.selfService ⊳ the manifest's. Such a field never grants
+   * access, so adding yourself can't outlast the access you had.
+   */
   selfService?: boolean
   target?: string
   reverseKey?: string
@@ -309,6 +313,7 @@ function searchableOf(def: Pick<RecordsFieldDef, 'kind' | 'column' | 'searchable
 
 function mergeManifestField(key: string, def: RecordsFieldDef, row: RecordFieldRow | undefined): RecordsFieldSetting {
   const options = mergeOptions(def.options, row?.config)
+  const selfService = def.kind === 'user_select' && def.multiple ? selfServiceOf(row?.config, def.selfService) : undefined
   return {
     key,
     kind: def.kind,
@@ -327,9 +332,9 @@ function mergeManifestField(key: string, def: RecordsFieldDef, row: RecordFieldR
     default: statusDefaultOf(def, options),
     options,
     multiple: def.multiple,
-    grantsAccess: def.kind === 'user_select' && def.grantsAccess === true ? true : undefined,
+    grantsAccess: def.kind === 'user_select' && def.grantsAccess === true && !selfService ? true : undefined,
     peopleRecords: def.kind === 'user_select' ? peopleRecordsOf(row?.config, def.peopleRecords) : undefined,
-    selfService: def.kind === 'user_select' && def.multiple ? selfServiceOf(row?.config, def.selfService) : undefined,
+    selfService,
     target: def.target,
     reverseKey: def.reverseKey,
     hierarchy: def.kind === 'connection' ? def.hierarchy : undefined,
@@ -361,6 +366,7 @@ function mergeOrphanField(row: RecordFieldRow): RecordsFieldSetting {
   const natural = storageOf({ kind })
   const storage = natural === 'channels' || natural === 'entries' || natural === 'connections' || natural === 'attachments' || natural === 'user_refs' ? natural : 'jsonb'
   const people = custom && kind === 'user_select'
+  const selfService = people ? selfServiceOf(row.config, undefined) : undefined
   return {
     key: row.field_key,
     kind,
@@ -376,9 +382,9 @@ function mergeOrphanField(row: RecordFieldRow): RecordsFieldSetting {
     target: typeof row.config.target === 'string' ? row.config.target : undefined,
     ...(kind === 'connection' ? customPairOf(row.config) : {}),
     multiple: kind === 'connection' || people ? true : undefined,
-    grantsAccess: people ? true : undefined,
+    grantsAccess: people && !selfService ? true : undefined,
     peopleRecords: people ? peopleRecordsOf(row.config, undefined) : undefined,
-    selfService: people ? selfServiceOf(row.config, undefined) : undefined,
+    selfService,
     searchable: custom ? searchableOf({ kind }, row.searchable_override) : false,
     // A registered kind's settings, kept in config by the schema builder.
     ...(isRecordsLayerFieldKind(kind) && isPlainObject(row.config.settings) ? { settings: row.config.settings } : {}),
@@ -497,7 +503,7 @@ export async function getRecordTypeFields(tx: DbClient, typeKey: string): Promis
 /**
  * Keys of the type's people fields that let the people they name see the
  * record: code fields declared with `grantsAccess`, and every people field an
- * admin created.
+ * admin created, unless people add themselves to it.
  */
 export async function recordsAccessGrantingKeys(tx: DbClient, typeKey: string): Promise<string[]> {
   return (await getRecordTypeFields(tx, typeKey))

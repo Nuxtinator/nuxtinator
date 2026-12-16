@@ -41,6 +41,8 @@ const props = withDefaults(defineProps<{
   suggestUrl?: string
   /** Self-service people fields: the viewer, who gets a button adding or removing them. */
   selfUserId?: string | null
+  /** The viewer's add or remove is saving: the button waits. */
+  selfPending?: boolean
   layout?: 'row' | 'compact' | 'stacked'
 }>(), {
   uploadUrl: undefined,
@@ -48,6 +50,7 @@ const props = withDefaults(defineProps<{
   imageUploadUrl: undefined,
   suggestUrl: undefined,
   selfUserId: undefined,
+  selfPending: false,
   layout: 'row'
 })
 
@@ -173,6 +176,7 @@ const editorProps = computed(() => {
         variant="outline"
         :icon="selfIncluded ? 'i-lucide-user-minus' : 'i-lucide-user-plus'"
         :label="selfIncluded ? 'Remove me' : 'Add me'"
+        :loading="selfPending"
         :class="editor || !recordsFieldIsEmpty(value) ? 'mt-1.5' : classes.top"
         @click="emit('self', !selfIncluded)"
       />

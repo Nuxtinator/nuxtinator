@@ -43,7 +43,8 @@ import { recordRecordsActivity } from './records-activity'
 import { closingRulesOf, enforceClosingRules, isClosedStatus } from './closing'
 import { visibleRecordIds } from './list-records'
 import { canUpdateRecord } from './type-permissions'
-import { isRecordsSelfOp } from './self-service'
+import { isRecordsSelfOp, isRecordsSelfPatch } from './self-service'
+import { permFor } from './records-perms'
 import { recordsUsersWhoSee, requireMoveConfirmation, requireShareConfirmation, type RecordsSharingMode } from './share-confirmation'
 import { recordsMentionedUserIds, syncRecordsRichTextImages, syncRecordsRichTextLinks } from './rich-text'
 import { applyAttachmentsPatch, listRecordAttachments } from './attachments'
@@ -1066,6 +1067,11 @@ export interface ApplyFieldPatchOpts {
   system?: { actorLabel: string }
   /** The record this one copies: its links carry over, even to records the caller can't see. */
   copyOf?: string
+  /**
+   * The caller can't edit the record: the patch, once the field filters ran,
+   * may only add or remove them on self-service fields (see requireRecordPatch).
+   */
+  selfOnly?: boolean
 }
 
 // One pipeline for create (recordId null) and update. Returns the record as
@@ -1088,6 +1094,9 @@ export async function applyFieldPatch(
   const isCreate = recordId === null
 
   let effective = await runRecordsFieldFilters(isCreate ? 'create' : 'update', patch, ctx, typeKey)
+  if (opts.selfOnly && (isCreate || !isRecordsSelfPatch(defs, effective, ctx.userId))) {
+    throw createError({ statusCode: 403, statusMessage: `Permission required: ${permFor(typeKey, 'update')}` })
+  }
 
   // On create, code-declared defaults fill in for keys the patch doesn't set
   // (scalar storages only — list kinds have no meaningful default shape).

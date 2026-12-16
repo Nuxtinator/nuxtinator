@@ -423,7 +423,7 @@ const deleteLabel = computed(() => {
           <UFormField v-if="canSelfService">
             <template #label>
               People add themselves
-              <InfoTip text="Everyone who can see a record gets an Add me button here, even without edit access. It adds or removes only them." />
+              <InfoTip text="Everyone who can see a record gets an Add me button here, even without edit access. It adds or removes only them. Being on this field doesn't let anyone see the record." />
             </template>
             <USwitch
               v-model="selfService"

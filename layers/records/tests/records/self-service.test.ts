@@ -70,11 +70,26 @@ async function setup() {
 }
 
 describe('self-service people fields', () => {
-  it('the field says it is self-service', async () => {
+  it('the field says it is self-service and grants no access', async () => {
     const { owner } = await setup()
-    const res = await $fetch<{ fields: Array<{ key: string, selfService: boolean }> }>('/api/records/schema/types/item/fields', owner)
-    expect(res.fields.find(f => f.key === 'volunteers')?.selfService).toBe(true)
-    expect(res.fields.find(f => f.key === 'helpers')?.selfService).toBe(false)
+    const res = await $fetch<{ fields: Array<{ key: string, selfService: boolean, grantsAccess: boolean }> }>('/api/records/schema/types/item/fields', owner)
+    const volunteers = res.fields.find(f => f.key === 'volunteers')
+    const helpers = res.fields.find(f => f.key === 'helpers')
+    expect(volunteers).toMatchObject({ selfService: true, grantsAccess: false })
+    expect(helpers).toMatchObject({ selfService: false, grantsAccess: true })
+  })
+
+  it('adding yourself doesn\'t keep the record once your share ends', async () => {
+    const { owner, item, sam, samOpts } = await setup()
+    await patch(samOpts, item.id, { volunteers: { values: [{ value: sam.user.id }] } })
+    await $fetch(`/api/records/entries/item/${item.id}/shares/${sam.user.id}`, { method: 'DELETE', ...owner })
+    expect(await status($fetch(`/api/records/entries/item/${item.id}`, samOpts))).toBe(404)
+  })
+
+  it('refuses adding yourself to a hidden field', async () => {
+    const { owner, item, sam, samOpts } = await setup()
+    await $fetch('/api/records/schema/types/item/fields/volunteers', { method: 'PATCH', body: { hidden: true }, ...owner })
+    expect(await status(patch(samOpts, item.id, { volunteers: { values: [{ value: sam.user.id }] } }))).toBe(403)
   })
 
   it('someone who can only view adds and removes themselves', async () => {
@@ -105,11 +120,7 @@ describe('self-service people fields', () => {
 
   it('leaves the others on the field alone', async () => {
     const { owner, item, sam, samOpts, kim } = await setup()
-    await $fetch(`/api/records/entries/item/${item.id}`, {
-      method: 'PATCH',
-      body: { fields: { volunteers: [kim.user.id] }, confirmShare: true },
-      ...owner
-    })
+    await patch(owner, item.id, { volunteers: [kim.user.id] })
     const res = await patch(samOpts, item.id, { volunteers: { values: [{ value: sam.user.id }] } })
     expect(res.fields.volunteers).toEqual(expect.arrayContaining([kim.user.id, sam.user.id]))
   })

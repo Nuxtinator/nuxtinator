@@ -579,11 +579,12 @@ async function updateOne(
   share: boolean | undefined
 ) {
   await assertRecordVisible(tx, tenant, typeKey, id)
-  await requireRecordPatch(tx, tenant, typeKey, id, fields)
+  const canEdit = await requireRecordPatch(tx, tenant, typeKey, id, fields)
   await runRecordsPatchGuards(tx, { typeKey, recordId: id, fields })
   const before = await getRecord(tx, tenant, typeKey, id)
   const record = await applyFieldPatch(tx, tenant, typeKey, id, fields, {
-    sharing: share ? 'confirmed' : 'ask'
+    sharing: share ? 'confirmed' : 'ask',
+    selfOnly: !canEdit
   })
   return { record, changes: diffFields(defs, before.fields, record.fields) }
 }

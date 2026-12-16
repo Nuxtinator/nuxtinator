@@ -42,7 +42,8 @@ export default defineEventHandler(async (event) => {
 
     await runRecordsPatchGuards(tx, { typeKey, recordId: id, fields: parsed.data.fields })
     const record = await applyFieldPatch(tx, ctx, typeKey, id, parsed.data.fields, {
-      sharing: parsed.data.confirmShare ? 'confirmed' : 'ask'
+      sharing: parsed.data.confirmShare ? 'confirmed' : 'ask',
+      selfOnly: !canEdit
     })
     const caps = await resolveTypeCapabilities(tx, ctx, typeKey)
     return {

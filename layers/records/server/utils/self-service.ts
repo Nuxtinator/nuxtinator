@@ -12,9 +12,11 @@ export function isRecordsSelfOp(raw: unknown, userId: string): boolean {
     && Object.keys(item).every(k => k === 'value' || k === 'delete'))
 }
 
-// A patch whose every field is self-service and only adds or removes the caller.
+// A patch whose every field is a shown self-service field and only adds or removes the caller.
 export function isRecordsSelfPatch(defs: RecordsFieldSetting[], fields: Record<string, unknown>, userId: string): boolean {
   const keys = Object.keys(fields)
-  return keys.length > 0 && keys.every(key =>
-    !!defs.find(d => d.key === key)?.selfService && isRecordsSelfOp(fields[key], userId))
+  return keys.length > 0 && keys.every((key) => {
+    const def = defs.find(d => d.key === key)
+    return !!def?.selfService && !def.hidden && !def.orphan && isRecordsSelfOp(fields[key], userId)
+  })
 }

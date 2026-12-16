@@ -250,9 +250,11 @@ function onTimelineChanged() {
 }
 
 // Adds or removes only the caller, which needs no edit access on a self-service field.
+const selfSaving = ref<string | null>(null)
 async function toggleSelf(field: RecordsFieldSetting, on: boolean) {
   const me = currentUserId.value
-  if (!me) return
+  if (!me || selfSaving.value) return
+  selfSaving.value = field.key
   const current = Array.isArray(fieldValue(field)) ? (fieldValue(field) as unknown[]).map(String) : []
   const next = on ? [...current.filter(id => id !== me), me] : current.filter(id => id !== me)
   try {
@@ -268,6 +270,8 @@ async function toggleSelf(field: RecordsFieldSetting, on: boolean) {
       description: recordsErrorMessage(err, `Failed to update ${field.label}`),
       color: 'error'
     })
+  } finally {
+    selfSaving.value = null
   }
 }
 
@@ -541,6 +545,7 @@ async function removeRecord() {
                 :upload-url="field.kind === 'attachments' ? `/api/records/entries/${typeKey}/${recordId}/attachments?field=${field.key}` : undefined"
                 :suggest-url="field.kind === 'tags' ? `/api/records/entries/${typeKey}/tags?field=${field.key}` : undefined"
                 :self-user-id="field.selfService ? currentUserId : undefined"
+                :self-pending="selfSaving === field.key"
                 @commit="commitField(field, $event)"
                 @self="toggleSelf(field, $event)"
                 @uploaded="onWidgetChanged"
