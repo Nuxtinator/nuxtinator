@@ -196,13 +196,14 @@ interface ClientGuide {
   description: string
   // Natural-language prompt the user can paste into the client (or
   // any AI assistant with filesystem/CLI access) to wire up the MCP.
-  // The "AI does it" path — meant as the primary instruction.
+  // The "AI does it" path — meant as the primary instruction. Empty
+  // for clients that can't configure themselves; their manual steps show open.
   aiPrompt: string
   // Where the manual config snippet should be pasted/run.
   manualLocation: string
   // The literal config snippet for the manual path.
   manualSnippet: string
-  manualLanguage: 'bash' | 'json' | 'toml'
+  manualLanguage: 'bash' | 'json' | 'text'
 }
 
 const clientGuides = computed<ClientGuide[]>(() => {
@@ -220,38 +221,31 @@ const clientGuides = computed<ClientGuide[]>(() => {
       manualSnippet: `claude mcp add --scope user ${name} --transport http ${url}`
     },
     {
-      key: 'claude-desktop',
-      label: 'Claude Desktop',
+      key: 'claude-app',
+      label: 'Claude (web & desktop)',
       icon: 'i-lucide-monitor',
-      description: 'Stdio-only. Bridges OAuth + HTTP via mcp-remote.',
-      aiPrompt: `Edit my Claude Desktop config (~/Library/Application Support/Claude/claude_desktop_config.json on macOS, %APPDATA%\\Claude\\claude_desktop_config.json on Windows) to add an MCP server named "${name}" that runs \`npx -y mcp-remote ${url}\`.`,
-      manualLocation: 'Edit ~/Library/Application Support/Claude/claude_desktop_config.json (macOS) or %APPDATA%\\Claude\\claude_desktop_config.json (Windows):',
-      manualLanguage: 'json',
-      manualSnippet: JSON.stringify({
-        mcpServers: {
-          [name]: {
-            command: 'npx',
-            args: ['-y', 'mcp-remote', url]
-          }
-        }
-      }, null, 2)
+      description: 'Add it once as a custom connector; it then works in Claude on the web, desktop and mobile.',
+      aiPrompt: '',
+      manualLocation: 'In Claude, open Customize → Connectors → Add custom connector, and paste this URL:',
+      manualLanguage: 'text',
+      manualSnippet: url
     },
     {
       key: 'codex',
       label: 'Codex',
       icon: 'i-lucide-square-terminal',
-      description: 'Stdio-only. Bridges OAuth + HTTP via mcp-remote.',
-      aiPrompt: `Add an MCP server named "${name}" to my ~/.codex/config.toml that runs \`npx -y mcp-remote ${url}\`.`,
-      manualLocation: 'Edit ~/.codex/config.toml:',
-      manualLanguage: 'toml',
-      manualSnippet: `[mcp_servers.${name}]\ncommand = "npx"\nargs = ["-y", "mcp-remote", "${url}"]`
+      description: 'Native HTTP + OAuth.',
+      aiPrompt: `Add the remote MCP server "${name}" at ${url} to Codex. It speaks streamable HTTP with OAuth, so it needs no npx or mcp-remote. Then sign me in to it.`,
+      manualLocation: `Run in a terminal. If no browser window opens to sign in, run codex mcp login ${name}:`,
+      manualLanguage: 'bash',
+      manualSnippet: `codex mcp add ${name} --url ${url}`
     },
     {
       key: 'cursor',
       label: 'Cursor',
       icon: 'i-lucide-mouse-pointer-2',
       description: 'Native HTTP + OAuth.',
-      aiPrompt: `Add an MCP server named "${name}" pointing at ${url} to my Cursor MCP config (~/.cursor/mcp.json).`,
+      aiPrompt: `Add the remote MCP server "${name}" at ${url} to Cursor so it is available in every project.`,
       manualLocation: 'Settings → MCP → Add new MCP server, or edit ~/.cursor/mcp.json:',
       manualLanguage: 'json',
       manualSnippet: JSON.stringify({
@@ -283,18 +277,11 @@ const clientGuides = computed<ClientGuide[]>(() => {
       key: 'gemini',
       label: 'Gemini CLI',
       icon: 'i-lucide-sparkles',
-      description: 'Bridges OAuth + HTTP via mcp-remote.',
-      aiPrompt: `Add an MCP server named "${name}" to my ~/.gemini/settings.json that runs \`npx -y mcp-remote ${url}\`.`,
-      manualLocation: 'Add to ~/.gemini/settings.json:',
-      manualLanguage: 'json',
-      manualSnippet: JSON.stringify({
-        mcpServers: {
-          [name]: {
-            command: 'npx',
-            args: ['-y', 'mcp-remote', url]
-          }
-        }
-      }, null, 2)
+      description: 'Native HTTP + OAuth.',
+      aiPrompt: `Add the remote MCP server "${name}" at ${url} to Gemini CLI at user scope. It speaks streamable HTTP with OAuth.`,
+      manualLocation: `Run in a terminal. If it doesn't ask you to sign in, run /mcp auth ${name} inside Gemini CLI:`,
+      manualLanguage: 'bash',
+      manualSnippet: `gemini mcp add --scope user --transport http ${name} ${url}`
     }
   ]
 })
@@ -325,7 +312,9 @@ const tabItems = computed<TabItem[]>(() =>
 
 const activeTab = ref<string>('claude-code')
 const guideOpen = ref<boolean>(false)
-const manualOpen = ref<Record<string, boolean>>({})
+const manualOpen = ref<Record<string, boolean>>(
+  Object.fromEntries(clientGuides.value.filter(g => !g.aiPrompt).map(g => [g.key, true]))
+)
 const copiedKey = ref<string | null>(null)
 
 async function copyText(text: string, key: string): Promise<void> {
@@ -500,7 +489,7 @@ const columns: TableColumn<ConnectedApp>[] = [
             <p class="text-sm text-(--ui-text-muted)">{{ item.description }}</p>
 
             <!-- AI-driven path: copy the prompt and paste into the client. -->
-            <div>
+            <div v-if="item.aiPrompt">
               <div class="flex items-center gap-2 mb-2">
                 <UIcon name="i-lucide-sparkles" class="size-4 text-(--ui-primary)" />
                 <h4 class="text-sm font-semibold">Ask your AI to set it up</h4>
