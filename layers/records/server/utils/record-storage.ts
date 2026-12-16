@@ -42,6 +42,7 @@ import { normalizeChannelValue } from './normalize'
 import { recordRecordsActivity } from './records-activity'
 import { closingRulesOf, enforceClosingRules, isClosedStatus } from './closing'
 import { visibleRecordIds } from './list-records'
+import { canUpdateRecord } from './type-permissions'
 import { recordsUsersWhoSee, requireMoveConfirmation, requireShareConfirmation, type RecordsSharingMode } from './share-confirmation'
 import { recordsMentionedUserIds, syncRecordsRichTextImages, syncRecordsRichTextLinks } from './rich-text'
 import { applyAttachmentsPatch, listRecordAttachments } from './attachments'
@@ -679,13 +680,14 @@ async function applyConnectionsOp(
   typeKey: string,
   recordId: string,
   def: RecordsFieldSetting,
-  list: ParsedList
+  list: ParsedList,
+  copyOf?: string
 ): Promise<void> {
-  if (def.pair) await assertPairTargetsSeen(tx, ctx, recordId, def, list)
   if (def.pair === 'mirror' && def.reverseKey) {
-    await applyMirrorOp(tx, recordId, def.reverseKey, list)
+    await applyMirrorOp(tx, ctx, recordId, def, def.reverseKey, list)
     return
   }
+  if (def.pair) await assertPairTargetsSeen(tx, ctx, recordId, def, list, copyOf)
   // Rows surfaced in reverse under this field belong to the other side —
   // deletes must reach them too, or the UI could never remove them.
   const reverseSources = recordsConnectionReverseKeys(typeKey, def)
@@ -735,55 +737,87 @@ async function applyConnectionsOp(
 }
 
 // A two-way pair stores each link once, from the primary's record, so a
-// mirror's links are rows from the linked record keyed by the primary.
-async function applyMirrorOp(tx: Tx, recordId: string, primaryKey: string, list: ParsedList): Promise<void> {
-  if (list.force) {
+// mirror's links are rows from the linked records keyed by the primary. The
+// rows belong to those records: changing one needs edit access to its record,
+// links from records the caller can't see stay, and each record whose links
+// change counts as updated.
+async function applyMirrorOp(
+  tx: Tx,
+  ctx: TenantContext,
+  recordId: string,
+  def: RecordsFieldSetting,
+  primaryKey: string,
+  list: ParsedList
+): Promise<void> {
+  const current = (await tx
+    .selectFrom('records_connections')
+    .select('from_record_id')
+    .where('to_record_id', '=', recordId)
+    .where('field_key', '=', primaryKey)
+    .execute()).map(r => r.from_record_id)
+  const wanted = [...new Set(list.items.filter(i => !i.delete).map(i => String(i.value)))]
+  const named = new Set(list.items.filter(i => i.delete).map(i => String(i.value)))
+  const dropped = current.filter(id => list.force ? !wanted.includes(id) : named.has(id))
+  const added = wanted.filter(id => !current.includes(id))
+  if (dropped.length === 0 && added.length === 0) return
+
+  const visible = await visibleRecordIds(tx, ctx, [...dropped, ...added])
+  const unseen = added.find(id => !visible.has(id))
+  if (unseen) {
+    throw createError({ statusCode: 400, statusMessage: `${def.key}: no ${def.target} record with id ${unseen}` })
+  }
+  const removed = dropped.filter(id => visible.has(id))
+  const touched = [...removed, ...added]
+  for (const id of touched) {
+    if (!(await canUpdateRecord(tx, ctx, def.target!, id))) {
+      throw createError({ statusCode: 403, statusMessage: `${def.key}: you can't change the links of a record you can't edit` })
+    }
+  }
+  if (removed.length > 0) {
     await tx
       .deleteFrom('records_connections')
       .where('to_record_id', '=', recordId)
       .where('field_key', '=', primaryKey)
+      .where('from_record_id', 'in', removed)
       .execute()
-  } else {
-    const removeIds = list.items.filter(i => i.delete).map(i => String(i.value))
-    if (removeIds.length > 0) {
-      await tx
-        .deleteFrom('records_connections')
-        .where('to_record_id', '=', recordId)
-        .where('field_key', '=', primaryKey)
-        .where('from_record_id', 'in', removeIds)
-        .execute()
-    }
   }
-  const adds = [...new Set(list.items.filter(i => !i.delete).map(i => String(i.value)))]
-  if (adds.length === 0) return
-  await tx
-    .insertInto('records_connections')
-    .values(adds.map(fromId => ({
-      from_record_id: fromId,
-      field_key: primaryKey,
-      to_record_id: recordId
-    })))
-    .onConflict(oc => oc.doNothing())
-    .execute()
+  if (added.length > 0) {
+    await tx
+      .insertInto('records_connections')
+      .values(added.map(fromId => ({
+        from_record_id: fromId,
+        field_key: primaryKey,
+        to_record_id: recordId
+      })))
+      .onConflict(oc => oc.doNothing())
+      .execute()
+  }
+  if (touched.length > 0) {
+    await tx.updateTable('records_entries').set({ updated_at: sql`now()` }).where('id', 'in', touched).execute()
+  }
 }
 
-// A two-way link shows on the linked record too, so a new one may only name
-// a record the caller can see. Links the record already holds are left
-// alone, so a full-list edit keeps the ones the caller can't see.
+// A primary's new link shows on the linked record too, so it may only name a
+// record the caller can see. Links the record already holds, or the one it
+// copies holds, are left alone, so a full-list edit or a copy keeps the ones
+// the caller can't see.
 async function assertPairTargetsSeen(
   tx: Tx,
   ctx: TenantContext,
   recordId: string,
   def: RecordsFieldSetting,
-  list: ParsedList
+  list: ParsedList,
+  copyOf?: string
 ): Promise<void> {
   const ids = [...new Set(list.items.filter(i => !i.delete).map(i => String(i.value)))]
   if (ids.length === 0) return
-  const held = def.pair === 'mirror'
-    ? await tx.selectFrom('records_connections').select('from_record_id as id')
-        .where('to_record_id', '=', recordId).where('field_key', '=', def.reverseKey!).where('from_record_id', 'in', ids).execute()
-    : await tx.selectFrom('records_connections').select('to_record_id as id')
-        .where('from_record_id', '=', recordId).where('field_key', '=', def.key).where('to_record_id', 'in', ids).execute()
+  const held = await tx
+    .selectFrom('records_connections')
+    .select('to_record_id as id')
+    .where('from_record_id', 'in', copyOf ? [recordId, copyOf] : [recordId])
+    .where('field_key', '=', def.key)
+    .where('to_record_id', 'in', ids)
+    .execute()
   const heldIds = new Set(held.map(r => r.id))
   const fresh = ids.filter(id => !heldIds.has(id))
   if (fresh.length === 0) return
@@ -988,6 +1022,8 @@ export interface ApplyFieldPatchOpts {
    * instead of a user. Implies no `sharing`.
    */
   system?: { actorLabel: string }
+  /** The record this one copies: its links carry over, even to records the caller can't see. */
+  copyOf?: string
 }
 
 // One pipeline for create (recordId null) and update. Returns the record as
@@ -1164,7 +1200,7 @@ export async function applyFieldPatch(
         if (hierarchy && def.hierarchy) {
           moves.push(...await applyHierarchyOp(tx, ctx, hierarchy, id, def, list, isCreate))
         } else {
-          await applyConnectionsOp(tx, ctx, typeKey, id, def, list)
+          await applyConnectionsOp(tx, ctx, typeKey, id, def, list, opts.copyOf)
         }
         break
       case 'channels':

@@ -190,8 +190,9 @@ async function attachConnectionProgress(
       .where('c.from_record_id', 'in', ids)
       .where('c.field_key', '=', def.key)
       .execute()
+    // A two-way mirror stores no links of its own, so rows under its key aren't this field's.
     const reverseKeys = targetDefs
-      .filter(d => d.kind === 'connection' && d.target === view.record_type_key && d.reverseKey === def.key)
+      .filter(d => d.kind === 'connection' && d.target === view.record_type_key && d.reverseKey === def.key && d.pair !== 'mirror')
       .map(d => d.key)
     const reverse = reverseKeys.length === 0
       ? []

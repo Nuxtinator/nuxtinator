@@ -147,7 +147,13 @@ field two-way a matter of adding the mirror. So the primary's key may not be
 used by another type's connection, and every link already keyed by it must
 run from its type to the target (`assertPrimaryKeyFree`). No access follows
 the link, so adding one needs the caller to see the linked record
-(`assertPairTargetsSeen`).
+(`assertPairTargetsSeen`). Rows written from the mirror's side belong to the
+primary's records, so, as with linking a child from its parent's side,
+`applyMirrorOp` needs edit access to each record it adds or removes a link for,
+bumps those records' `updated_at`, and leaves the links of records the caller
+can't see. A copy (`repeat.ts`) skips the mirror, whose links the other
+records hold, and keeps the original's primary links even where the caller
+can't see the linked record (`copyOf`).
 
 **Attachments: their own table, objects deleted by a trash queue.** Files on an
 `attachments` field are `records_attachments` rows (bytes in private object

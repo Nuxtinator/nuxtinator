@@ -16,7 +16,9 @@ import {
 } from '../helpers'
 
 const sql = getHostAdminDb()
-afterEach(async () => { await cleanupRecordsTestData(sql) })
+afterEach(async () => {
+  await cleanupRecordsTestData(sql)
+})
 
 type Opts = ReturnType<typeof withOrgHeader>
 
@@ -164,6 +166,86 @@ describe('two-way connections', () => {
     // A link the record already holds stays when the list is saved whole.
     await patch(sam, SITE, blog.id, { [RUNS_ON]: [box.id] })
     expect(ids((await read(owner, SITE, blog.id)).fields[RUNS_ON])).toEqual([box.id])
+  })
+
+  it('a change from the mirror\'s side needs edit access to each record it changes, and bumps it', async () => {
+    const { admin, owner, sam, samId } = await setup()
+    const samBox = await create(sam, SERVER, { name: 'test-records sam box' })
+    const shop = await create(owner, SITE, { name: 'test-records shop' })
+    await $fetch(`/api/records/entries/${SITE}/${shop.id}/shares`, { method: 'POST', body: { userId: samId }, ...owner })
+    const secret = await create(admin, SITE, { name: 'test-records secret', [RUNS_ON]: [samBox.id] })
+    await $fetch(`/api/records/schema/types/${SITE}/role-grants`, { method: 'PUT', body: { grants: { member: { update: false } } }, ...admin })
+
+    // Sam sees shop but can't edit it, so he can't change its "Runs on" from his server.
+    const added = await patch(sam, SERVER, samBox.id, { [SITES]: [shop.id] }).catch(e => e)
+    expect(added.statusCode).toBe(403)
+    await patch(admin, SITE, shop.id, { [RUNS_ON]: [samBox.id] })
+    const removed = await patch(sam, SERVER, samBox.id, { [SITES]: [] }).catch(e => e)
+    expect(removed.statusCode).toBe(403)
+
+    // A full-list save leaves alone the sites he can't open.
+    await patch(sam, SERVER, samBox.id, { [SITES]: [shop.id] })
+    expect(ids((await read(admin, SITE, secret.id)).fields[RUNS_ON])).toEqual([samBox.id])
+
+    // A site linked from the server's side counts as updated.
+    const blog = await create(owner, SITE, { name: 'test-records blog' })
+    const box = await create(owner, SERVER, { name: 'test-records box' })
+    await sql`UPDATE records_entries SET updated_at = now() - interval '1 day' WHERE id = ${blog.id}`
+    await patch(admin, SERVER, box.id, { [SITES]: [blog.id] })
+    const [row] = await sql<Array<{ fresh: boolean }>>`SELECT updated_at > now() - interval '1 minute' AS fresh FROM records_entries WHERE id = ${blog.id}`
+    expect(row!.fresh).toBe(true)
+  })
+
+  it('a copy keeps the primary\'s links, hidden ones too, and never the mirror\'s', async () => {
+    const { owner, sam, samId } = await setup()
+    const box = await create(owner, SERVER, { name: 'test-records private box' })
+    const blog = await create(owner, SITE, { name: 'test-records blog', [RUNS_ON]: [box.id] })
+    await $fetch(`/api/records/entries/${SITE}/${blog.id}/shares`, { method: 'POST', body: { userId: samId }, ...owner })
+
+    const duplicate = async (opts: Opts, type: string, id: string) => {
+      const view = await $fetch<{ id: string }>('/api/views', {
+        method: 'POST',
+        body: { name: 'test-records copies', recordTypeKey: type, tab: { layout: 'kanban', definition: { groupField: 'status' } } },
+        ...opts
+      })
+      return (await $fetch<{ id: string }>(`/api/views/${view.id}/cards/${id}/duplicate`, { method: 'POST', ...opts })).id
+    }
+    const siteCopy = await duplicate(sam, SITE, blog.id)
+    expect(ids((await read(sam, SITE, siteCopy)).fields[RUNS_ON])).toEqual([box.id])
+
+    const serverCopy = await duplicate(owner, SERVER, box.id)
+    expect(ids((await read(owner, SERVER, serverCopy)).fields[SITES])).toEqual([])
+    expect(ids((await read(owner, SITE, blog.id)).fields[RUNS_ON])).toEqual([box.id])
+  })
+
+  it('a board counts only the pair\'s links, not another type\'s connection under the mirror\'s key', async () => {
+    const { admin, owner } = await setup()
+    await $fetch('/api/records/schema/types', { method: 'POST', body: { typeKey: 'test_domain', label: 'Domains', labelSingular: 'Domain' }, ...admin })
+    await addField(admin, 'test_domain', { fieldKey: SITES, kind: 'connection', label: 'Sites', target: SITE })
+    const box = await create(owner, SERVER, { name: 'test-records box' })
+    const blog = await create(owner, SITE, { name: 'test-records blog', [RUNS_ON]: [box.id] })
+    await create(owner, 'test_domain', { name: 'test-records blog.example', [SITES]: [blog.id] })
+
+    const view = await $fetch<{ id: string }>('/api/views', {
+      method: 'POST',
+      body: {
+        name: 'test-records sites', recordTypeKey: SITE,
+        tab: { layout: 'kanban', definition: { groupField: 'status', cardFields: [RUNS_ON], cardConnections: { [RUNS_ON]: 'count' } } }
+      },
+      ...owner
+    })
+    const feed = await $fetch<{ items: Array<{ id: string, progress?: Record<string, { total: number }> }> }>(`/api/views/${view.id}/records`, owner)
+    expect(feed.items.find(i => i.id === blog.id)!.progress![RUNS_ON]!.total).toBe(1)
+  })
+
+  it('a mirror\'s key can\'t name a parent on another type', async () => {
+    const { admin } = await setup(false)
+    await addField(admin, 'test_server', { fieldKey: 'racks', kind: 'connection', label: 'Racks', target: 'item', nesting: 'children' })
+    const parentKey = (await fieldsOf(admin, 'item')).find(f => f.reverseKey === 'racks')!.key
+    const refused = await $fetch(`/api/records/schema/types/${SITE}/fields/${RUNS_ON}`, {
+      method: 'PATCH', body: { reverse: { label: 'Sites', key: parentKey } }, ...admin
+    }).catch(e => e)
+    expect(refused.statusCode).toBe(409)
   })
 
   it('an existing one-way field becomes two-way with its links', async () => {

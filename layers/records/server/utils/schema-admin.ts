@@ -647,11 +647,17 @@ interface MirrorPlan {
 
 // Why `key` can't name a two-way mirror on `targetKey`, or null when it can.
 // A mirror stores no links under its own key, so the key need only be a
-// free slug on its type with no links left under it from that type's records.
+// free slug on its type with no links left under it from that type's records,
+// and, like any connection, not name a parent on another type.
 async function mirrorKeyProblem(tx: Tx, targetKey: string, taken: Set<string>, key: string): Promise<string | null> {
   if (!RECORDS_SCHEMA_SLUG_RE.test(key)) return 'The reverse field\'s key must be a slug: [a-z][a-z0-9_]{1,40}'
   if (key === 'name' || key === 'status' || key === RECORDS_POSITION_KEY || key.startsWith('vf_')) return `'${key}' is a reserved field key`
   if (taken.has(key)) return `Field '${key}' already exists on '${targetKey}'`
+  for (const other of await getRecordTypes(tx)) {
+    if (other.key === targetKey || other.orphan) continue
+    const clash = (await getRecordTypeFields(tx, other.key)).some(f => f.key === key && f.hierarchy === 'parent' && !f.orphan)
+    if (clash) return `The key '${key}' names a parent on '${other.key}'`
+  }
   const used = await tx
     .selectFrom('records_connections as c')
     .innerJoin('records_entries as f', 'f.id', 'c.from_record_id')

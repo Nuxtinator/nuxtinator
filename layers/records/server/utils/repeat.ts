@@ -46,7 +46,8 @@ function connectionIds(value: unknown): string[] {
 // The copy's starting values, its dates moved by `shift` when there is one.
 // Files and rich text follow once the copy exists, so the text can point at
 // the copied files, and so do values of kinds whose layer isn't loaded,
-// which no patch may write.
+// which no patch may write. What sits under the record, and a two-way
+// mirror's links, are links the other records hold, so they aren't copied.
 function copyPatch(
   record: RecordsHydratedRecord,
   defs: RecordsFieldSetting[],
@@ -56,7 +57,7 @@ function copyPatch(
   const patch: RecordsFieldPatch = {}
   for (const def of defs) {
     if (def.orphan || skip.has(def.key)) continue
-    if (def.column === 'status' || def.hierarchy === 'children') continue
+    if (def.column === 'status' || def.hierarchy === 'children' || def.pair === 'mirror') continue
     if (def.storage === 'attachments' || def.storage === 'channels' || def.kind === 'rich_text') continue
     if (!isRecordsFieldKindAvailable(def.kind)) continue
     const value = record.fields[def.key]
@@ -89,7 +90,7 @@ async function copyRecord(
   overrides: RecordsFieldPatch,
   repeat: boolean
 ): Promise<RecordsHydratedRecord> {
-  const copy = await applyFieldPatch(tx, ctx, typeKey, null, { ...copyPatch(record, defs, skip, shift), ...overrides })
+  const copy = await applyFieldPatch(tx, ctx, typeKey, null, { ...copyPatch(record, defs, skip, shift), ...overrides }, { copyOf: record.id })
 
   if (repeat) await tx.updateTable('records_entries').set({ created_by: record.createdBy }).where('id', '=', copy.id).execute()
   await sql`
