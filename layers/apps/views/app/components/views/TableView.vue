@@ -95,6 +95,10 @@ function cellText(item: ViewsBoardItem, column: TableColumnDef): string {
     const count = recordsAttachmentList(raw).length
     return count > 0 ? String(count) : '—'
   }
+  if (field.kind === 'connection' && Array.isArray(raw) && raw.every(v => v && typeof v === 'object')) {
+    const names = (raw as Array<{ name?: string }>).map(v => v.name ?? '').filter(Boolean)
+    return names.length > 0 ? names.join(', ') : '—'
+  }
   return formatRecordsValue(raw, field, { userName })
 }
 
@@ -118,10 +122,10 @@ function submitQuickAdd() {
 </script>
 
 <template>
-  <div class="space-y-3">
-    <div class="rounded-lg border border-(--ui-border) bg-(--ui-bg) overflow-x-auto">
+  <div class="h-full flex flex-col gap-3">
+    <div class="flex-1 min-h-0 rounded-lg border border-(--ui-border) bg-(--ui-bg) overflow-auto">
       <table class="w-full text-sm">
-        <thead>
+        <thead class="sticky top-0 z-10 bg-(--ui-bg) shadow-[inset_0_-1px_0_var(--ui-border)]">
           <tr class="border-b border-(--ui-border) text-left">
             <th class="px-3 py-2 font-medium">
               <button
