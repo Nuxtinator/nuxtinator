@@ -2,6 +2,10 @@
 // (crm, inbox, views, meetings) import kernel services and extension points
 // from.
 
+// The records permission set, for layers that register MCP tools under
+// records scopes and must make sure those scopes exist first.
+export { RECORDS_PERMISSIONS, RECORDS_PERMISSION_META } from '../../app/utils/permissions'
+
 export {
   registerRecordType,
   registerRecordFieldExtension,

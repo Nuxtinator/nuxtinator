@@ -7,7 +7,7 @@
 // registerPermissions is idempotent.
 import { getRegistry, type McpToolDef } from '#mcp-layer'
 import { registerPermissions } from '#core/server/utils/permissions-registry'
-import { RECORDS_PERMISSIONS, RECORDS_PERMISSION_META } from '#records'
+import { RECORDS_PERMISSIONS, RECORDS_PERMISSION_META } from '#records/server'
 import { crmMcpTools } from './crm-tools'
 
 export default defineNitroPlugin(() => {

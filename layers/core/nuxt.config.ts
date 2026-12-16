@@ -71,6 +71,16 @@ export default defineNuxtConfig({
   },
 
   nitro: {
+    // Replaces Nitro's own onwarn, so it keeps Nitro's filters and also hides
+    // Rollup's notice about misplaced `@__PURE__` comments in dependencies (zod).
+    rollupConfig: {
+      onwarn(warning, warn) {
+        if (['CIRCULAR_DEPENDENCY', 'EVAL'].includes(warning.code || '')) return
+        if (warning.message.includes('Unsupported source map comment')) return
+        if (warning.code === 'INVALID_ANNOTATION' && warning.id?.includes('/node_modules/')) return
+        warn(warning)
+      }
+    },
     typescript: {
       tsConfig: {
         compilerOptions: {

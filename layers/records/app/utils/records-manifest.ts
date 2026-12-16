@@ -12,9 +12,6 @@
 import type { Component } from 'vue'
 import { getRecordsFieldKind, isRecordsLayerFieldKind } from '../../client/registered-kinds'
 
-// The records permission set, for layers that register MCP tools under
-// records scopes and must make sure those scopes exist first.
-export { RECORDS_PERMISSIONS, RECORDS_PERMISSION_META } from './permissions'
 // The filter tree's runtime helpers, importable from '#records' in client code.
 export {
   isRecordsFilterGroup,
