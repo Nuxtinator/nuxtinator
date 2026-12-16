@@ -110,6 +110,8 @@ const backLabel = computed(() => props.backLabel ?? (referrer.value ? 'Back' : p
 
 // Server-evaluated capability flags for this record (see RecordCapabilities).
 const canEdit = computed(() => record.value?.capabilities.canEdit ?? false)
+const { user } = useAuth()
+const currentUserId = computed(() => (user.value as { id?: string } | null)?.id ?? null)
 const canShare = computed(() => record.value?.capabilities.canShare ?? false)
 const canDelete = computed(() => record.value?.capabilities.canDelete ?? false)
 
@@ -245,6 +247,32 @@ function onWidgetChanged() {
 function onTimelineChanged() {
   refresh()
   emit('changed')
+}
+
+// Adds or removes only the caller, which needs no edit access on a self-service field.
+const selfSaving = ref<string | null>(null)
+async function toggleSelf(field: RecordsFieldSetting, on: boolean) {
+  const me = currentUserId.value
+  if (!me || selfSaving.value) return
+  selfSaving.value = field.key
+  const current = Array.isArray(fieldValue(field)) ? (fieldValue(field) as unknown[]).map(String) : []
+  const next = on ? [...current.filter(id => id !== me), me] : current.filter(id => id !== me)
+  try {
+    await patchFields(
+      { [field.key]: { values: [on ? { value: me } : { value: me, delete: true }] } },
+      { optimistic: { [field.key]: next } }
+    )
+    refreshTimeline()
+    emit('changed')
+  } catch (err) {
+    toast.add({
+      title: 'Update failed',
+      description: recordsErrorMessage(err, `Failed to update ${field.label}`),
+      color: 'error'
+    })
+  } finally {
+    selfSaving.value = null
+  }
 }
 
 const closing = ref<{ status: string } | null>(null)
@@ -516,7 +544,10 @@ async function removeRecord() {
                 :image-upload-url="isLongText(field) ? imageUploadUrl : undefined"
                 :upload-url="field.kind === 'attachments' ? `/api/records/entries/${typeKey}/${recordId}/attachments?field=${field.key}` : undefined"
                 :suggest-url="field.kind === 'tags' ? `/api/records/entries/${typeKey}/tags?field=${field.key}` : undefined"
+                :self-user-id="field.selfService ? currentUserId : undefined"
+                :self-pending="selfSaving === field.key"
                 @commit="commitField(field, $event)"
+                @self="toggleSelf(field, $event)"
                 @uploaded="onWidgetChanged"
               />
             </template>

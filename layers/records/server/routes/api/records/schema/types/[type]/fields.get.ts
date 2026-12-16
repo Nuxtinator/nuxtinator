@@ -10,6 +10,7 @@
 //   channelType, single, target, hierarchy, pair, reverseKey, source, multiple,
 //   grantsAccess, peopleRecords, peopleType (the type it names people records of, while
 //   available), peopleRecordsLocked (a people field that can't be set to name them),
+//   selfService (people who can see a record add or remove themselves),
 //   column, due, filterOps? }] } sorted by order.
 // `filterOps` lists the filter operators the field's storage driver or
 // registered kind adds; `settings` holds a registered kind's settings. `column` and
@@ -60,6 +61,7 @@ export default defineEventHandler(async (event) => {
         peopleRecords: f.peopleRecords ?? false,
         peopleType: f.peopleRecords ? peopleType : null,
         peopleRecordsLocked: f.kind === 'user_select' && !recordsFieldTakesPeopleRecords(typeKey, f.key),
+        selfService: f.selfService ?? false,
         column: f.column ?? null,
         default: f.default ?? null,
         due: f.due ?? false,

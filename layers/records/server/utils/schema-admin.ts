@@ -92,6 +92,7 @@ export function availableAdminFieldKinds(): string[] {
 // never satisfy a required attachments field.
 const FILES_NOT_REQUIRED = 'A files field can\'t be required'
 const NO_PEOPLE_RECORDS = 'This people field can only name people on the team'
+const SELF_SERVICE_PEOPLE_ONLY = 'Only fields holding several people can let people add themselves'
 
 /** Kinds whose definition may carry an options vocabulary. */
 const OPTION_KINDS = new Set<RecordsFieldKind>(['key_select', 'multi_select', 'tags'])
@@ -590,6 +591,8 @@ export interface CreateFieldInput {
   settings?: Record<string, unknown>
   /** user_select only: the field can also name contacts. */
   peopleRecords?: boolean
+  /** user_select only: people who can see a record add or remove themselves. */
+  selfService?: boolean
 }
 
 export interface RecordsReverseFieldInput {
@@ -760,6 +763,7 @@ export async function createField(
   }
   if (input.required && input.kind === 'attachments') bad(FILES_NOT_REQUIRED)
   if (input.peopleRecords && input.kind === 'user_select' && !recordsFieldTakesPeopleRecords(typeKey, input.fieldKey)) bad(NO_PEOPLE_RECORDS)
+  if (input.selfService && input.kind !== 'user_select') bad(SELF_SERVICE_PEOPLE_ONLY)
   if (input.searchable !== undefined) assertSearchableKind(input.kind)
   // Views key their own fields `vf_…` and address them alongside the type's.
   if (input.fieldKey.startsWith('vf_')) {
@@ -891,7 +895,8 @@ export async function createField(
         ...(pair ? { hierarchy: input.nesting, reverseKey: pair.key } : {}),
         ...(mirror ? { pair: 'primary', reverseKey: mirror.key } : {}),
         ...(input.settings && Object.keys(input.settings).length > 0 ? { settings: input.settings } : {}),
-        ...(input.peopleRecords && input.kind === 'user_select' ? { peopleRecords: true } : {})
+        ...(input.peopleRecords && input.kind === 'user_select' ? { peopleRecords: true } : {}),
+        ...(input.selfService && input.kind === 'user_select' ? { selfService: true } : {})
       }),
       updated_by: ctx.userId,
       updated_at: sql`now()`
@@ -953,6 +958,8 @@ export interface UpdateFieldPatch {
   reverse?: RecordsReverseFieldInput
   /** People fields only: whether it can also name contacts. null reverts to the code default. */
   peopleRecords?: boolean | null
+  /** Multi-person fields only: whether people add or remove themselves. null reverts to the code default. */
+  selfService?: boolean | null
 }
 
 /** Props of `desired` that differ from the manifest option — the persisted override. */
@@ -1084,6 +1091,7 @@ export async function updateField(
   if (typeof patch.searchable === 'boolean') assertSearchableKind(field.kind, field.column)
   if (patch.peopleRecords !== undefined && field.kind !== 'user_select') bad('Only people fields can name contacts')
   if (patch.peopleRecords === true && !recordsFieldTakesPeopleRecords(typeKey, fieldKey)) bad(NO_PEOPLE_RECORDS)
+  if (patch.selfService !== undefined && (field.kind !== 'user_select' || !field.multiple)) bad(SELF_SERVICE_PEOPLE_ONLY)
 
   let mirror: MirrorPlan | null = null
   if (patch.reverse !== undefined) {
@@ -1155,6 +1163,10 @@ export async function updateField(
     if (patch.peopleRecords !== undefined) {
       if (patch.peopleRecords === null || patch.peopleRecords === (def.peopleRecords ?? false)) delete config.peopleRecords
       else config.peopleRecords = patch.peopleRecords
+    }
+    if (patch.selfService !== undefined) {
+      if (patch.selfService === null || patch.selfService === (def.selfService ?? false)) delete config.selfService
+      else config.selfService = patch.selfService
     }
 
     const hasOverrides = label !== null
@@ -1254,6 +1266,10 @@ export async function updateField(
     if (patch.peopleRecords !== undefined) {
       if (patch.peopleRecords) config.peopleRecords = true
       else delete config.peopleRecords
+    }
+    if (patch.selfService !== undefined) {
+      if (patch.selfService) config.selfService = true
+      else delete config.selfService
     }
 
     await tx

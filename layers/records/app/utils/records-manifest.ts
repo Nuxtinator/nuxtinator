@@ -128,6 +128,12 @@ export interface RecordsFieldDef {
    * admins from turning it on, for a field its layer reads as users only.
    */
   peopleRecords?: boolean
+  /**
+   * user_select with `multiple`: everyone who can see a record can add or
+   * remove themselves, without edit access. With `readOnly`, that is the only
+   * way anyone changes it. It never grants access, even with `grantsAccess`.
+   */
+  selfService?: boolean
   /** connection: target record-type key. */
   target?: string
   /** connection: field key on the target type used for reverse reads. */
