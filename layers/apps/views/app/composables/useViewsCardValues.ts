@@ -7,7 +7,8 @@
 // fields carry ids to render as people; connection fields shown as a count
 // or progress carry the totals, and otherwise the names of the linked
 // records the viewer can open. Refs show their resolved label. The due date
-// of an open record is marked when it is near or past. Fields the tab keeps
+// of an open record is marked when it is near or past. A task's subtasks
+// carry how many open tasks under it are the viewer's. Fields the tab keeps
 // on its cards when empty carry their field and raw value for the card's
 // editor, and an empty one comes back marked empty rather than left out.
 import type { RecordsFieldSetting } from '#records/client'
@@ -41,6 +42,8 @@ export interface ViewsCardValue {
   progress?: { done: number, total: number }
   /** Set for a task's subtasks: the value opens the record's own board. */
   drill?: true
+  /** Set with `drill`: how many open tasks under the record, at any level, are the viewer's. */
+  mine?: number
   /** Set on an open record's due date: 'error' once past, 'warning' within two days. */
   tone?: 'warning' | 'error'
   /** Set on a field the card sets: the field and its raw value, for its editor. */
@@ -93,7 +96,8 @@ export function useViewsCardValues(source: () => ViewsCardValueSource) {
       const progress = item.progress?.[field.key]
       if (field.kind === 'connection' && progress && (display === 'count' || display === 'progress')) {
         if (progress.total === 0) return null
-        const drill = viewsIsSubtasksField(field) ? { drill: true as const } : {}
+        const mine = item.mine?.count ? { mine: item.mine.count } : {}
+        const drill = viewsIsSubtasksField(field) ? { drill: true as const, ...mine } : {}
         if (display === 'count') return { key, label: field.label, icon, text: String(progress.total), ...drill }
         return { key, label: field.label, icon, text: `${progress.done}/${progress.total}`, progress, ...drill }
       }

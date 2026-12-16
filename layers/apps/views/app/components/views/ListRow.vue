@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // One row of a list tab: a done checkbox (on types with a single closed
 // status), the record name, and the tab's card fields as chips. The row
-// drags to reorder or into another section. Its subtasks progress links to
-// the board of those subtasks. Its actions (useViewsCardMenu) open on
+// drags to reorder or into another section. Its subtasks progress, with how
+// many open tasks under it are the viewer's, links to the board of those
+// subtasks. Its actions (useViewsCardMenu) open on
 // right-click and from its ⋯ button. A row that matches one of the tab's
 // color rules is tinted in its color.
 import type { RecordsFieldSetting } from '#records/client'
@@ -120,6 +121,10 @@ const menuItems = computed(() => props.item.pending ? [] : cardMenu(props.item))
               class="w-12"
             />
             {{ value.text }}
+            <ViewsMineChip
+              v-if="value.mine"
+              :count="value.mine"
+            />
             <UIcon
               v-if="value.drill"
               name="i-lucide-chevron-right"
