@@ -243,6 +243,16 @@ export interface ViewsBoardItem {
   color?: ViewsCardColor
   /** Added on screen and not saved yet: shown dimmed, and not opened, dragged or edited until it is. */
   pending?: true
+  /** The viewer's part in the card: assigned to it, and the open tasks under it at any level assigned to them. */
+  mine?: ViewsMine
+}
+
+/** The viewer's part in a card (boards and lists of a type with records under it). */
+export interface ViewsMine {
+  assigned: boolean
+  count: number
+  /** The first of those tasks, oldest first. */
+  tasks: Array<{ id: string, name: string }>
 }
 
 export interface ViewRecords {
@@ -263,6 +273,8 @@ export interface ViewRecords {
   ordered?: boolean
   /** A board with more records than it shows: no cards are sent, and a filter narrows it. */
   tooMany?: boolean
+  /** Boards and lists of a type with records under it: each item carries the viewer's part in `mine`. */
+  mine?: true
 }
 
 export interface ViewsShareEntry {

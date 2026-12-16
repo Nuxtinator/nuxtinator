@@ -51,6 +51,8 @@ const props = defineProps<{
   draggingId: string | null
   /** Key of the column currently being dragged on the board, if any. */
   draggingColumnKey: string | null
+  /** The board's Mine switch is on. */
+  mine?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -385,6 +387,7 @@ const menuItems = computed(() => [[
               :can-edit-view-fields="canEditViewFields"
               :type-key="typeKey"
               :group-field-key="groupFieldKey"
+              :mine="mine"
               @open="emit('open', $event)"
               @dragstart="onCardDragStart($event, card)"
               @dragend="onCardDragEnd"

@@ -6,7 +6,8 @@
 // sort. The board of a record's children keeps its sort for that record,
 // changed by people who can edit the record. The tab's card color rules sit
 // behind a "Color" button, shown to people who can change them and, once
-// there are some, to everyone.
+// there are some, to everyone. On a board where some cards are the viewer's,
+// a "Mine" switch makes them stand out.
 import { recordsFilterRuleCount } from '#records'
 import type { RecordsFieldSetting, RecordsFilterGroup } from '#records/client'
 import type { ViewsColorRule, ViewsTabView, ViewsViewDefinition } from '../../utils/views-types'
@@ -29,9 +30,12 @@ const props = defineProps<{
   /** The viewer can change those rules. */
   canEditColors?: boolean
   saving?: boolean
+  /** How many cards on the board are the viewer's; the Mine switch shows when some are. */
+  mineCount?: number
 }>()
 
 const q = defineModel<string>('q', { default: '' })
+const mine = defineModel<boolean>('mine', { default: false })
 
 const emit = defineEmits<{
   definitionFilter: [filter: RecordsFilterGroup | null]
@@ -163,6 +167,21 @@ function toggleSortDir() {
         :tag-suggest-url="tagSuggestUrl"
         @save="emit('colors', $event)"
       />
+      <UTooltip
+        v-if="mineCount"
+        text="Your cards: assigned to you, or with your open tasks under them"
+      >
+        <UButton
+          icon="i-lucide-user-round-check"
+          :variant="mine ? 'soft' : 'ghost'"
+          :color="mine ? 'primary' : 'neutral'"
+          size="sm"
+          :aria-pressed="mine"
+          @click="mine = !mine"
+        >
+          Mine · {{ mineCount }}
+        </UButton>
+      </UTooltip>
       <UBadge
         v-if="baseCount > 0"
         variant="subtle"

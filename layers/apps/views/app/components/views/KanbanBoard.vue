@@ -38,6 +38,8 @@ const props = defineProps<{
   columnOrder?: ViewsColumnPositions
   /** The caller can change that order (field-grouped boards). */
   canOrderColumns?: boolean
+  /** The Mine switch is on: the viewer's cards stand out and list their tasks. */
+  mine?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -258,6 +260,7 @@ const columnModalOpen = computed({
       :picked="view.picked"
       :dragging-id="draggingId"
       :dragging-column-key="draggingColumnKey"
+      :mine="mine"
       @open="emit('open', $event)"
       @drop="onDrop(column.key, $event)"
       @dragstart="onDragStart"

@@ -4,7 +4,8 @@
 // view's base filter with the tab's, pages past the kernel's per-call limit,
 // and attaches the bits boards and lists need on top (grouping-field values
 // per record, the columns a connection-grouped board shows, values and
-// progress for card fields the list rows don't carry, placement/rank rows).
+// progress for card fields the list rows don't carry, placement/rank rows,
+// the viewer's own tasks under each card).
 
 import { sql } from 'kysely'
 import type { Transaction } from 'kysely'
@@ -18,6 +19,8 @@ import {
   hydrateRecords,
   listRecords,
   parseRecordsFilterGroup,
+  recordsAccessGrantingKeys,
+  recordsHierarchyOf,
   requireRecordType,
   requireTypePermission,
   resolveTypePermission,
@@ -73,6 +76,16 @@ export interface ViewsBoardItem extends RecordListItem {
   viewValues?: Record<string, unknown>
   /** The color of the tab's first color rule the record matches, for the person looking. */
   color?: ViewsCardColor
+  /** What on this card is the viewer's (boards and lists of a type with records under it). */
+  mine?: ViewsMine
+}
+
+/** The viewer's part in a card: assigned to it, and the open tasks under it at any level assigned to them. */
+export interface ViewsMine {
+  assigned: boolean
+  count: number
+  /** The first of those tasks, oldest first. */
+  tasks: Array<{ id: string, name: string }>
 }
 
 /** The card layout a view renders: its own choice, else its type's default. */
@@ -219,6 +232,67 @@ async function attachConnectionProgress(
       item.progress = { ...(item.progress ?? {}), [def.key]: totals.get(item.id) ?? { total: 0, done: 0 } }
     }
   }
+}
+
+// How many of a card's tasks the feed names; the rest are only counted.
+export const VIEWS_MINE_TASKS = 3
+
+// Each card's part for the viewer: whether one of its people fields that
+// grant access names them, and the open records anywhere under it they are
+// assigned to that way and can open. Only for types with records under them.
+async function attachMine(
+  tx: Tx,
+  ctx: TenantContext,
+  view: ViewRow,
+  items: ViewsBoardItem[]
+): Promise<boolean> {
+  if (items.length === 0 || !recordsHierarchyOf(await getRecordTypeFields(tx, view.record_type_key))?.children.length) return false
+  const ids = items.map(i => i.id)
+  const rows = await tx
+    .selectFrom('records_entries as e')
+    .innerJoin('records_user_refs as r', 'r.record_id', 'e.id')
+    .select(['e.id', 'e.name', 'e.status', 'e.record_type', 'e.ancestor_ids', 'r.field_key'])
+    .where('r.user_id', '=', ctx.userId)
+    .where(eb => eb.or([
+      eb('e.id', 'in', ids),
+      sql<boolean>`e.ancestor_ids && ${sql.val(ids)}::uuid[]`
+    ]))
+    .orderBy('e.created_at', 'asc')
+    .orderBy('e.id', 'asc')
+    .execute()
+
+  const types = new Map<string, { keys: string[], closed: string[] }>()
+  for (const typeKey of new Set(rows.map(r => r.record_type))) {
+    const type = await getRecordType(tx, typeKey)
+    const defs = type ? await getRecordTypeFields(tx, typeKey) : []
+    types.set(typeKey, {
+      keys: type ? await recordsAccessGrantingKeys(tx, typeKey) : [],
+      closed: type ? closingRulesOf(type, defs).closedStatuses : []
+    })
+  }
+  const assigned = rows.filter(r => types.get(r.record_type)?.keys.includes(r.field_key))
+  const visible = await visibleRecordIds(tx, ctx, [...new Set(assigned.map(r => r.id))])
+
+  const onBoard = new Set(ids)
+  const mine = new Map<string, ViewsMine>(ids.map(id => [id, { assigned: false, count: 0, tasks: [] }]))
+  const counted = new Set<string>()
+  for (const row of assigned) {
+    if (!visible.has(row.id) || counted.has(row.id)) continue
+    counted.add(row.id)
+    if (onBoard.has(row.id)) mine.get(row.id)!.assigned = true
+    if (row.status && types.get(row.record_type)!.closed.includes(row.status)) continue
+    for (const ancestor of row.ancestor_ids) {
+      const entry = onBoard.has(ancestor) ? mine.get(ancestor)! : null
+      if (!entry) continue
+      entry.count++
+      if (entry.tasks.length < VIEWS_MINE_TASKS) entry.tasks.push({ id: row.id, name: row.name })
+    }
+  }
+  for (const item of items) {
+    const entry = mine.get(item.id)!
+    if (entry.assigned || entry.count > 0) item.mine = entry
+  }
+  return true
 }
 
 // How a board or list orders when its tab saves no sort: oldest first, so
@@ -443,6 +517,8 @@ export interface ViewRecords {
   card: ViewsCardLayout
   /** Calendars: the first records with no date, and how many there are. */
   unscheduled?: { items: ViewsBoardItem[], total: number }
+  /** Boards and lists of a type with records under it: each item carries the viewer's part in `mine`. */
+  mine?: true
 }
 
 // A connected app reads a view's records only with the records.read scope;
@@ -541,8 +617,9 @@ export async function getViewRecords(
   await attachViewValues(tx, view, items)
   await markOwnCards(tx, view, items)
   await attachCardColors(tx, ctx, view, tab, items)
+  const mine = await attachMine(tx, ctx, view, items)
 
-  return { items, total, truncated: offset + items.length < total, placements, groupColumns, card }
+  return { items, total, truncated: offset + items.length < total, placements, groupColumns, card, ...(mine ? { mine: true as const } : {}) }
 }
 
 // How many records with no date a calendar's Unscheduled tray lists.

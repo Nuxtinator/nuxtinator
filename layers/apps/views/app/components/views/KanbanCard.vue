@@ -12,6 +12,9 @@
 // set, and clicking one, set or not, opens its editor on the card.
 // Right-clicking the card opens its actions (useViewsCardMenu). A card that
 // matches one of the tab's color rules is tinted and bordered in its color.
+// The subtasks value carries how many open tasks under the card are the
+// viewer's. With the board's Mine switch on, the viewer's cards are outlined
+// and list the first of those tasks, and the rest fade.
 import type { RecordsFieldSetting } from '#records/client'
 import type { ViewsBoardItem, ViewsConnectionDisplay } from '../../utils/views-types'
 import type { ViewsCardValue } from '../../composables/useViewsCardValues'
@@ -36,6 +39,8 @@ const props = defineProps<{
   canEditViewFields?: boolean
   /** The record type, for the tags editor's suggestions. */
   typeKey?: string
+  /** The board's Mine switch is on. */
+  mine?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -85,6 +90,18 @@ const closed = computed(() => {
 
 const colorStyle = computed(() => viewsCardColorStyle(props.item.color))
 
+const { user } = useAuth()
+const me = computed(() => {
+  const id = (user.value as { id?: string } | null)?.id ?? ''
+  return { id, name: byId.value.get(id)?.name, image: byId.value.get(id)?.avatarUrl }
+})
+const myTasks = computed(() => props.mine && props.item.mine?.count ? props.item.mine : null)
+const fade = computed(() => {
+  if (props.item.pending) return 'opacity-60'
+  if (props.mine && !props.item.mine) return 'opacity-40 hover:opacity-100'
+  return closed.value ? 'opacity-50 hover:opacity-100' : ''
+})
+
 const cardMenu = useViewsCardMenu()
 const menuItems = computed(() => props.item.pending ? [] : cardMenu(props.item))
 
@@ -109,7 +126,8 @@ function editorProps(edit: { field: RecordsFieldSetting, value: unknown }) {
       class="w-full text-left rounded-lg border px-3 py-2 space-y-1 shadow-xs cursor-grab active:cursor-grabbing transition"
       :class="[
         colorStyle?.card ?? 'border-(--ui-border) bg-(--ui-bg-elevated) hover:border-(--ui-border-accented)',
-        item.pending ? 'opacity-60' : closed ? 'opacity-50 hover:opacity-100' : ''
+        fade,
+        mine && item.mine ? 'ring-2 ring-(--ui-primary)' : ''
       ]"
       :style="item.pending ? { pointerEvents: 'none' } : undefined"
       @click="emit('open', item.id)"
@@ -200,23 +218,59 @@ function editorProps(edit: { field: RecordsFieldSetting, value: unknown }) {
                   class="flex-1 max-w-24"
                 />
                 <span class="text-(--ui-text-highlighted) tabular-nums">{{ value.text }}</span>
+                <ViewsMineChip
+                  v-if="value.mine"
+                  :count="value.mine"
+                />
                 <UIcon
                   v-if="value.drill"
                   name="i-lucide-chevron-right"
                   class="size-3.5 text-(--ui-text-muted) ml-auto shrink-0"
                 />
               </template>
-              <span
-                v-else
-                class="truncate"
-                :class="value.tone === 'error' ? 'text-(--ui-error) font-medium' : value.tone === 'warning' ? 'text-(--ui-warning) font-medium' : 'text-(--ui-text-highlighted)'"
-              >
-                {{ value.text }}
-              </span>
+              <template v-else>
+                <span
+                  class="truncate"
+                  :class="value.tone === 'error' ? 'text-(--ui-error) font-medium' : value.tone === 'warning' ? 'text-(--ui-warning) font-medium' : 'text-(--ui-text-highlighted)'"
+                >
+                  {{ value.text }}
+                </span>
+                <ViewsMineChip
+                  v-if="value.mine"
+                  :count="value.mine"
+                />
+              </template>
             </component>
           </dd>
         </div>
       </dl>
+      <div
+        v-if="myTasks"
+        class="-mx-3 -mb-2 mt-2 px-3 pt-1.5 pb-2 space-y-0.5 rounded-b-lg border-t border-dashed border-(--ui-border-accented) bg-(--ui-primary)/5 hover:bg-(--ui-primary)/10"
+        title="Open the board"
+        @click="onDrill"
+      >
+        <p class="flex items-center gap-1.5 text-xs font-medium text-(--ui-primary)">
+          <UAvatar
+            v-bind="userAvatarProps(me)"
+            size="3xs"
+          />
+          Yours · {{ myTasks.count }} open
+        </p>
+        <p
+          v-for="task in myTasks.tasks"
+          :key="task.id"
+          class="ps-5 text-xs text-(--ui-text-highlighted) truncate"
+        >
+          {{ task.name }}
+        </p>
+        <p
+          v-if="myTasks.count > myTasks.tasks.length"
+          class="ps-5 text-xs text-(--ui-text-muted)"
+        >
+          +{{ myTasks.count - myTasks.tasks.length }} more
+        </p>
+      </div>
     </button>
   </UContextMenu>
 </template>
