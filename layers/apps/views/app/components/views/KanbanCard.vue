@@ -179,7 +179,7 @@ function editorProps(edit: { field: RecordsFieldSetting, value: unknown }) {
                 <UAvatar
                   v-for="id in value.userIds.slice(0, USER_CAP)"
                   :key="id"
-                  v-bind="userAvatarProps({ id, name: byId.get(id)?.name, image: byId.get(id)?.avatarUrl })"
+                  v-bind="recordsPersonAvatarProps(id, byId.get(id))"
                   :alt="displayName(id)"
                   :title="displayName(id)"
                   size="2xs"

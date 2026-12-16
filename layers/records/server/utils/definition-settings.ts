@@ -222,6 +222,8 @@ export interface RecordsFieldSetting {
   multiple?: boolean
   /** user_select: naming someone lets them see the record (always, on admin-created people fields). */
   grantsAccess?: boolean
+  /** user_select: whether it can also name people records (contacts): config.peopleRecords ⊳ the manifest's. */
+  peopleRecords?: boolean
   target?: string
   reverseKey?: string
   /** connection: the parent or children side of a hierarchy the type takes part in. */
@@ -324,6 +326,7 @@ function mergeManifestField(key: string, def: RecordsFieldDef, row: RecordFieldR
     options,
     multiple: def.multiple,
     grantsAccess: def.kind === 'user_select' && def.grantsAccess === true ? true : undefined,
+    peopleRecords: def.kind === 'user_select' ? peopleRecordsOf(row?.config, def.peopleRecords) : undefined,
     target: def.target,
     reverseKey: def.reverseKey,
     hierarchy: def.kind === 'connection' ? def.hierarchy : undefined,
@@ -371,12 +374,18 @@ function mergeOrphanField(row: RecordFieldRow): RecordsFieldSetting {
     ...(kind === 'connection' ? customPairOf(row.config) : {}),
     multiple: kind === 'connection' || people ? true : undefined,
     grantsAccess: people ? true : undefined,
+    peopleRecords: people ? peopleRecordsOf(row.config, undefined) : undefined,
     searchable: custom ? searchableOf({ kind }, row.searchable_override) : false,
     // A registered kind's settings, kept in config by the schema builder.
     ...(isRecordsLayerFieldKind(kind) && isPlainObject(row.config.settings) ? { settings: row.config.settings } : {}),
     custom,
     orphan: !custom
   }
+}
+
+function peopleRecordsOf(config: Record<string, unknown> | undefined, fallback: boolean | undefined): boolean {
+  if (typeof config?.peopleRecords === 'boolean') return config.peopleRecords
+  return fallback ?? false
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

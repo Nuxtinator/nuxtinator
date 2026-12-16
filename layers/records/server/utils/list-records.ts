@@ -27,11 +27,12 @@ import { z } from 'zod'
 import type { Database } from '#core/server/database/schema'
 import { isAppEnabledForCurrentOrg, type TenantContext } from '#tenant/server'
 import { APP_TEAM_GATE_MESSAGE, isAppOpenToUser } from '#core/server/utils/groups'
-import { getRecordsFieldKind, isRecordsLayerFieldKind, recordsMissingKindMessage, type RecordsFieldKindCompare } from '#records'
+import { getRecordsFieldKind, isRecordsLayerFieldKind, isRecordsPersonRef, recordsMissingKindMessage, recordsPersonRefId, type RecordsFieldKindCompare } from '#records'
 import { getRecordType, getRecordTypes, getRecordTypeFields, recordsAccessGrantingKeys, recordsAncestorTypes, recordsConnectionReverseKeys, recordsStatusDefault, type RecordsFieldSetting, type RecordTypeSetting } from './definition-settings'
 import { resolveTypePermission } from './type-permissions'
 import { anyAncestor } from './ancestors'
 import type { RecordRow } from './record-storage'
+import { readRecordsPeopleValues } from './people-refs'
 import {
   isRecordsFilterGroup,
   isRecordsKernelFilterOp,
@@ -298,25 +299,39 @@ function entriesCond(eb: Eb, def: RecordsFieldSetting, cond: FilterCond): Expres
   }
 }
 
+// Values are user ids and `record:<id>` people refs (contacts), matched in
+// records_user_refs and records_person_refs.
 function userRefsCond(eb: Eb, def: RecordsFieldSetting, cond: FilterCond): Expression<SqlBool> {
-  const base = eb.selectFrom('records_user_refs as fu')
+  const users = eb.selectFrom('records_user_refs as fu')
     .select('fu.user_id')
     .whereRef('fu.record_id', '=', 'records_entries.id')
     .where('fu.field_key', '=', def.key)
+  const people = eb.selectFrom('records_person_refs as fp')
+    .select('fp.person_id')
+    .whereRef('fp.record_id', '=', 'records_entries.id')
+    .where('fp.field_key', '=', def.key)
   // uuid columns reject malformed parameters with a SQL error, so validate up
   // front and 400 instead.
-  const asUserId = (v: unknown): string => {
-    const parsed = uuidSchema.safeParse(v)
+  const asId = (v: unknown): string => {
+    const parsed = uuidSchema.safeParse(isRecordsPersonRef(v) ? recordsPersonRefId(v) : v)
     if (!parsed.success) badFilter(def.key, 'expected a user id')
     return parsed.data
   }
+  const matching = (values: unknown[]): Expression<SqlBool> => {
+    const userIds = values.filter(v => !isRecordsPersonRef(v)).map(asId)
+    const personIds = values.filter(isRecordsPersonRef).map(asId)
+    const legs: Expression<SqlBool>[] = []
+    if (userIds.length > 0) legs.push(eb.exists(users.where('fu.user_id', 'in', userIds)))
+    if (personIds.length > 0) legs.push(eb.exists(people.where('fp.person_id', 'in', personIds)))
+    return legs.length === 1 ? legs[0]! : eb.or(legs)
+  }
   switch (cond.op) {
     case 'eq':
-      if (cond.value === null) return eb.not(eb.exists(base))
-      return eb.exists(base.where('fu.user_id', '=', asUserId(cond.value)))
+      if (cond.value === null) return eb.and([eb.not(eb.exists(users)), eb.not(eb.exists(people))])
+      return matching([cond.value])
     case 'in': {
       if (cond.values.length === 0) return sql<SqlBool>`false`
-      return eb.exists(base.where('fu.user_id', 'in', cond.values.map(asUserId)))
+      return matching(cond.values)
     }
     default:
       badFilter(def.key, `'${cond.op}' is not supported for user fields`)
@@ -972,17 +987,13 @@ export async function listRecords(
   const assigned = new Map<string, string[]>()
   const userRefKeys = defs.filter(d => d.storage === 'user_refs').map(d => d.key)
   if (rows.length > 0 && userRefKeys.length > 0) {
-    const refs = await tx
-      .selectFrom('records_user_refs')
-      .select(['record_id', 'user_id'])
-      .where('record_id', 'in', rows.map(r => r.id))
-      .where('field_key', 'in', userRefKeys)
-      .orderBy('created_at', 'asc')
-      .execute()
-    for (const ref of refs) {
-      const list = assigned.get(ref.record_id) ?? []
-      if (!list.includes(ref.user_id)) list.push(ref.user_id)
-      assigned.set(ref.record_id, list)
+    const values = await readRecordsPeopleValues(tx, rows.map(r => r.id), userRefKeys)
+    for (const [recordId, byField] of values) {
+      const list: string[] = []
+      for (const key of userRefKeys) {
+        for (const value of byField.get(key) ?? []) if (!list.includes(value)) list.push(value)
+      }
+      assigned.set(recordId, list)
     }
   }
 

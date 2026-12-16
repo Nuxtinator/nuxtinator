@@ -8,13 +8,19 @@
 // pick from but not enough to *name* people: a record can reference anyone.
 // Ids resolved by `ensureUserIds` are cached beside the directory rather than
 // inside it, so naming someone never quietly enlarges what pickers offer.
+// People records (contacts) a people field names resolve the same way, keyed
+// by their `record:<id>` value.
 
-/** A user as served by GET /api/records/users. */
+/** A user, or a people record (a contact), as served by GET /api/records/users. */
 export interface RecordsUser {
   id: string
   name: string
   email: string
   avatarUrl: string | null
+  /** 'record' for a people record, whose id is `record:<id>`. */
+  kind?: 'user' | 'record'
+  /** Whether the caller can open the people record's page. */
+  canOpen?: boolean
 }
 
 // In-flight request dedupe, per org. SSR is off, so plain module state is safe.
@@ -103,15 +109,26 @@ export function useRecordsUsers() {
     })
   }
 
-  /** Typeahead over the directory; an empty query returns the cached list. */
-  async function searchUsers(q: string): Promise<RecordsUser[]> {
+  /**
+   * Typeahead over the directory; an empty query returns the cached list.
+   * `people` also searches the people records (contacts) the caller can see.
+   */
+  async function searchUsers(q: string, opts: { people?: boolean } = {}): Promise<RecordsUser[]> {
     const query = q.trim()
     if (!query) {
       await ensureUsers()
       return users.value
     }
-    const res = await $fetch<{ items: RecordsUser[] }>('/api/records/users', { query: { q: query, limit: 20 } })
+    const res = await $fetch<{ items: RecordsUser[] }>('/api/records/users', {
+      query: { q: query, limit: 20, ...(opts.people ? { people: '1' } : {}) }
+    })
     return res.items
+  }
+
+  /** Remembers a people record the caller just made, so it is named without a fetch. */
+  function rememberPerson(person: RecordsUser): void {
+    const key = orgKey.value
+    resolved.value = { ...resolved.value, [key]: { ...(resolved.value[key] ?? {}), [person.id]: person } }
   }
 
   /** Display name for a user id, or null when the id isn't in the cache. */
@@ -119,5 +136,5 @@ export function useRecordsUsers() {
     return byId.value.get(id)?.name ?? null
   }
 
-  return { users, byId, ensureUsers, ensureUserIds, searchUsers, userName }
+  return { users, byId, ensureUsers, ensureUserIds, searchUsers, userName, rememberPerson }
 }

@@ -7,6 +7,7 @@
 // empty value.
 import {
   getRecordsFieldKind,
+  isRecordsPersonRef,
   RECORDS_FILTER_ME,
   recordsFilterOpLabel,
   recordsFilterOpsFor,
@@ -14,6 +15,7 @@ import {
 } from '#records'
 import type { RecordsFilterRule, RecordsFilterRuleOp } from '#records/client'
 import type { RecordsFilterField } from '../../utils/filter-builder'
+import type { RecordsUser } from '../../composables/useRecordsUsers'
 
 const props = defineProps<{
   rule: RecordsFilterRule
@@ -64,14 +66,20 @@ function setChoice(key: string, v: string) {
 
 // --- value editors -------------------------------------------------------------
 
-const { users, ensureUsers } = useRecordsUsers()
+const { users, byId, ensureUsers, ensureUserIds, searchUsers } = useRecordsUsers()
+
 const optionItems = computed(() => {
   const f = field.value
   if (!f) return []
   if (f.kind === 'user_select') {
+    const contacts = [...contactResults.value]
+    for (const id of chosenRefIds().filter(isRecordsPersonRef)) {
+      if (!contacts.some(c => c.id === id)) contacts.push(byId.value.get(id) ?? { id, name: 'Contact', email: '', avatarUrl: null })
+    }
     return [
       { label: 'Me', value: RECORDS_FILTER_ME },
-      ...users.value.map(u => ({ label: u.name, value: u.id }))
+      ...users.value.map(u => ({ label: u.name, value: u.id })),
+      ...contacts.map(c => ({ label: c.name, value: c.id, avatar: recordsPersonAvatarProps(c.id, c) }))
     ]
   }
   if (f.kind === 'connection') return targetItems.value
@@ -100,6 +108,29 @@ const refItems = computed(() => {
     if (!items.some(i => i.value === id)) items.unshift({ label: refLabels.value.get(id) ?? '…', value: id })
   }
   return items
+})
+
+// A people field that can name contacts searches them as you type; chosen
+// ones keep their names when a search moves on.
+const peopleType = computed(() => field.value?.kind === 'user_select' ? field.value.peopleType ?? null : null)
+const contactResults = ref<RecordsUser[]>([])
+let peopleTimer: ReturnType<typeof setTimeout> | null = null
+watch(refSearchTerm, (q) => {
+  if (peopleTimer) clearTimeout(peopleTimer)
+  if (!peopleType.value) return
+  peopleTimer = setTimeout(async () => {
+    try {
+      contactResults.value = (await searchUsers(q, { people: true })).filter(u => u.kind === 'record')
+    } catch {
+      // Keep the previous results on a failed search.
+    }
+  }, 250)
+})
+watch(() => peopleType.value ? chosenRefIds().filter(isRecordsPersonRef) : [], (ids) => {
+  if (ids.length > 0) ensureUserIds(ids).catch(() => {})
+}, { immediate: true })
+onBeforeUnmount(() => {
+  if (peopleTimer) clearTimeout(peopleTimer)
 })
 
 async function searchRefs(source: string, q: string): Promise<void> {

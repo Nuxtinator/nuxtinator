@@ -17,6 +17,7 @@ import { defineMcpTool, mcpError, type McpToolContext } from '#mcp-layer'
 import { withOrgPermission, type TenantContext } from '#tenant/server'
 import type { Database } from '#core/server/database/schema'
 import { RECORDS_SHARE_CONFIRMATION } from '#records/server'
+import { isRecordsPersonRef, recordsPersonRef, recordsPersonRefId } from '#records'
 import {
   createView,
   insertTab,
@@ -205,11 +206,21 @@ async function boardColumns(tx: Tx, view: ViewRow, tab: ViewTabRow, records: Vie
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+// Names a people field's columns: users, and the contacts (`record:<id>`)
+// the board's cards name, which anyone who sees the card may read.
 async function userNames(tx: Tx, ids: string[]): Promise<Map<string, string>> {
-  const valid = ids.filter(id => UUID_RE.test(id))
-  if (valid.length === 0) return new Map()
-  const rows = await tx.selectFrom('users').select(['id', 'display_name']).where('id', 'in', valid).execute()
-  return new Map(rows.map(r => [r.id, r.display_name]))
+  const userIds = ids.filter(id => UUID_RE.test(id))
+  const personIds = ids.filter(isRecordsPersonRef).map(recordsPersonRefId).filter(id => UUID_RE.test(id))
+  const names = new Map<string, string>()
+  if (userIds.length > 0) {
+    const rows = await tx.selectFrom('users').select(['id', 'display_name']).where('id', 'in', userIds).execute()
+    for (const r of rows) names.set(r.id, r.display_name)
+  }
+  if (personIds.length > 0) {
+    const rows = await tx.selectFrom('records_entries').select(['id', 'name']).where('id', 'in', personIds).execute()
+    for (const r of rows) names.set(recordsPersonRef(r.id), `${r.name} (contact)`)
+  }
+  return names
 }
 
 async function groupFieldOf(tx: Tx, view: ViewRow, tab: ViewTabRow) {

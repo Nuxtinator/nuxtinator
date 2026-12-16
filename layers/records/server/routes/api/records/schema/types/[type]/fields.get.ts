@@ -3,9 +3,12 @@
 // to render list columns and detail sections. Returns
 // { sections: Record<key, { label, order? }>, statusField, closedReasonField
 // (null unless the type can be closed with a reason), dueField (null unless
-// the type has a due date), fields: [{ key, kind, label, icon, section,
-//   required, searchable, hidden, order, options, custom, orphan, channelType, single, target,
-//   hierarchy, pair, reverseKey, source, multiple, grantsAccess, column, due, filterOps? }] } sorted by order.
+// the type has a due date), peopleType (the people records' type, e.g.
+// contacts, while it is available; null otherwise), fields: [{ key, kind,
+//   label, icon, section, required, searchable, hidden, order, options, custom, orphan,
+//   channelType, single, target, hierarchy, pair, reverseKey, source, multiple,
+//   grantsAccess, peopleRecords, peopleType (the type it names people records of, while
+//   available), column, due, filterOps? }] } sorted by order.
 // `filterOps` lists the filter operators the field's storage driver or
 // registered kind adds; `settings` holds a registered kind's settings. `column` and
 // `statusField` carry the promoted-column flags so clients never infer them
@@ -14,7 +17,7 @@
 
 import { withOrgContext } from '#tenant/server'
 import { isRecordsLayerFieldKind } from '#records'
-import { closingRulesOf, getRecordTypeFields, recordsExtraFilterOps, requireRecordType, type RecordsFieldSetting } from '#records/server'
+import { closingRulesOf, getRecordTypeFields, recordsExtraFilterOps, recordsPeopleTypeKey, requireRecordType, type RecordsFieldSetting } from '#records/server'
 
 function filterOpsOf(f: RecordsFieldSetting) {
   const ops = recordsExtraFilterOps(f)
@@ -27,6 +30,7 @@ export default defineEventHandler(async (event) => {
     const type = await requireRecordType(tx, typeKey, ctx)
     const canManage = ctx.perms.has('records.schema.manage')
     const all = await getRecordTypeFields(tx, typeKey)
+    const peopleType = await recordsPeopleTypeKey(tx)
     const fields = all
       .filter(f => canManage || (!f.hidden && !f.orphan))
       .map(f => ({
@@ -51,6 +55,8 @@ export default defineEventHandler(async (event) => {
         source: f.source ?? null,
         multiple: f.multiple ?? false,
         grantsAccess: f.grantsAccess ?? false,
+        peopleRecords: f.peopleRecords ?? false,
+        peopleType: f.peopleRecords ? peopleType : null,
         column: f.column ?? null,
         default: f.default ?? null,
         due: f.due ?? false,
@@ -64,6 +70,7 @@ export default defineEventHandler(async (event) => {
       statusField: type.statusField ?? null,
       closedReasonField: closingRulesOf(type, all).reasonKey,
       dueField: all.find(f => f.due)?.key ?? null,
+      peopleType,
       fields
     }
   })

@@ -587,6 +587,8 @@ export interface CreateFieldInput {
   reverse?: RecordsReverseFieldInput
   /** A registered kind's extra definition inputs, checked by its server part. */
   settings?: Record<string, unknown>
+  /** user_select only: the field can also name contacts. */
+  peopleRecords?: boolean
 }
 
 export interface RecordsReverseFieldInput {
@@ -886,7 +888,8 @@ export async function createField(
         ...(input.target ? { target: input.target } : {}),
         ...(pair ? { hierarchy: input.nesting, reverseKey: pair.key } : {}),
         ...(mirror ? { pair: 'primary', reverseKey: mirror.key } : {}),
-        ...(input.settings && Object.keys(input.settings).length > 0 ? { settings: input.settings } : {})
+        ...(input.settings && Object.keys(input.settings).length > 0 ? { settings: input.settings } : {}),
+        ...(input.peopleRecords && input.kind === 'user_select' ? { peopleRecords: true } : {})
       }),
       updated_by: ctx.userId,
       updated_at: sql`now()`
@@ -946,6 +949,8 @@ export interface UpdateFieldPatch {
    * that shows its links on the target type. The links it holds stay.
    */
   reverse?: RecordsReverseFieldInput
+  /** People fields only: whether it can also name contacts. null reverts to the code default. */
+  peopleRecords?: boolean | null
 }
 
 /** Props of `desired` that differ from the manifest option — the persisted override. */
@@ -1075,6 +1080,7 @@ export async function updateField(
   }
   if (patch.required === true && field.kind === 'attachments') bad(FILES_NOT_REQUIRED)
   if (typeof patch.searchable === 'boolean') assertSearchableKind(field.kind, field.column)
+  if (patch.peopleRecords !== undefined && field.kind !== 'user_select') bad('Only people fields can name contacts')
 
   let mirror: MirrorPlan | null = null
   if (patch.reverse !== undefined) {
@@ -1142,6 +1148,10 @@ export async function updateField(
     if (patch.options !== undefined || patch.optionOrder !== undefined) {
       if (!OPTION_KINDS.has(def.kind)) bad(`'${def.kind}' fields do not take options`)
       applyOptionOrder(def.options, config, nextOptionOrder(config, patch))
+    }
+    if (patch.peopleRecords !== undefined) {
+      if (patch.peopleRecords === null || patch.peopleRecords === (def.peopleRecords ?? false)) delete config.peopleRecords
+      else config.peopleRecords = patch.peopleRecords
     }
 
     const hasOverrides = label !== null
@@ -1237,6 +1247,10 @@ export async function updateField(
     if (mirror) {
       config.pair = 'primary'
       config.reverseKey = mirror.key
+    }
+    if (patch.peopleRecords !== undefined) {
+      if (patch.peopleRecords) config.peopleRecords = true
+      else delete config.peopleRecords
     }
 
     await tx

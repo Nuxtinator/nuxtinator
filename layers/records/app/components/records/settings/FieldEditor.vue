@@ -36,6 +36,7 @@ const isEdit = computed(() => !!props.field)
 provide(RECORDS_FIELD_EDITOR_TYPE, toRef(props, 'typeKey'))
 
 const admin = useRecordsSchemaAdmin()
+const { types, getFields } = useRecordsTypes()
 
 const label = ref('')
 const fieldKey = ref('')
@@ -44,6 +45,9 @@ const icon = ref<string | null>(null)
 const section = ref('')
 const required = ref(false)
 const searchable = ref(false)
+const peopleRecords = ref(false)
+// The contacts' type while the crm offers it; people fields may then name contacts.
+const peopleType = ref<string | null>(null)
 const kindExtras = ref<Record<string, unknown>>({})
 const optionsDraft = ref<Record<string, RecordsFieldOption>>({})
 const keyTouched = ref(false)
@@ -56,6 +60,9 @@ const serverKinds = ref<string[]>([])
 
 watch(open, async (v) => {
   if (!v) return
+  getFields(props.typeKey)
+    .then((res) => { peopleType.value = res.peopleType ?? null })
+    .catch(() => { peopleType.value = null })
   if (!props.field) {
     $fetch<{ kinds: string[] }>('/api/records/schema/field-kinds')
       .then((res) => { serverKinds.value = res.kinds })
@@ -73,6 +80,7 @@ watch(open, async (v) => {
     section.value = props.field.section ?? ''
     required.value = props.field.required
     searchable.value = props.field.searchable ?? false
+    peopleRecords.value = props.field.peopleRecords ?? false
     kindExtras.value = {
       ...(props.field.settings ?? {}),
       ...(props.field.channelType ? { channelType: props.field.channelType } : {}),
@@ -91,6 +99,7 @@ watch(open, async (v) => {
     section.value = ''
     required.value = false
     searchable.value = recordsKindSearchedByDefault('text')
+    peopleRecords.value = false
     kindExtras.value = {}
     optionsDraft.value = {}
   }
@@ -110,6 +119,8 @@ const isOptionKind = computed(() => RECORDS_OPTION_KINDS.has(kind.value))
 // The name is always searched, so only other fields of a searchable kind get the switch.
 const canSearch = computed(() => recordsKindCanSearch(kind.value) && !props.field?.column && !props.field?.orphan)
 const kindSettings = computed(() => getRecordsFieldKindSettings(kind.value))
+const canNamePeople = computed(() => kind.value === 'user_select' && !!peopleType.value)
+const peopleLabel = computed(() => (types.value.find(t => t.key === peopleType.value)?.label ?? 'contacts').toLowerCase())
 const keyValid = computed(() => RECORDS_SLUG_CLIENT_RE.test(fieldKey.value))
 
 // Kinds needing a settings component appear only when one is registered.
@@ -182,6 +193,7 @@ async function submit() {
         section: section.value === '' ? undefined : section.value,
         required: required.value && kind.value !== 'attachments',
         ...(canSearch.value ? { searchable: searchable.value } : {}),
+        ...(canNamePeople.value && peopleRecords.value ? { peopleRecords: true } : {}),
         options: isOptionKind.value && Object.keys(optionsDraft.value).length > 0
           ? optionsDraft.value
           : undefined,
@@ -197,6 +209,7 @@ async function submit() {
       if (icon.value !== props.field.icon) patch.icon = icon.value
       if (required.value !== props.field.required) patch.required = required.value
       if (canSearch.value && searchable.value !== (props.field.searchable ?? false)) patch.searchable = searchable.value
+      if (canNamePeople.value && peopleRecords.value !== (props.field.peopleRecords ?? false)) patch.peopleRecords = peopleRecords.value
       const currentSection = props.field.section ?? ''
       if (section.value !== currentSection) {
         patch.section = section.value === '' ? null : section.value
@@ -385,6 +398,17 @@ const deleteLabel = computed(() => {
           >
             <USwitch
               v-model="required"
+              :disabled="saving"
+            />
+          </UFormField>
+
+          <UFormField v-if="canNamePeople">
+            <template #label>
+              Also allow {{ peopleLabel }}
+              <InfoTip text="People outside the team can be named here too. They aren't shared the record, told about it or reminded of it." />
+            </template>
+            <USwitch
+              v-model="peopleRecords"
               :disabled="saving"
             />
           </UFormField>

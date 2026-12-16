@@ -100,7 +100,7 @@ const menuItems = computed(() => props.item.pending ? [] : cardMenu(props.item))
             <UAvatar
               v-for="id in value.userIds.slice(0, 3)"
               :key="id"
-              v-bind="userAvatarProps({ id, name: byId.get(id)?.name, image: byId.get(id)?.avatarUrl })"
+              v-bind="recordsPersonAvatarProps(id, byId.get(id))"
               :alt="displayName(id)"
               size="2xs"
             />

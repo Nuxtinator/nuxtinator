@@ -92,7 +92,7 @@ const names = computed(() => props.assignedTo.map(id => byId.value.get(id)?.name
         <UAvatar
           v-for="id in assignedTo.slice(0, 3)"
           :key="id"
-          v-bind="userAvatarProps({ id, name: byId.get(id)?.name, image: byId.get(id)?.avatarUrl })"
+          v-bind="recordsPersonAvatarProps(id, byId.get(id))"
           :title="byId.get(id)?.name ?? 'Unknown user'"
           size="2xs"
         />
