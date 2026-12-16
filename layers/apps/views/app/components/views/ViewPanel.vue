@@ -221,6 +221,11 @@ const isCustom = computed(() => !!tab.value?.definition.columns)
 const tabRecords = computed(() =>
   records.value && records.value.tabId === tab.value?.id ? records.value : null)
 
+// A board's cards that are the viewer's, which its Mine switch makes stand out.
+const { mine: mineOn, set: setMine } = useViewsMine()
+const mineCount = computed(() =>
+  layout.value === 'kanban' && tabRecords.value?.mine ? tabRecords.value.items.filter(i => i.mine).length : 0)
+
 // --- record details ---------------------------------------------------------
 
 // The open card rides in the URL (?card=), so coming back to the view (from
@@ -1590,6 +1595,9 @@ const menuItems = computed(() => {
       :color-rules="colorRules"
       :can-edit-colors="canEditColors"
       :saving="saving"
+      :mine-count="mineCount"
+      :mine="mineOn"
+      @update:mine="setMine"
       @definition-filter="onTabFilter"
       @definition-sort="onTabSort"
       @record-sort="onRecordSort"
@@ -1701,6 +1709,7 @@ const menuItems = computed(() => {
         :can-create="canCreate"
         :column-order="columnPositions"
         :can-order-columns="canOrderColumns"
+        :mine="mineOn && mineCount > 0"
         @move="onMove"
         @open="openCard"
         @quick-add="onQuickAdd"
