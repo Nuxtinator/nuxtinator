@@ -1,16 +1,19 @@
 <script setup lang="ts">
 // One view in a landing-page list: its icon and name (the whole row opens
 // it), a pin marker when it's pinned for everyone, then its star and a ⋯ menu
-// (star, pin for everyone, copy link). The star stays visible once on, and on
-// hover or focus otherwise; built-in views can't be starred or pinned.
+// (star, pin for everyone, move to folder, copy link). The star stays visible
+// once on, and on hover or focus otherwise; built-in views can't be starred,
+// pinned or put in a folder. `indent` sets it inside a folder.
 import type { ViewSummary } from '../../utils/views-types'
 
 const props = defineProps<{
   view: ViewSummary
+  indent?: boolean
 }>()
 
 const viewsPath = useViewsPath()
-const { shelf, isPinned, isStarred, togglePin, toggleStar } = useViewsShelf()
+const { shelf, isPinned, isStarred, togglePin, toggleStar, moveToFolder } = useViewsShelf()
+const { openCreate: openNewFolder } = useViewsFolderModal()
 const toast = useToast()
 
 const to = computed(() => viewsPath(`/${props.view.id}`))
@@ -38,12 +41,39 @@ const menu = computed(() => {
       onSelect: () => togglePin(props.view)
     })
   }
-  return [...(own.length > 0 ? [own] : []), [{ label: 'Copy link', icon: 'i-lucide-link', onSelect: copyLink }]]
+  return [
+    ...(own.length > 0 ? [own] : []),
+    ...(folderMenu.value ? [[folderMenu.value]] : []),
+    [{ label: 'Copy link', icon: 'i-lucide-link', onSelect: copyLink }]
+  ]
+})
+
+const folderMenu = computed(() => {
+  if (props.view.builtIn || !shelf.value.canPin || props.view.visibility === 'private') return null
+  const current = shelf.value.folders.some(f => f.id === props.view.folderId) ? props.view.folderId : null
+  const folders = shelf.value.folders.map(f => ({
+    label: f.name,
+    icon: f.id === current ? 'i-lucide-check' : 'i-lucide-folder',
+    disabled: f.id === current,
+    onSelect: () => moveToFolder(props.view, f.id)
+  }))
+  const rest = [
+    { label: 'New folder…', icon: 'i-lucide-folder-plus', onSelect: () => openNewFolder(props.view) },
+    ...(current ? [{ label: 'Take out of folder', icon: 'i-lucide-folder-output', onSelect: () => moveToFolder(props.view, null) }] : [])
+  ]
+  return {
+    label: 'Move to folder',
+    icon: 'i-lucide-folder-input',
+    children: folders.length > 0 ? [folders, rest] : [rest]
+  }
 })
 </script>
 
 <template>
-  <div class="group relative flex items-center gap-3 h-11 px-4 hover:bg-(--ui-bg-elevated)/50 focus-within:bg-(--ui-bg-elevated)/50">
+  <div
+    class="group relative flex items-center gap-3 h-11 pr-4 hover:bg-(--ui-bg-elevated)/50 focus-within:bg-(--ui-bg-elevated)/50"
+    :class="indent ? 'pl-12' : 'pl-4'"
+  >
     <UIcon
       :name="icon"
       class="size-5 shrink-0 text-(--ui-text-muted)"

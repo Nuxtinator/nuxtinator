@@ -1,9 +1,9 @@
-// The views pinned for everyone in the org and the ones the caller starred
-// (server/utils/shelf.ts), shared by the landing page and a view's header.
-// Cached per org, since switching orgs is an SPA navigation. A change shows
-// at once and goes back if the save fails; pinning, unpinning and unstarring
-// offer Undo.
-import type { ViewsShelf } from '../utils/views-types'
+// The views pinned for everyone in the org and the ones the caller starred,
+// and the org's folders (server/utils/shelf.ts), shared by the landing page
+// and a view's header. Cached per org, since switching orgs is an SPA
+// navigation. A change shows at once and goes back if the save fails;
+// pinning, unpinning, unstarring and moving a view between folders offer Undo.
+import type { ViewsFolder, ViewsShelf } from '../utils/views-types'
 
 const inflight = new Map<string, Promise<void>>()
 
@@ -12,12 +12,13 @@ interface ShelfView {
   name: string
 }
 
-const EMPTY: ViewsShelf = { pinned: [], starred: [], canPin: false }
+const EMPTY: ViewsShelf = { pinned: [], starred: [], folders: [], canPin: false }
 
 export function useViewsShelf() {
   const cache = useState<Record<string, ViewsShelf>>('views:shelf', () => ({}))
   const orgKey = useRecordsOrgKey()
   const toast = useToast()
+  const { items } = useViewsList()
 
   const shelf = computed(() => cache.value[orgKey.value] ?? EMPTY)
 
@@ -115,5 +116,98 @@ export function useViewsShelf() {
     return setStarred(view, !isStarred(view.id))
   }
 
-  return { shelf, refresh, ensure, isPinned, isStarred, togglePin, toggleStar, setPinOrder }
+  function setFolderOpen(folder: ViewsFolder, open: boolean): Promise<boolean> {
+    const s = shelf.value
+    return save(
+      { ...s, folders: s.folders.map(f => f.id === folder.id ? { ...f, open } : f) },
+      () => $fetch<ViewsShelf>(`/api/views/folders/${folder.id}/open`, { method: open ? 'PUT' : 'DELETE' }),
+      open ? 'Failed to keep the folder open' : 'Failed to keep the folder closed'
+    )
+  }
+
+  /** Adds a folder after the others; resolves to its id, or null when it failed. */
+  async function createFolder(name: string): Promise<string | null> {
+    const key = orgKey.value
+    try {
+      const { folderId, ...next } = await $fetch<ViewsShelf & { folderId: string }>('/api/views/folders', { method: 'POST', body: { name } })
+      store(key, next)
+      return folderId
+    } catch (err) {
+      toast.add({ color: 'error', title: recordsErrorMessage(err, 'Failed to create the folder') })
+      return null
+    }
+  }
+
+  function renameFolder(folder: ViewsFolder, name: string): Promise<boolean> {
+    const s = shelf.value
+    return save(
+      { ...s, folders: s.folders.map(f => f.id === folder.id ? { ...f, name } : f) },
+      () => $fetch<ViewsShelf>(`/api/views/folders/${folder.id}`, { method: 'PATCH', body: { name } }),
+      'Failed to rename the folder'
+    )
+  }
+
+  function setFolderOrder(ids: string[]): Promise<boolean> {
+    const s = shelf.value
+    const byId = new Map(s.folders.map(f => [f.id, f]))
+    const folders = [...ids.map(id => byId.get(id)).filter((f): f is ViewsFolder => !!f), ...s.folders.filter(f => !ids.includes(f.id))]
+    return save(
+      { ...s, folders },
+      () => $fetch<ViewsShelf>('/api/views/folders', { method: 'PUT', body: { folderIds: ids } }),
+      'Failed to reorder the folders'
+    )
+  }
+
+  async function deleteFolder(folder: ViewsFolder): Promise<boolean> {
+    const s = shelf.value
+    const ok = await save(
+      { ...s, folders: s.folders.filter(f => f.id !== folder.id) },
+      () => $fetch<ViewsShelf>(`/api/views/folders/${folder.id}`, { method: 'DELETE' }),
+      'Failed to delete the folder'
+    )
+    if (ok) items.value = items.value.map(v => v.folderId === folder.id ? { ...v, folderId: null } : v)
+    return ok
+  }
+
+  const folderName = (id: string | null) => shelf.value.folders.find(f => f.id === id)?.name
+
+  /** Puts a view in a folder for everyone in the org, or takes it out with null. */
+  async function moveToFolder(view: ShelfView, folderId: string | null, undoable = true): Promise<boolean> {
+    const before = items.value.find(v => v.id === view.id)?.folderId ?? null
+    const set = (to: string | null) => {
+      items.value = items.value.map(v => v.id === view.id ? { ...v, folderId: to } : v)
+    }
+    set(folderId)
+    try {
+      await $fetch(`/api/views/${view.id}`, { method: 'PATCH', body: { folderId } })
+    } catch (err) {
+      set(before)
+      toast.add({ color: 'error', title: recordsErrorMessage(err, 'Failed to move the view') })
+      return false
+    }
+    if (undoable) {
+      const to = folderName(folderId)
+      undoToast('i-lucide-folder-input', to ? `${view.name} moved to ${to}` : `${view.name} taken out of ${folderName(before) ?? 'its folder'}`, () => {
+        moveToFolder(view, before, false)
+      })
+    }
+    return true
+  }
+
+  return {
+    shelf,
+    refresh,
+    ensure,
+    isPinned,
+    isStarred,
+    togglePin,
+    toggleStar,
+    setPinOrder,
+    setFolderOpen,
+    createFolder,
+    renameFolder,
+    setFolderOrder,
+    deleteFolder,
+    moveToFolder
+  }
 }

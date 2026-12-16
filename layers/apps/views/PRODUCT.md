@@ -13,10 +13,12 @@ Getting to a view. People come to open one they already know, so the page leads 
 - **Pinned for everyone.** Views pinned for the whole org, in the order they were arranged, each showing how its records stand (counts per status, what's due next) so people can check it without opening it. Only a view open to Everyone can be pinned. A pinned view someone narrows to a team or makes private drops out for the people who can no longer open it.
 - **Starred.** Views each person stars for themselves, then the cards and card boards they marked as favorites. Left out for someone with neither.
 - **Everyone, then Private.** Every other view a person can open, in lists by who it's for: open to everyone (with the person's teams' views under it), and private (with views shared with them under it). Names only, sorted by name, narrowed by typing a name.
+- **Folders.** Views that belong together and are opened now and then (a developer's tech inventory) sit in a folder in the Everyone and Teams lists, collapsed to one line with a count. Folders are the same for the whole org; each person sees one only when it holds a view they can open, and keeps their own choice of which are expanded. A view sits in at most one folder, and a pinned or starred view in a folder still shows as pinned or starred.
 
 ## Constraints
 
 - Pinning for the org needs the `views.pin` permission, which org admins hold by default. Editing a view doesn't grant it, since a pin changes every member's page.
+- Creating, renaming, reordering and deleting folders, and putting a view in one, need `views.pin` too, for the same reason. Only views open to Everyone or a team go in a folder. Deleting a folder deletes no view.
 - Pins and stars take effect at once, with a toast that can undo them.
 - The page uses the host's theme. Views never overrides theme tokens.
 - Views for teams stay in the one list, without a heading per team.

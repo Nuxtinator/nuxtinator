@@ -1,22 +1,33 @@
 <script setup lang="ts">
 // One group of views on the landing page (Everyone, Teams, Private, Shared
 // with me): a card with the group's name and count, a "+" that creates a view
-// for that group when `addLabel` is given, and its views by name.
-import type { ViewSummary } from '../../utils/views-types'
+// for that group when `addLabel` is given, a "New folder" button when
+// `addFolder`, then its folders in their order and its other views by name.
+import type { ViewSummary, ViewsFolder } from '../../utils/views-types'
 
-defineProps<{
+const props = defineProps<{
   title: string
   icon: string
+  /** The views outside any folder. */
   views: ViewSummary[]
+  /** Folders with this group's views in them. */
+  folders?: Array<{ folder: ViewsFolder, views: ViewSummary[] }>
+  /** Show every folder open (a search). */
+  foldersOpen?: boolean
   loading?: boolean
   /** The "+" button's label; no button without it. */
   addLabel?: string
+  addFolder?: boolean
   empty?: string
 }>()
 
 defineEmits<{
   add: []
 }>()
+
+const { openCreate: openNewFolder } = useViewsFolderModal()
+const folderIds = computed(() => (props.folders ?? []).map(f => f.folder.id))
+const count = computed(() => props.views.length + (props.folders ?? []).reduce((n, f) => n + f.views.length, 0))
 </script>
 
 <template>
@@ -33,17 +44,31 @@ defineEmits<{
         <span
           v-if="!loading"
           class="text-xs text-(--ui-text-dimmed)"
-        >{{ views.length }}</span>
-        <UButton
-          v-if="addLabel"
-          icon="i-lucide-plus"
-          variant="ghost"
-          color="neutral"
-          size="sm"
-          class="ml-auto"
-          :aria-label="addLabel"
-          @click="$emit('add')"
-        />
+        >{{ count }}</span>
+        <div class="ml-auto flex items-center">
+          <UTooltip
+            v-if="addFolder"
+            text="New folder"
+          >
+            <UButton
+              icon="i-lucide-folder-plus"
+              variant="ghost"
+              color="neutral"
+              size="sm"
+              aria-label="New folder"
+              @click="openNewFolder()"
+            />
+          </UTooltip>
+          <UButton
+            v-if="addLabel"
+            icon="i-lucide-plus"
+            variant="ghost"
+            color="neutral"
+            size="sm"
+            :aria-label="addLabel"
+            @click="$emit('add')"
+          />
+        </div>
       </div>
     </template>
     <div
@@ -60,9 +85,20 @@ defineEmits<{
       </div>
     </div>
     <ul
-      v-else-if="views.length > 0"
+      v-else-if="views.length > 0 || folderIds.length > 0"
       class="divide-y divide-(--ui-border)"
     >
+      <li
+        v-for="entry in folders"
+        :key="entry.folder.id"
+      >
+        <ViewsViewFolder
+          :folder="entry.folder"
+          :views="entry.views"
+          :force-open="foldersOpen"
+          :siblings="folderIds"
+        />
+      </li>
       <li
         v-for="view in views"
         :key="view.id"

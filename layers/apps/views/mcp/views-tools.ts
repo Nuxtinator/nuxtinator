@@ -1,7 +1,8 @@
 // MCP tools for views: list and create views, add and change their tabs
 // (board, table or list), set the view's or a tab's filter, read a tab by
 // column, order the columns of field-grouped tabs, add or create records on a
-// hand-picked view, move cards, and manage and fill in the view's own fields.
+// hand-picked view, move cards, manage and fill in the view's own fields, and
+// arrange the landing page's folders.
 // Registered by modules/views-mcp.ts only when the MCP layer is loaded.
 //
 // Every tool takes an optional `org` slug and runs inside
@@ -41,6 +42,15 @@ import { addViewsCard, assertInView, createViewsCard, dragMode, moveViewsCard } 
 import { readColumnOrder, setViewColumnOrder, VIEWS_COLUMN_ORDER_MAX } from '../server/utils/column-order'
 import { viewsOrderColumns } from '../app/utils/views-column-order'
 import {
+  createFolder,
+  deleteFolder,
+  listFolders,
+  moveFolder,
+  renameFolder,
+  setViewFolder,
+  viewsFolderNameSchema
+} from '../server/utils/folders'
+import {
   addViewField,
   deleteViewField,
   readViewValues,
@@ -58,6 +68,7 @@ const orgInput = z.string().min(1).max(64).optional()
 
 const viewIdInput = z.union([z.string().uuid(), z.string().regex(/^builtin\.[A-Za-z0-9.-]{1,140}$/)])
   .describe('View id, from views_list. What sits under a record (a task\'s subtasks, a deliverable\'s tasks) is the view `builtin.subtasks.<record id>`: its first tab is a board of the records directly under it, its second lists everything under it.')
+const folderIdInput = z.string().uuid().describe('Folder id, from views_list.')
 const tabIdInput = z.string().uuid().optional().describe('Tab id, from views_list or views_get_board. Defaults to the view\'s first tab.')
 
 const FILTER_OPS = [
@@ -226,7 +237,7 @@ async function touchView(tx: Tx, viewId: string): Promise<void> {
 export const listViewsTool = defineMcpTool({
   name: 'views_list',
   title: 'List Views',
-  description: 'List the views you can open: built-in ones everyone has (such as My tasks, which nobody can change), your own, ones shared with you or your teams, and org-wide ones, with the record type each shows and its tabs (each tab is a board, list, table or calendar).',
+  description: 'List the views you can open: built-in ones everyone has (such as My tasks, which nobody can change), your own, ones shared with you or your teams, and org-wide ones, with the record type each shows, its tabs (each tab is a board, list, table or calendar) and the folder it sits in on the Views page. Also lists the org\'s folders, in their order.',
   appId: 'views',
   scope: 'views.use',
   readOnly: true,
@@ -243,7 +254,10 @@ export const listViewsTool = defineMcpTool({
             .orderBy('position', 'asc')
             .execute()
       const builtIns = await listBuiltInViews(tx, tenant)
-      return text(`${views.length + builtIns.length} view(s)`, {
+      const folders = await listFolders(tx, tenant)
+      const folderOf = (id: string | null) => folders.find(f => f.id === id)
+      return text(`${views.length + builtIns.length} view(s), ${folders.length} folder(s)`, {
+        folders: folders.map(f => ({ id: f.id, name: f.name })),
         views: [
           ...builtIns.map(b => ({
             id: b.id,
@@ -260,6 +274,7 @@ export const listViewsTool = defineMcpTool({
             visibility: v.visibility,
             access: v.accessLevel,
             owner: v.ownerName,
+            folder: v.visibility !== 'private' && folderOf(v.folderId) ? { id: v.folderId, name: folderOf(v.folderId)!.name } : null,
             tabs: tabs.filter(t => t.view_id === v.id).map(t => ({ id: t.id, name: t.name, layout: t.layout }))
           }))
         ]
@@ -271,7 +286,7 @@ export const listViewsTool = defineMcpTool({
 export const createViewTool = defineMcpTool({
   name: 'views_create',
   title: 'Create View',
-  description: 'Create a view over one record type (see records_list_types) with its first tab. A board groups cards by a field — a dropdown, multi-select, tags, people or connection field (pass groupField) — or has its own columns that you add records to (pass columns; the view then holds only records you add). A list can group into sections by the same kinds of field. A filter here is the view\'s base filter, which every tab narrows further. New views are private; set visibility to "org" to show it to everyone.',
+  description: 'Create a view over one record type (see records_list_types) with its first tab. A board groups cards by a field — a dropdown, multi-select, tags, people or connection field (pass groupField) — or has its own columns that you add records to (pass columns; the view then holds only records you add). A list can group into sections by the same kinds of field. A filter here is the view\'s base filter, which every tab narrows further. New views are private; set visibility to "org" to show it to everyone. A view open to everyone can go in a folder on the Views page (needs the views.pin permission).',
   appId: 'views',
   scope: 'views.use',
   input: z.object({
@@ -288,7 +303,8 @@ export const createViewTool = defineMcpTool({
     dateField: dateFieldInput.optional(),
     endField: endFieldInput.optional(),
     filter: filterInput.optional(),
-    visibility: z.enum(['private', 'org']).optional()
+    visibility: z.enum(['private', 'org']).optional(),
+    folder: folderIdInput.optional()
   }).strict(),
   handler: async (input, ctx) => {
     return await run(ctx, input.org, async (tx, tenant) => {
@@ -310,8 +326,9 @@ export const createViewTool = defineMcpTool({
         definition,
         tab: { name: input.tabName, layout: input.layout, definition: tabDefinition }
       })
+      if (input.folder) await setViewFolder(tx, tenant, view.id, input.folder)
       return text(`Created view ${view.name}.`, {
-        view: { id: view.id, name: view.name, recordType: view.recordTypeKey, definition: view.definition, tabs: view.tabs }
+        view: { id: view.id, name: view.name, recordType: view.recordTypeKey, folder: input.folder ?? null, definition: view.definition, tabs: view.tabs }
       })
     })
   }
@@ -899,6 +916,71 @@ export const setValuesTool = defineMcpTool({
   }
 })
 
+export const setFolderTool = defineMcpTool({
+  name: 'views_set_folder',
+  title: 'Move View to Folder',
+  description: 'Put a view in one of the org\'s folders on the Views page, or take it out with folder null. A folder groups views for everyone in the org, so this needs the views.pin permission. Only a view open to everyone or a team goes in a folder.',
+  appId: 'views',
+  scope: 'views.pin',
+  input: z.object({
+    org: orgInput,
+    view: viewIdInput,
+    folder: folderIdInput.nullable()
+  }).strict(),
+  handler: async (input, ctx) => {
+    return await run(ctx, input.org, async (tx, tenant) => {
+      await setViewFolder(tx, tenant, input.view, input.folder)
+      return text(input.folder ? 'View moved to the folder.' : 'View taken out of its folder.', { view: input.view, folder: input.folder })
+    })
+  }
+})
+
+export const saveFolderTool = defineMcpTool({
+  name: 'views_save_folder',
+  title: 'Save Folder',
+  description: 'Create a folder on the Views page (pass name, and no folder), or rename or move one (pass folder, and name and/or position). Folders are the same for everyone in the org and hold views that belong together; they show collapsed. Needs the views.pin permission.',
+  appId: 'views',
+  scope: 'views.pin',
+  input: z.object({
+    org: orgInput,
+    folder: folderIdInput.optional().describe('Folder id, from views_list. Leave out to create a folder.'),
+    name: viewsFolderNameSchema.optional(),
+    position: z.number().int().min(0).max(100).optional().describe('Where the folder goes among the org\'s folders, from 0 (first).')
+  }).strict(),
+  handler: async (input, ctx) => {
+    return await run(ctx, input.org, async (tx, tenant) => {
+      let id = input.folder
+      if (!id) {
+        if (!input.name) throw createError({ statusCode: 400, statusMessage: 'Pass a name to create a folder.' })
+        id = await createFolder(tx, tenant, input.name)
+      } else if (input.name !== undefined) {
+        await renameFolder(tx, tenant, id, input.name)
+      }
+      if (input.position !== undefined) await moveFolder(tx, tenant, id, input.position)
+      const folders = await listFolders(tx, tenant)
+      return text(input.folder ? 'Folder saved.' : 'Folder created.', { folder: id, folders: folders.map(f => ({ id: f.id, name: f.name })) })
+    })
+  }
+})
+
+export const deleteFolderTool = defineMcpTool({
+  name: 'views_delete_folder',
+  title: 'Delete Folder',
+  description: 'Delete a folder from the Views page. Its views stay, back in the main list; no view is deleted. Needs the views.pin permission.',
+  appId: 'views',
+  scope: 'views.pin',
+  input: z.object({
+    org: orgInput,
+    folder: folderIdInput
+  }).strict(),
+  handler: async (input, ctx) => {
+    return await run(ctx, input.org, async (tx, tenant) => {
+      await deleteFolder(tx, tenant, input.folder)
+      return text('Folder deleted.', { folder: input.folder })
+    })
+  }
+})
+
 export const viewsMcpTools = [
   listViewsTool,
   createViewTool,
@@ -916,5 +998,8 @@ export const viewsMcpTools = [
   addFieldTool,
   updateFieldTool,
   deleteFieldTool,
-  setValuesTool
+  setValuesTool,
+  setFolderTool,
+  saveFolderTool,
+  deleteFolderTool
 ]

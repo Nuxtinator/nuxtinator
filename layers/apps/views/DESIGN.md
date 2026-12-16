@@ -36,13 +36,17 @@ Type is the host's (Public Sans): page title 18px/600, card titles 16px/600, row
   - footer link "Open board / list / table / calendar" with the record count
   - on a phone the records list is hidden
 - **List row** (`ViewListRow.vue`), 44px: icon, name (the whole row is the link), pin marker if pinned, "Built-in" badge on built-ins, then the star and ⋯. From `md` the star (until starred) and ⋯ show on hover or focus; on a phone they always show.
-- **Group card** (`ViewGroup.vue`): icon, name and count in the header, a ghost "+" for groups people create in (Everyone, Teams, Private), then its rows; an empty Everyone or Private says so.
+- **Group card** (`ViewGroup.vue`): icon, name and count in the header (views in folders included), a ghost "New folder" button on Everyone for people with `views.pin`, a ghost "+" for groups people create in (Everyone, Teams, Private), then its folders in the org's order, then its other rows; an empty Everyone or Private says so.
+- **Folder row** (`ViewFolder.vue`), 44px like a list row: a folder icon (open when expanded), the name, the count of the list's views in it in `--ui-text-dimmed`, and a chevron that turns down when expanded; the whole row toggles it. People with `views.pin` get a ⋯ menu (Rename, Move up, Move down, Delete folder). Expanded, its views follow as list rows indented under the name. An empty folder (shown only to people with `views.pin`, under Everyone) says so when expanded.
+- **Folder modal** (`FolderModal.vue`): a name field, for a new folder or a rename.
 - **Starred card**: starred views (icon, name, "type · layout", amber star that unstars), then "Cards and boards" with the favorite rows.
 
 ## Interaction
 
-- Lists sort by name.
-- "Find a view" filters every list by name, type and owner, and hides lists with no match; `/` focuses it.
+- Lists sort by name; folders come first, in the order people with `views.pin` arranged.
+- Folders start collapsed. Expanding or collapsing one is kept for that person.
+- A view open to Everyone or a team goes in a folder from its ⋯ menu ("Move to folder", with "New folder…" and "Take out of folder"), or from the Folder field in the create modal; both for people with `views.pin`. Moving a view toasts with Undo. Deleting a folder asks first and puts its views back in the list.
+- "Find a view" filters every list by name, type, owner and folder name, and hides lists with no match; folders with a match show open, holding only the matches. `/` focuses it.
 - Starring is instant. Unstarring shows a toast with Undo.
 - Pinning and unpinning (people with `views.pin`, views open to Everyone) are instant and always toast with Undo; undoing an unpin puts the view back in its place.
 - People with `views.pin` reorder panels by dragging a panel or with "Move earlier / later" in its ⋯ menu. Others can't drag.

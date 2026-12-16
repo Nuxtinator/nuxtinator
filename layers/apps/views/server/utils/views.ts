@@ -509,6 +509,8 @@ export interface ViewSummary {
   teams: ContainerTeam[]
   /** Declared in code: nobody owns or changes it (see builtin-views.ts). */
   builtIn: boolean
+  /** The landing-page folder it sits in (folders.ts). */
+  folderId: string | null
   createdAt: Date
   updatedAt: Date
 }
@@ -528,6 +530,7 @@ export async function listBuiltInViewSummaries(tx: Tx, ctx: TenantContext): Prom
     accessLevel: 'view' as const,
     teams: [],
     builtIn: true,
+    folderId: null,
     createdAt: b.view.created_at,
     updatedAt: b.view.updated_at
   }))
@@ -548,7 +551,7 @@ export async function listViews(tx: Tx, ctx: TenantContext): Promise<ViewSummary
     ]))
     .select([
       'v.id', 'v.name', 'v.icon', 'v.record_type_key', 'v.visibility',
-      'v.owner_id', 'v.created_at', 'v.updated_at',
+      'v.owner_id', 'v.folder_id', 'v.created_at', 'v.updated_at',
       'u.display_name as owner_name',
       's.level as share_level'
     ])
@@ -588,6 +591,7 @@ export async function listViews(tx: Tx, ctx: TenantContext): Promise<ViewSummary
       accessLevel,
       teams: teamsByView.get(row.id) ?? [],
       builtIn: false,
+      folderId: row.folder_id,
       createdAt: row.created_at,
       updatedAt: row.updated_at
     }
@@ -628,6 +632,7 @@ export function toViewDetail(
     accessLevel: access,
     sharedWithMe,
     teams,
+    folderId: view.folder_id,
     definition: view.definition as ViewDefinition,
     columnOrder,
     tabs: tabs.map(toTabDetail),

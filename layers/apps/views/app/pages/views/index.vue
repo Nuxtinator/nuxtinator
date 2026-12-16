@@ -4,8 +4,9 @@
 // starred views and favorite cards and boards (left out when there are none),
 // the views open to everyone (and to the caller's teams), and the caller's
 // private views (and those shared with them). Lists show names only, sorted by
-// name, so a view stays where people left it. "Find a view" (or /) filters
-// every list.
+// name, so a view stays where people left it; the Everyone and Teams lists
+// lead with the org's folders, collapsed unless the person expanded them.
+// "Find a view" (or /) filters every list and opens the folders with a match.
 import type { ViewSummary } from '../../utils/views-types'
 
 definePageMeta({ middleware: 'auth' })
@@ -49,10 +50,16 @@ function typeLabel(key: string) {
   return t?.labelSingular || t?.label || key
 }
 
+// The folder a view shows in: only views open to Everyone or a team sit in one.
+function folderOf(v: ViewSummary) {
+  if (!v.folderId || v.visibility === 'private') return undefined
+  return shelf.value.folders.find(f => f.id === v.folderId)
+}
+
 function matches(v: ViewSummary) {
   const needle = q.value.trim().toLowerCase()
   if (!needle) return true
-  return [v.name, typeLabel(v.recordTypeKey), v.ownerName].some(s => s.toLowerCase().includes(needle))
+  return [v.name, typeLabel(v.recordTypeKey), v.ownerName, folderOf(v)?.name ?? ''].some(s => s.toLowerCase().includes(needle))
 }
 
 // --- pinned ------------------------------------------------------------------
@@ -97,6 +104,20 @@ const teamViews = computed(() => shown.value.filter(v => v.visibility === 'teams
 const privateViews = computed(() => shown.value.filter(v => v.visibility === 'private' && (v.builtIn || v.ownerId === myId.value)))
 const sharedWithMe = computed(() => shown.value.filter(v => v.visibility === 'private' && !v.builtIn && v.ownerId !== myId.value))
 const searching = computed(() => q.value.trim() !== '')
+
+// --- folders ---------------------------------------------------------------------
+
+// Splits a list into its folders, in the org's order, and the views outside them.
+// People who arrange folders also see the empty ones, under Everyone.
+const filledFolders = computed(() => new Set(all.value.map(v => folderOf(v)?.id).filter(Boolean)))
+function arrange(list: ViewSummary[], withEmpty = false) {
+  const folders = shelf.value.folders
+    .map(folder => ({ folder, views: list.filter(v => folderOf(v)?.id === folder.id) }))
+    .filter(g => g.views.length > 0 || (withEmpty && shelf.value.canPin && !searching.value && !filledFolders.value.has(g.folder.id)))
+  return { folders, views: list.filter(v => !folderOf(v)) }
+}
+const everyoneArranged = computed(() => arrange(everyone.value, true))
+const teamsArranged = computed(() => arrange(teamViews.value))
 
 // --- starred -------------------------------------------------------------------
 
@@ -319,9 +340,12 @@ useHead({ title: 'Views' })
           v-if="!searching || everyone.length > 0"
           title="Everyone"
           icon="i-lucide-users"
-          :views="everyone"
+          :views="everyoneArranged.views"
+          :folders="everyoneArranged.folders"
+          :folders-open="searching"
           :loading="!loaded"
           add-label="New view for everyone"
+          :add-folder="shelf.canPin"
           empty="No views open to everyone yet."
           @add="openCreate('everyone')"
         />
@@ -329,7 +353,9 @@ useHead({ title: 'Views' })
           v-if="teamViews.length > 0"
           title="Teams"
           icon="i-lucide-users-round"
-          :views="teamViews"
+          :views="teamsArranged.views"
+          :folders="teamsArranged.folders"
+          :folders-open="searching"
           add-label="New view for a team"
           @add="openCreate('teams')"
         />
@@ -362,5 +388,6 @@ useHead({ title: 'Views' })
       v-model:open="createOpen"
       :audience="createAudience"
     />
+    <ViewsFolderModal />
   </div>
 </template>
