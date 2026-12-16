@@ -190,8 +190,9 @@ async function attachConnectionProgress(
       .where('c.from_record_id', 'in', ids)
       .where('c.field_key', '=', def.key)
       .execute()
+    // A two-way mirror stores no links of its own, so rows under its key aren't this field's.
     const reverseKeys = targetDefs
-      .filter(d => d.kind === 'connection' && d.target === view.record_type_key && d.reverseKey === def.key)
+      .filter(d => d.kind === 'connection' && d.target === view.record_type_key && d.reverseKey === def.key && d.pair !== 'mirror')
       .map(d => d.key)
     const reverse = reverseKeys.length === 0
       ? []
@@ -362,6 +363,18 @@ export async function getViewsGroupValues(
       .orderBy('created_at', 'asc')
       .execute()
     for (const row of rows) out.get(row.record_id)!.push(row.user_id)
+    return out
+  }
+
+  // A two-way mirror's links are stored as its primary's, from the linked record.
+  if (field.storage === 'connections' && field.pair === 'mirror' && field.reverseKey) {
+    const rows = await tx
+      .selectFrom('records_connections')
+      .select(['from_record_id', 'to_record_id'])
+      .where('to_record_id', 'in', ids)
+      .where('field_key', '=', field.reverseKey)
+      .execute()
+    for (const row of rows) out.get(row.to_record_id)!.push(row.from_record_id)
     return out
   }
 

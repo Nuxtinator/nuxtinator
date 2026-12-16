@@ -5,7 +5,7 @@
 // (null unless the type can be closed with a reason), dueField (null unless
 // the type has a due date), fields: [{ key, kind, label, icon, section,
 //   required, searchable, hidden, order, options, custom, orphan, channelType, single, target,
-//   hierarchy, reverseKey, source, multiple, grantsAccess, column, due, filterOps? }] } sorted by order.
+//   hierarchy, pair, reverseKey, source, multiple, grantsAccess, column, due, filterOps? }] } sorted by order.
 // `filterOps` lists the filter operators the field's storage driver or
 // registered kind adds; `settings` holds a registered kind's settings. `column` and
 // `statusField` carry the promoted-column flags so clients never infer them
@@ -46,6 +46,7 @@ export default defineEventHandler(async (event) => {
         single: f.single ?? false,
         target: f.target ?? null,
         hierarchy: f.hierarchy ?? null,
+        pair: f.pair ?? null,
         reverseKey: f.reverseKey ?? null,
         source: f.source ?? null,
         multiple: f.multiple ?? false,
