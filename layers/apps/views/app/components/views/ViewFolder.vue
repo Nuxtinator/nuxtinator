@@ -3,36 +3,34 @@
 // list's views it holds, which expands to show them. Collapsed unless the
 // caller expanded it (kept for them) or `forceOpen` (a search). People with
 // views.pin rename, move and delete it from its ⋯ menu; deleting leaves its
-// views in place, back in the list.
-import type { ViewSummary, ViewsFolder } from '../../utils/views-types'
+// views in place, back in the list. Given `order` (the list it sits in), they
+// also move it, and drag its views into any order.
+import type { ViewSummary, ViewsFolder, ViewsListItem } from '../../utils/views-types'
 
 const props = defineProps<{
   folder: ViewsFolder
+  /** The list's views in it, in order. */
   views: ViewSummary[]
   forceOpen?: boolean
-  /** The folders shown in the same list, in order: Move up / down step past these. */
-  siblings: string[]
+  /** The group it's shown in (Everyone, Teams). */
+  group: string
+  /** The list it sits in, when the caller can rearrange it. */
+  order?: ViewsListItem[]
 }>()
 
-const { shelf, setFolderOpen, setFolderOrder, deleteFolder } = useViewsShelf()
+const { shelf, setFolderOpen, moveInList, arrange, deleteFolder } = useViewsShelf()
 const { openRename } = useViewsFolderModal()
 const confirmAction = useConfirm()
+const drag = useViewsListDrag(() => `${props.group}/${props.folder.id}`)
 
 const expanded = computed(() => props.forceOpen || props.folder.open)
-const listId = computed(() => `views-folder-${props.folder.id}`)
+const listId = computed(() => `views-folder-${props.group}-${props.folder.id}`)
+const self = computed<ViewsListItem>(() => ({ kind: 'folder', id: props.folder.id }))
+const inner = computed<ViewsListItem[]>(() => props.views.map(v => ({ kind: 'view', id: v.id })))
 
 function toggle() {
   if (props.forceOpen) return
   setFolderOpen(props.folder, !props.folder.open)
-}
-
-function move(by: -1 | 1) {
-  const at = props.siblings.indexOf(props.folder.id)
-  const target = props.siblings[at + by]
-  if (!target) return
-  const ids = shelf.value.folders.map(f => f.id).filter(id => id !== props.folder.id)
-  ids.splice(ids.indexOf(target) + (by === 1 ? 1 : 0), 0, props.folder.id)
-  setFolderOrder(ids)
 }
 
 async function remove() {
@@ -45,14 +43,26 @@ async function remove() {
   if (ok) await deleteFolder(props.folder)
 }
 
+function onDragStart(event: DragEvent, i: number) {
+  if (props.order) drag.start(event, i)
+}
+
+function onDrop(event: DragEvent, i: number) {
+  const moved = drag.drop(event, i)
+  if (moved) arrange(props.folder.id, viewsMoveItem(inner.value, moved[0], moved[1]))
+}
+
 const menu = computed(() => {
-  const at = props.siblings.indexOf(props.folder.id)
+  const order = props.order
+  const at = order ? order.findIndex(i => i.kind === 'folder' && i.id === props.folder.id) : -1
+  const arrangeItems = order
+    ? [
+        { label: 'Move up', icon: 'i-lucide-arrow-up', disabled: at <= 0, onSelect: () => moveInList(null, order, self.value, -1) },
+        { label: 'Move down', icon: 'i-lucide-arrow-down', disabled: at < 0 || at >= order.length - 1, onSelect: () => moveInList(null, order, self.value, 1) }
+      ]
+    : []
   return [
-    [
-      { label: 'Rename', icon: 'i-lucide-pencil', onSelect: () => openRename(props.folder) },
-      { label: 'Move up', icon: 'i-lucide-arrow-up', disabled: at <= 0, onSelect: () => move(-1) },
-      { label: 'Move down', icon: 'i-lucide-arrow-down', disabled: at < 0 || at >= props.siblings.length - 1, onSelect: () => move(1) }
-    ],
+    [{ label: 'Rename', icon: 'i-lucide-pencil', onSelect: () => openRename(props.folder) }, ...arrangeItems],
     [{ label: 'Delete folder', icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: remove }]
   ]
 })
@@ -102,12 +112,23 @@ const menu = computed(() => {
       class="divide-y divide-(--ui-border) border-t border-(--ui-border)"
     >
       <li
-        v-for="view in views"
+        v-for="(view, i) in views"
         :key="view.id"
+        :draggable="!!order"
+        :class="[
+          drag.isOver(i) ? 'ring-2 ring-inset ring-(--ui-primary)' : '',
+          drag.isDragged(i) ? 'opacity-50' : ''
+        ]"
+        @dragstart="onDragStart($event, i)"
+        @dragover="drag.over($event, i)"
+        @drop="onDrop($event, i)"
+        @dragend="drag.end()"
       >
         <ViewsViewListRow
           :view="view"
           indent
+          :order="order ? inner : undefined"
+          :folder-id="folder.id"
         />
       </li>
       <li

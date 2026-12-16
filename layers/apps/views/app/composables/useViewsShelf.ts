@@ -3,7 +3,9 @@
 // and a view's header. Cached per org, since switching orgs is an SPA
 // navigation. A change shows at once and goes back if the save fails;
 // pinning, unpinning, unstarring and moving a view between folders offer Undo.
-import type { ViewsFolder, ViewsShelf } from '../utils/views-types'
+// People with views.pin also arrange the order of the Everyone and Teams
+// lists and of each folder's views.
+import type { ViewsFolder, ViewsListItem, ViewsShelf } from '../utils/views-types'
 
 const inflight = new Map<string, Promise<void>>()
 
@@ -18,7 +20,7 @@ export function useViewsShelf() {
   const cache = useState<Record<string, ViewsShelf>>('views:shelf', () => ({}))
   const orgKey = useRecordsOrgKey()
   const toast = useToast()
-  const { items } = useViewsList()
+  const { items, refresh: refreshList } = useViewsList()
 
   const shelf = computed(() => cache.value[orgKey.value] ?? EMPTY)
 
@@ -147,15 +149,37 @@ export function useViewsShelf() {
     )
   }
 
-  function setFolderOrder(ids: string[]): Promise<boolean> {
+  /**
+   * Puts a list in this order for everyone: the top of Everyone or Teams
+   * (`folderId` null) or one folder's views. Other lists' positions settle
+   * once the save returns.
+   */
+  async function arrange(folderId: string | null, order: ViewsListItem[]): Promise<boolean> {
+    const at = new Map(order.map((item, i) => [`${item.kind}:${item.id}`, i]))
+    const beforeItems = items.value
+    items.value = items.value.map(v => at.has(`view:${v.id}`) ? { ...v, listPosition: at.get(`view:${v.id}`)! } : v)
     const s = shelf.value
-    const byId = new Map(s.folders.map(f => [f.id, f]))
-    const folders = [...ids.map(id => byId.get(id)).filter((f): f is ViewsFolder => !!f), ...s.folders.filter(f => !ids.includes(f.id))]
-    return save(
-      { ...s, folders },
-      () => $fetch<ViewsShelf>('/api/views/folders', { method: 'PUT', body: { folderIds: ids } }),
-      'Failed to reorder the folders'
+    const ok = await save(
+      { ...s, folders: s.folders.map(f => at.has(`folder:${f.id}`) ? { ...f, position: at.get(`folder:${f.id}`)! } : f) },
+      () => $fetch<ViewsShelf>('/api/views/order', { method: 'PUT', body: { folderId, items: order } }),
+      'Failed to arrange the views'
     )
+    if (!ok) {
+      items.value = beforeItems
+      return false
+    }
+    await refreshList()
+    return true
+  }
+
+  /** Moves `item` one place up or down in `order`, the list it's shown in. */
+  function moveInList(folderId: string | null, order: ViewsListItem[], item: ViewsListItem, by: -1 | 1): Promise<boolean> {
+    const from = order.findIndex(i => i.kind === item.kind && i.id === item.id)
+    const to = from + by
+    if (from < 0 || to < 0 || to >= order.length) return Promise.resolve(false)
+    const next = [...order]
+    ;[next[from], next[to]] = [next[to]!, next[from]!]
+    return arrange(folderId, next)
   }
 
   async function deleteFolder(folder: ViewsFolder): Promise<boolean> {
@@ -175,7 +199,7 @@ export function useViewsShelf() {
   async function moveToFolder(view: ShelfView, folderId: string | null, undoable = true): Promise<boolean> {
     const before = items.value.find(v => v.id === view.id)?.folderId ?? null
     const set = (to: string | null) => {
-      items.value = items.value.map(v => v.id === view.id ? { ...v, folderId: to } : v)
+      items.value = items.value.map(v => v.id === view.id ? { ...v, folderId: to, listPosition: to === v.folderId ? v.listPosition : null } : v)
     }
     set(folderId)
     try {
@@ -206,7 +230,8 @@ export function useViewsShelf() {
     setFolderOpen,
     createFolder,
     renameFolder,
-    setFolderOrder,
+    arrange,
+    moveInList,
     deleteFolder,
     moveToFolder
   }

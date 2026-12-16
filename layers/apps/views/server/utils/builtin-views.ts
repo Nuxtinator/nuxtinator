@@ -150,6 +150,7 @@ function build(id: string, def: ViewsBuiltInView, target: ViewsBuiltInTarget, pa
     org_level: null,
     owner_id: viewUuid,
     folder_id: null,
+    list_position: null,
     definition: definition as Record<string, unknown>,
     created_at: epoch,
     updated_at: epoch

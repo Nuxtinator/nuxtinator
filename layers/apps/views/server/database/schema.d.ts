@@ -22,6 +22,8 @@ export interface ViewsViewsTable {
   owner_id: string
   // The landing-page folder it sits in (see views_009).
   folder_id: ColumnType<string | null, string | null | undefined, string | null>
+  // Its place in its landing-page list or folder; null = not placed (see views_010).
+  list_position: ColumnType<number | null, number | null | undefined, number | null>
   // Only explicit choices (base filter, hand-picked records); shape
   // validated by server/utils/views.ts, defaults live in code.
   definition: Generated<Record<string, unknown>>
@@ -147,7 +149,7 @@ export interface ViewStarsTable {
 export interface ViewFoldersTable {
   id: Generated<string>
   name: string
-  // Folders show in this order, lowest first.
+  // Its place among the folders and views of the landing page's lists, lowest first.
   position: number
   created_by: string | null
   created_at: ColumnType<Date, Date | string | undefined, Date | string>

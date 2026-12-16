@@ -42,10 +42,10 @@ import { addViewsCard, assertInView, createViewsCard, dragMode, moveViewsCard } 
 import { readColumnOrder, setViewColumnOrder, VIEWS_COLUMN_ORDER_MAX } from '../server/utils/column-order'
 import { viewsOrderColumns } from '../app/utils/views-column-order'
 import {
+  arrangeList,
   createFolder,
   deleteFolder,
   listFolders,
-  moveFolder,
   renameFolder,
   setViewFolder,
   viewsFolderNameSchema
@@ -237,7 +237,7 @@ async function touchView(tx: Tx, viewId: string): Promise<void> {
 export const listViewsTool = defineMcpTool({
   name: 'views_list',
   title: 'List Views',
-  description: 'List the views you can open: built-in ones everyone has (such as My tasks, which nobody can change), your own, ones shared with you or your teams, and org-wide ones, with the record type each shows, its tabs (each tab is a board, list, table or calendar) and the folder it sits in on the Views page. Also lists the org\'s folders, in their order.',
+  description: 'List the views you can open: built-in ones everyone has (such as My tasks, which nobody can change), your own, ones shared with you or your teams, and org-wide ones, with the record type each shows, its tabs (each tab is a board, list, table or calendar), and the folder it sits in and its position on the Views page. Also lists the org\'s folders with their positions. Folders and views outside folders share one order (lowest position first); views in a folder are ordered within it; views with no position follow by name.',
   appId: 'views',
   scope: 'views.use',
   readOnly: true,
@@ -257,7 +257,7 @@ export const listViewsTool = defineMcpTool({
       const folders = await listFolders(tx, tenant)
       const folderOf = (id: string | null) => folders.find(f => f.id === id)
       return text(`${views.length + builtIns.length} view(s), ${folders.length} folder(s)`, {
-        folders: folders.map(f => ({ id: f.id, name: f.name })),
+        folders: folders.map(f => ({ id: f.id, name: f.name, position: f.position })),
         views: [
           ...builtIns.map(b => ({
             id: b.id,
@@ -275,6 +275,7 @@ export const listViewsTool = defineMcpTool({
             access: v.accessLevel,
             owner: v.ownerName,
             folder: v.visibility !== 'private' && folderOf(v.folderId) ? { id: v.folderId, name: folderOf(v.folderId)!.name } : null,
+            position: v.visibility !== 'private' ? v.listPosition : null,
             tabs: tabs.filter(t => t.view_id === v.id).map(t => ({ id: t.id, name: t.name, layout: t.layout }))
           }))
         ]
@@ -938,25 +939,19 @@ export const setFolderTool = defineMcpTool({
 export const saveFolderTool = defineMcpTool({
   name: 'views_save_folder',
   title: 'Save Folder',
-  description: 'Create a folder on the Views page (pass name, and no folder), or rename or move one (pass folder, and name and/or position). Folders are the same for everyone in the org and hold views that belong together; they show collapsed. Needs the views.pin permission.',
+  description: 'Create a folder on the Views page (pass name, and no folder), or rename one (pass folder and name). Folders are the same for everyone in the org and hold views that belong together; they show collapsed. A new folder goes after the folders and views someone placed. Use views_arrange to move it. Needs the views.pin permission.',
   appId: 'views',
   scope: 'views.pin',
   input: z.object({
     org: orgInput,
     folder: folderIdInput.optional().describe('Folder id, from views_list. Leave out to create a folder.'),
-    name: viewsFolderNameSchema.optional(),
-    position: z.number().int().min(0).max(100).optional().describe('Where the folder goes among the org\'s folders, from 0 (first).')
+    name: viewsFolderNameSchema
   }).strict(),
   handler: async (input, ctx) => {
     return await run(ctx, input.org, async (tx, tenant) => {
       let id = input.folder
-      if (!id) {
-        if (!input.name) throw createError({ statusCode: 400, statusMessage: 'Pass a name to create a folder.' })
-        id = await createFolder(tx, tenant, input.name)
-      } else if (input.name !== undefined) {
-        await renameFolder(tx, tenant, id, input.name)
-      }
-      if (input.position !== undefined) await moveFolder(tx, tenant, id, input.position)
+      if (!id) id = await createFolder(tx, tenant, input.name)
+      else await renameFolder(tx, tenant, id, input.name)
       const folders = await listFolders(tx, tenant)
       return text(input.folder ? 'Folder saved.' : 'Folder created.', { folder: id, folders: folders.map(f => ({ id: f.id, name: f.name })) })
     })
@@ -981,6 +976,28 @@ export const deleteFolderTool = defineMcpTool({
   }
 })
 
+export const arrangeTool = defineMcpTool({
+  name: 'views_arrange',
+  title: 'Arrange Views Page',
+  description: 'Put the folders and views of the Views page in an order for everyone in the org: the top of the Everyone and Teams lists (leave out folder), or the views inside one folder (pass folder). List them first to last; ones you leave out keep their order after these. Only views open to everyone or a team are in these lists. Needs the views.pin permission.',
+  appId: 'views',
+  scope: 'views.pin',
+  input: z.object({
+    org: orgInput,
+    folder: folderIdInput.optional().describe('Folder id, from views_list, to order the views inside it. Leave out for the top of the lists.'),
+    items: z.array(z.object({
+      kind: z.enum(['folder', 'view']),
+      id: z.string().uuid().describe('Folder or view id, from views_list.')
+    }).strict()).min(1).max(500)
+  }).strict(),
+  handler: async (input, ctx) => {
+    return await run(ctx, input.org, async (tx, tenant) => {
+      await arrangeList(tx, tenant, input.folder ?? null, input.items)
+      return text('Order saved.', { folder: input.folder ?? null, items: input.items })
+    })
+  }
+})
+
 export const viewsMcpTools = [
   listViewsTool,
   createViewTool,
@@ -1001,5 +1018,6 @@ export const viewsMcpTools = [
   setValuesTool,
   setFolderTool,
   saveFolderTool,
-  deleteFolderTool
+  deleteFolderTool,
+  arrangeTool
 ]

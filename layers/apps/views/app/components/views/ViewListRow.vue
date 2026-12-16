@@ -3,16 +3,20 @@
 // it), a pin marker when it's pinned for everyone, then its star and a ⋯ menu
 // (star, pin for everyone, move to folder, copy link). The star stays visible
 // once on, and on hover or focus otherwise; built-in views can't be starred,
-// pinned or put in a folder. `indent` sets it inside a folder.
-import type { ViewSummary } from '../../utils/views-types'
+// pinned or put in a folder. `indent` sets it inside a folder. Given `order`
+// (the arranged list it sits in, `folderId`'s views or the top of the list),
+// the menu also moves it up or down.
+import type { ViewSummary, ViewsListItem } from '../../utils/views-types'
 
 const props = defineProps<{
   view: ViewSummary
   indent?: boolean
+  order?: ViewsListItem[]
+  folderId?: string | null
 }>()
 
 const viewsPath = useViewsPath()
-const { shelf, isPinned, isStarred, togglePin, toggleStar, moveToFolder } = useViewsShelf()
+const { shelf, isPinned, isStarred, togglePin, toggleStar, moveToFolder, moveInList } = useViewsShelf()
 const { openCreate: openNewFolder } = useViewsFolderModal()
 const toast = useToast()
 
@@ -43,8 +47,20 @@ const menu = computed(() => {
   }
   return [
     ...(own.length > 0 ? [own] : []),
-    ...(folderMenu.value ? [[folderMenu.value]] : []),
+    ...(folderMenu.value || arrangeItems.value.length > 0 ? [[...(folderMenu.value ? [folderMenu.value] : []), ...arrangeItems.value]] : []),
     [{ label: 'Copy link', icon: 'i-lucide-link', onSelect: copyLink }]
+  ]
+})
+
+const arrangeItems = computed(() => {
+  const order = props.order
+  if (!order) return []
+  const self: ViewsListItem = { kind: 'view', id: props.view.id }
+  const at = order.findIndex(i => i.kind === 'view' && i.id === props.view.id)
+  const folderId = props.folderId ?? null
+  return [
+    { label: 'Move up', icon: 'i-lucide-arrow-up', disabled: at <= 0, onSelect: () => moveInList(folderId, order, self, -1) },
+    { label: 'Move down', icon: 'i-lucide-arrow-down', disabled: at < 0 || at >= order.length - 1, onSelect: () => moveInList(folderId, order, self, 1) }
   ]
 })
 
