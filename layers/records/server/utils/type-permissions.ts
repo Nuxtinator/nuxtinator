@@ -30,7 +30,8 @@ import type { TenantContext } from '#tenant/server'
 import { getRolePermissions } from '#core/server/utils/rbac'
 import { getUserGrantedPermissions } from '#core/server/utils/permission-grants'
 import { getUserGroups } from '#core/server/utils/groups'
-import { getRecordTypes, recordsAncestorTypes, type RecordTypeSetting } from './definition-settings'
+import { getRecordTypeFields, getRecordTypes, recordsAncestorTypes, type RecordTypeSetting } from './definition-settings'
+import { isRecordsSelfPatch } from './self-service'
 import { anyAncestor } from './ancestors'
 import { RECORD_ACTIONS, permFor, type RecordAction, type RecordsTypeRoleGrants, type RecordsTypeTeamGrants } from './records-perms'
 import { hasEditShare } from './shares'
@@ -222,4 +223,20 @@ export async function requireRecordUpdate(
   if (!(await canUpdateRecord(tx, ctx, typeKey, recordId))) {
     throw createError({ statusCode: 403, statusMessage: `Permission required: ${permFor(typeKey, 'update')}` })
   }
+}
+
+// The update gate for a field patch: edit access, or read access for a patch
+// that only adds or removes the caller on self-service fields. Returns
+// whether the caller can edit the record.
+export async function requireRecordPatch(
+  tx: Tx,
+  ctx: TenantContext,
+  typeKey: string,
+  recordId: string,
+  fields: Record<string, unknown>
+): Promise<boolean> {
+  if (await canUpdateRecord(tx, ctx, typeKey, recordId)) return true
+  if (isRecordsSelfPatch(await getRecordTypeFields(tx, typeKey), fields, ctx.userId)
+    && await resolveTypePermission(tx, ctx, typeKey, 'read')) return false
+  throw createError({ statusCode: 403, statusMessage: `Permission required: ${permFor(typeKey, 'update')}` })
 }

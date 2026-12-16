@@ -50,7 +50,8 @@ const Body = z.object({
   }).strict().optional(),
   // A registered kind's extra definition inputs.
   settings: z.record(z.string(), z.unknown()).optional(),
-  peopleRecords: z.boolean().optional()
+  peopleRecords: z.boolean().optional(),
+  selfService: z.boolean().optional()
 })
 
 export default defineEventHandler(async (event) => {

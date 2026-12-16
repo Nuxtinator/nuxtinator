@@ -98,8 +98,10 @@ export {
   resolveTypeCapabilities,
   requireTypePermission,
   canUpdateRecord,
-  requireRecordUpdate
+  requireRecordUpdate,
+  requireRecordPatch
 } from '../utils/type-permissions'
+export { isRecordsSelfOp, isRecordsSelfPatch } from '../utils/self-service'
 export type { RecordsTypeCapabilities } from '../utils/type-permissions'
 
 export { listMatrixRoles, buildRoleGrantsView } from '../utils/role-grants-admin'

@@ -46,6 +46,7 @@ const section = ref('')
 const required = ref(false)
 const searchable = ref(false)
 const peopleRecords = ref(false)
+const selfService = ref(false)
 // The contacts' type while the crm offers it; people fields may then name contacts.
 const peopleType = ref<string | null>(null)
 const kindExtras = ref<Record<string, unknown>>({})
@@ -81,6 +82,7 @@ watch(open, async (v) => {
     required.value = props.field.required
     searchable.value = props.field.searchable ?? false
     peopleRecords.value = props.field.peopleRecords ?? false
+    selfService.value = props.field.selfService ?? false
     kindExtras.value = {
       ...(props.field.settings ?? {}),
       ...(props.field.channelType ? { channelType: props.field.channelType } : {}),
@@ -100,6 +102,7 @@ watch(open, async (v) => {
     required.value = false
     searchable.value = recordsKindSearchedByDefault('text')
     peopleRecords.value = false
+    selfService.value = false
     kindExtras.value = {}
     optionsDraft.value = {}
   }
@@ -120,6 +123,8 @@ const isOptionKind = computed(() => RECORDS_OPTION_KINDS.has(kind.value))
 const canSearch = computed(() => recordsKindCanSearch(kind.value) && !props.field?.column && !props.field?.orphan)
 const kindSettings = computed(() => getRecordsFieldKindSettings(kind.value))
 const canNamePeople = computed(() => kind.value === 'user_select' && !!peopleType.value && !props.field?.peopleRecordsLocked)
+// Custom people fields always hold several people.
+const canSelfService = computed(() => kind.value === 'user_select' && (!props.field || props.field.multiple))
 const peopleLabel = computed(() => (types.value.find(t => t.key === peopleType.value)?.label ?? 'contacts').toLowerCase())
 const keyValid = computed(() => RECORDS_SLUG_CLIENT_RE.test(fieldKey.value))
 
@@ -194,6 +199,7 @@ async function submit() {
         required: required.value && kind.value !== 'attachments',
         ...(canSearch.value ? { searchable: searchable.value } : {}),
         ...(canNamePeople.value && peopleRecords.value ? { peopleRecords: true } : {}),
+        ...(canSelfService.value && selfService.value ? { selfService: true } : {}),
         options: isOptionKind.value && Object.keys(optionsDraft.value).length > 0
           ? optionsDraft.value
           : undefined,
@@ -210,6 +216,7 @@ async function submit() {
       if (required.value !== props.field.required) patch.required = required.value
       if (canSearch.value && searchable.value !== (props.field.searchable ?? false)) patch.searchable = searchable.value
       if (canNamePeople.value && peopleRecords.value !== (props.field.peopleRecords ?? false)) patch.peopleRecords = peopleRecords.value
+      if (canSelfService.value && selfService.value !== (props.field.selfService ?? false)) patch.selfService = selfService.value
       const currentSection = props.field.section ?? ''
       if (section.value !== currentSection) {
         patch.section = section.value === '' ? null : section.value
@@ -409,6 +416,17 @@ const deleteLabel = computed(() => {
             </template>
             <USwitch
               v-model="peopleRecords"
+              :disabled="saving"
+            />
+          </UFormField>
+
+          <UFormField v-if="canSelfService">
+            <template #label>
+              People add themselves
+              <InfoTip text="Everyone who can see a record gets an Add me button here, even without edit access. It adds or removes only them. Being on this field doesn't let anyone see the record." />
+            </template>
+            <USwitch
+              v-model="selfService"
               :disabled="saving"
             />
           </UFormField>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // One section of a record's fields sidebar: a row for each field with a value
-// and, for those who can edit, an add button for each empty one.
+// or that people add themselves to and, for those who can edit, an add button
+// for each other empty one.
 import { getRecordsFieldWidget } from '#records'
 import type { RecordsFieldSetting } from '../../utils/field-kinds'
 
@@ -47,7 +48,7 @@ watch(() => props.fields.filter(f => !isEmpty(f)).map(f => f.key), (keys) => {
 const pending = ref<string | null>(null)
 
 const rows = computed(() => props.fields.filter((f) => {
-  if (!isEmpty(f)) return true
+  if (!isEmpty(f) || f.selfService) return true
   if (!props.editable) return false
   return f.required || ((kept.value.has(f.key) || pending.value === f.key) && canAdd(f))
 }))
