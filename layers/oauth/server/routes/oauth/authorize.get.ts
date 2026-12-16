@@ -149,10 +149,12 @@ export default defineEventHandler(async (event) => {
   // could re-register for any advertised scope, so its cap is the advertised
   // set. Otherwise every scope added after it registered (a new layer's tools)
   // would fail it with invalid_scope. Admin-registered clients keep their cap.
-  // A request without `scope` gets the client's whole cap (RFC 6749 §3.3
-  // default); ChatGPT omits it when none of its approved tools declare scopes.
+  // A request naming no permission scope (none, or only offline_access) gets
+  // the client's whole cap (RFC 6749 §3.3 default). ChatGPT asks for just
+  // offline_access when none of its approved tools declare scopes.
   const clientCap = client.dynamic ? getAdvertisedScopes() : parseScopeString(client.scope)
-  const requestedScopes = scopeParam.trim() ? parseScopeString(scopeParam) : clientCap
+  const askedScopes = parseScopeString(scopeParam)
+  const requestedScopes = hasAnyPermissionScope(askedScopes) ? askedScopes : clientCap
   if (requestedScopes.length === 0 || !isScopeSubset(requestedScopes, clientCap)) {
     await sendRedirect(event, errRedirect('invalid_scope', 'Requested scope is empty or not permitted for this client'))
     return

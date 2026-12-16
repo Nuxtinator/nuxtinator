@@ -1,5 +1,6 @@
-// An authorize request without `scope` (what ChatGPT sends) defaults to the
-// client's cap instead of failing with invalid_scope.
+// An authorize request naming no permission scope (none, or only
+// offline_access as ChatGPT sends) defaults to the client's cap instead of
+// failing with invalid_scope.
 import { describe, it, expect, afterEach } from 'vitest'
 import { url as nuxtUrl } from '@nuxt/test-utils/e2e'
 import { createHash, randomBytes } from 'node:crypto'
@@ -15,13 +16,16 @@ import {
 const sql = getHostAdminDb()
 const REDIRECT_URI = 'https://chatgpt.com/connector_platform_oauth_redirect'
 
-describe('OAuth authorize without a scope', () => {
+describe('OAuth authorize without a permission scope', () => {
   afterEach(async () => {
     await cleanupContextTestData(sql)
     await sql`DELETE FROM oauth_clients WHERE client_name LIKE 'test-context default-scope %'`
   })
 
-  it('reaches consent with the advertised scopes the user holds', async () => {
+  it.each([
+    ['no scope', null],
+    ['only offline_access', 'offline_access']
+  ])('reaches consent with the advertised scopes the user holds (%s)', async (_label, scope) => {
     const reg = await fetch(nuxtUrl('/oauth/register'), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -47,6 +51,7 @@ describe('OAuth authorize without a scope', () => {
       code_challenge_method: 'S256',
       resource: meta.resource
     })
+    if (scope) params.set('scope', scope)
     const res = await fetch(nuxtUrl(`/oauth/authorize?${params}`), {
       redirect: 'manual',
       headers: { cookie: `${getAuthHeaders(user).headers.cookie}; active-org-slug=${org.slug}` }
