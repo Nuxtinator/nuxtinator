@@ -68,13 +68,14 @@ Either way, destructive actions open behind an outlined error button and confirm
 ## Dialogs and feedback
 
 - Creating something starts from an "Add …" button that opens a modal with its fields. No input field sitting next to the create button on the page.
-- A list page of things meant for different people (Everyone, a team, only me) is a list per audience, side by side, rows showing icon and name only, sorted by name. Each list's header has a ghost "+" that opens the create modal already set to that audience; a narrower audience's list (a team, shared with me) sits under its wider one and shows only when it has something.
+- A list page of things meant for different people (Everyone, a team, only me) is a list per audience, side by side, rows showing icon and name only, sorted by name. A shared list may instead follow an order that people allowed to arrange it for everyone set, with what nobody placed following by name. Each list's header has a ghost "+" that opens the create modal already set to that audience; a narrower audience's list (a team, shared with me) sits under its wider one and shows only when it has something.
 - Items declared in code that nobody can change (a built-in view) sit in the list they belong to and carry a "Built-in" badge in their row and their header. They show no rename, sharing or settings controls; a "Copy" action makes an editable one.
 - People on a card or list row are avatars only, never names (`userAvatarProps`), with the name as the tooltip.
 - To show another app's content inside your page (a meeting's tasks), embed that app's own panel without its back button and title, with an "Open in <App>" link. Don't build a second UI for the same data.
 - A modal with a form uses `UModal`'s `title`, `#body` and `#footer`: the title in the header, fields in the body with `space-y-5`, Cancel and the main action at the end of the footer (the submit button points at the form with `form="<id>"`).
 - A create modal whose right settings depend on what the thing is for opens on a grid of "What are you …?" tiles that preset them; the name follows, and the detailed choices sit under "More options".
 - A choice among two or three kinds (a layout, how a board gets its columns) is a row of cards, each with an icon and a name: `URadioGroup` with `variant="card"` and `indicator="hidden"`. Plain radio buttons are for choices that need no picture.
+- Reordering is drag and drop only. No up/down arrow buttons and no "Move up" / "Move down" menu items, anywhere.
 - Never use `alert()`, `confirm()` or `prompt()`. Confirm with `useConfirm()` / `ConfirmModal`; report success and errors with `useToast()`.
 
 ## Admin lists with details

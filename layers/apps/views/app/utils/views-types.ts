@@ -110,6 +110,10 @@ export interface ViewSummary {
   teams: Array<{ id: string, name: string, icon: string | null, image: string | null, archived: boolean }>
   /** Declared in code: nobody owns or changes it; copying it makes one of your own. */
   builtIn: boolean
+  /** The landing-page folder it sits in. */
+  folderId: string | null
+  /** Its place in its landing-page list or folder; null when nobody placed it. */
+  listPosition: number | null
   createdAt: string
   updatedAt: string
 }
@@ -151,12 +155,35 @@ export interface ViewsFavorite {
   viewName: string | null
 }
 
-/** The views pinned for the org and the ones the caller starred (server/utils/shelf.ts). */
+/** A folder of views on the landing page (server/utils/folders.ts). */
+export interface ViewsFolder {
+  id: string
+  name: string
+  /** Its place among the folders and views of the landing page's lists. */
+  position: number
+  /** The caller expanded it. */
+  open: boolean
+}
+
+/** A folder or a view in a landing-page list, as PUT /api/views/order takes it. */
+export interface ViewsListItem {
+  kind: 'folder' | 'view'
+  id: string
+}
+
+/** A row of an arranged landing-page list: a folder with the list's views in it, or a view. */
+export type ViewsListEntry =
+  | { kind: 'folder', id: string, folder: ViewsFolder, views: ViewSummary[] }
+  | { kind: 'view', id: string, view: ViewSummary }
+
+/** The views pinned for the org and the ones the caller starred, and the org's folders (server/utils/shelf.ts). */
 export interface ViewsShelf {
   /** Pinned view ids, in their order. */
   pinned: string[]
   /** Starred view ids, oldest first. */
   starred: string[]
+  /** The folders the caller sees, in their order. */
+  folders: ViewsFolder[]
   canPin: boolean
 }
 

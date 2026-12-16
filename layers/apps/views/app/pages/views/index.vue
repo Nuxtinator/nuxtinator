@@ -4,9 +4,12 @@
 // starred views and favorite cards and boards (left out when there are none),
 // the views open to everyone (and to the caller's teams), and the caller's
 // private views (and those shared with them). Lists show names only, sorted by
-// name, so a view stays where people left it. "Find a view" (or /) filters
-// every list.
-import type { ViewSummary } from '../../utils/views-types'
+// name, so a view stays where people left it. The Everyone and Teams lists
+// hold the org's folders too, collapsed unless the person expanded them, in
+// the order people with views.pin arranged; what nobody placed follows by
+// name. "Find a view" (or /) filters every list and opens the folders with a
+// match.
+import type { ViewSummary, ViewsListEntry } from '../../utils/views-types'
 
 definePageMeta({ middleware: 'auth' })
 
@@ -49,10 +52,16 @@ function typeLabel(key: string) {
   return t?.labelSingular || t?.label || key
 }
 
+// The folder a view shows in: only views open to Everyone or a team sit in one.
+function folderOf(v: ViewSummary) {
+  if (!v.folderId || v.visibility === 'private') return undefined
+  return shelf.value.folders.find(f => f.id === v.folderId)
+}
+
 function matches(v: ViewSummary) {
   const needle = q.value.trim().toLowerCase()
   if (!needle) return true
-  return [v.name, typeLabel(v.recordTypeKey), v.ownerName].some(s => s.toLowerCase().includes(needle))
+  return [v.name, typeLabel(v.recordTypeKey), v.ownerName, folderOf(v)?.name ?? ''].some(s => s.toLowerCase().includes(needle))
 }
 
 // --- pinned ------------------------------------------------------------------
@@ -97,6 +106,37 @@ const teamViews = computed(() => shown.value.filter(v => v.visibility === 'teams
 const privateViews = computed(() => shown.value.filter(v => v.visibility === 'private' && (v.builtIn || v.ownerId === myId.value)))
 const sharedWithMe = computed(() => shown.value.filter(v => v.visibility === 'private' && !v.builtIn && v.ownerId !== myId.value))
 const searching = computed(() => q.value.trim() !== '')
+
+// --- folders ---------------------------------------------------------------------
+
+// Placed items by position, then the rest by name.
+function byArrangement(a: { position: number | null, name: string }, b: { position: number | null, name: string }) {
+  if (a.position !== null && b.position !== null && a.position !== b.position) return a.position - b.position
+  if (a.position !== null && b.position === null) return -1
+  if (a.position === null && b.position !== null) return 1
+  return collator.compare(a.name, b.name)
+}
+
+const byViewArrangement = (a: ViewSummary, b: ViewSummary) =>
+  byArrangement({ position: a.listPosition, name: a.name }, { position: b.listPosition, name: b.name })
+
+// A list's folders and the views outside them, in the org's order. People
+// who arrange folders also see the empty ones, under Everyone.
+const filledFolders = computed(() => new Set(all.value.map(v => folderOf(v)?.id).filter(Boolean)))
+function arrange(list: ViewSummary[], withEmpty = false): ViewsListEntry[] {
+  const folders = shelf.value.folders
+    .map(folder => ({ folder, views: list.filter(v => folderOf(v)?.id === folder.id).sort(byViewArrangement) }))
+    .filter(g => g.views.length > 0 || (withEmpty && shelf.value.canPin && !searching.value && !filledFolders.value.has(g.folder.id)))
+  const entries: Array<ViewsListEntry & { position: number | null, name: string }> = [
+    ...folders.map(g => ({ kind: 'folder' as const, id: g.folder.id, folder: g.folder, views: g.views, position: g.folder.position, name: g.folder.name })),
+    ...list.filter(v => !folderOf(v)).map(v => ({ kind: 'view' as const, id: v.id, view: v, position: v.listPosition, name: v.name }))
+  ]
+  return entries.sort(byArrangement)
+}
+const everyoneEntries = computed(() => arrange(everyone.value, true))
+const teamsEntries = computed(() => arrange(teamViews.value))
+// A filtered list can't be arranged: the views it hides would lose their place.
+const arrangeable = computed(() => shelf.value.canPin && !searching.value)
 
 // --- starred -------------------------------------------------------------------
 
@@ -319,9 +359,12 @@ useHead({ title: 'Views' })
           v-if="!searching || everyone.length > 0"
           title="Everyone"
           icon="i-lucide-users"
-          :views="everyone"
+          :entries="everyoneEntries"
+          :folders-open="searching"
+          :arrangeable="arrangeable"
           :loading="!loaded"
           add-label="New view for everyone"
+          :add-folder="shelf.canPin"
           empty="No views open to everyone yet."
           @add="openCreate('everyone')"
         />
@@ -329,7 +372,9 @@ useHead({ title: 'Views' })
           v-if="teamViews.length > 0"
           title="Teams"
           icon="i-lucide-users-round"
-          :views="teamViews"
+          :entries="teamsEntries"
+          :folders-open="searching"
+          :arrangeable="arrangeable"
           add-label="New view for a team"
           @add="openCreate('teams')"
         />
@@ -362,5 +407,6 @@ useHead({ title: 'Views' })
       v-model:open="createOpen"
       :audience="createAudience"
     />
+    <ViewsFolderModal />
   </div>
 </template>

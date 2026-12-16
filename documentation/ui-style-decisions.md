@@ -85,9 +85,14 @@ Theme tokens live in [layers/core/app/assets/css/main.css](../layers/core/app/as
 
 ## Lists by audience
 
-- **Things meant for different people (Everyone, a team, only me) are a list per audience, side by side, with a "+" in each list's header that opens the create modal set to that audience.** Rows show the item's icon and name only, sorted by name; actions appear on hover. A list for a narrower audience (a team, shared with me) sits under its wider one and shows only when it has something. Code-declared items sit in the list they belong to with a "Built-in" badge. First seen on the views landing page.
+- **Things meant for different people (Everyone, a team, only me) are a list per audience, side by side, with a "+" in each list's header that opens the create modal set to that audience.** Rows show the item's icon and name only, sorted by name; actions appear on hover. A shared list (Everyone, a team) may follow an order set for everyone by people allowed to arrange it, with unplaced items after by name: in Views, a folder of rarely opened views sorted to the top by name pushed the daily views down. A list for a narrower audience (a team, shared with me) sits under its wider one and shows only when it has something. Code-declared items sit in the list they belong to with a "Built-in" badge. First seen on the views landing page.
   - One table of every item with chips by audience and columns for type, owner and who sees it was rejected: it mixed every audience in one list, and the columns repeated what people didn't need.
   - Rows sorted by recent edits were rejected: the most-used items drifted.
+
+## Reordering
+
+- **Things are reordered by drag and drop only.** Up/down arrow buttons and "Move up" / "Move down" menu items are not used anywhere in nuxtinator. Decided by the project owner (2026-12-16) while adding folders to the Views landing page, where a row's ⋯ menu had grown Move up / Move down beside dragging.
+  - Keeping the menu items as a second way to reorder was rejected: the owner wants one way to do it.
 
 ## Settings pages
 

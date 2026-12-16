@@ -2,7 +2,7 @@
 // (by people holding views.pin, in the order they arranged), and the ones each
 // person starred for themselves. Only a view open to Everyone can be pinned; a
 // pinned or starred view the caller can no longer open isn't listed, and comes
-// back with the access.
+// back with the access. The org's folders (folders.ts) come along.
 
 import { z } from 'zod'
 import { sql } from 'kysely'
@@ -10,6 +10,7 @@ import type { SqlBool, Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
 import { requireView, viewOpenToUser } from './views'
+import { listFolders, type ViewsFolder } from './folders'
 
 type Tx = Transaction<Database>
 
@@ -22,6 +23,8 @@ export interface ViewsShelf {
   pinned: string[]
   /** Starred view ids, oldest first. */
   starred: string[]
+  /** The folders the caller sees, in their order. */
+  folders: ViewsFolder[]
   canPin: boolean
 }
 
@@ -29,12 +32,12 @@ export function canPinViews(ctx: TenantContext): boolean {
   return ctx.perms.has('views.pin')
 }
 
-function requirePinPermission(ctx: TenantContext): void {
+export function requirePinPermission(ctx: TenantContext): void {
   if (!canPinViews(ctx)) throw createError({ statusCode: 403, statusMessage: 'Permission required: views.pin' })
 }
 
 // Whether the caller opens the view aliased `v`: theirs, shared with them, or open to them.
-function reachable(ctx: TenantContext) {
+export function reachable(ctx: TenantContext) {
   return sql<SqlBool>`(v.owner_id = ${ctx.userId}::uuid
     or exists (select 1 from views_shares s where s.view_id = v.id and s.user_id = ${ctx.userId}::uuid)
     or ${viewOpenToUser('v', ctx.userId)})`
@@ -57,7 +60,12 @@ export async function getShelf(tx: Tx, ctx: TenantContext): Promise<ViewsShelf> 
     .where(reachable(ctx))
     .orderBy('st.created_at', 'asc')
     .execute()
-  return { pinned: pinned.map(r => r.view_id), starred: starred.map(r => r.view_id), canPin: canPinViews(ctx) }
+  return {
+    pinned: pinned.map(r => r.view_id),
+    starred: starred.map(r => r.view_id),
+    folders: await listFolders(tx, ctx),
+    canPin: canPinViews(ctx)
+  }
 }
 
 const uuidSchema = z.string().uuid()
