@@ -49,6 +49,8 @@ export interface RecordsFieldSetting {
   peopleRecords?: boolean
   /** user_select: the type of the people records it can name now (contacts), or null. */
   peopleType?: string | null
+  /** user_select: the field can't be set to name people records. */
+  peopleRecordsLocked?: boolean
   /** Promoted-column flag — 'name'/'status' fields live on the record row. */
   column: 'name' | 'status' | null
   /** The value a new record starts with, when the type declares one. */

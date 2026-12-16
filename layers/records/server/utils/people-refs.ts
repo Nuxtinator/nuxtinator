@@ -161,7 +161,6 @@ export async function searchRecordsPeople(
     qb = qb.where(eb => visibilityPredicate(eb, ctx.userId, scope))
   }
   const rows = await qb.orderBy('name', 'asc').limit(limit).execute()
-  const out: RecordsPerson[] = []
   return rows.map(row => ({
     id: recordsPersonRef(row.id),
     name: row.name,

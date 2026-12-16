@@ -32,7 +32,7 @@ import { getRecordType, getRecordTypes, getRecordTypeFields, recordsAccessGranti
 import { resolveTypePermission } from './type-permissions'
 import { anyAncestor } from './ancestors'
 import type { RecordRow } from './record-storage'
-import { readRecordsPeopleValues } from './people-refs'
+import { readRecordsPeopleValues, recordsPeopleTypeKey } from './people-refs'
 import {
   isRecordsFilterGroup,
   isRecordsKernelFilterOp,
@@ -300,13 +300,14 @@ function entriesCond(eb: Eb, def: RecordsFieldSetting, cond: FilterCond): Expres
 }
 
 // Values are user ids and `record:<id>` people refs (contacts), matched in
-// records_user_refs and records_person_refs.
-function userRefsCond(eb: Eb, def: RecordsFieldSetting, cond: FilterCond): Expression<SqlBool> {
+// records_user_refs and records_person_refs. Without `people` (the people
+// type is unavailable) contacts match nothing, as lists don't show them.
+function userRefsCond(eb: Eb, def: RecordsFieldSetting, cond: FilterCond, people: boolean): Expression<SqlBool> {
   const users = eb.selectFrom('records_user_refs as fu')
     .select('fu.user_id')
     .whereRef('fu.record_id', '=', 'records_entries.id')
     .where('fu.field_key', '=', def.key)
-  const people = eb.selectFrom('records_person_refs as fp')
+  const persons = eb.selectFrom('records_person_refs as fp')
     .select('fp.person_id')
     .whereRef('fp.record_id', '=', 'records_entries.id')
     .where('fp.field_key', '=', def.key)
@@ -322,12 +323,15 @@ function userRefsCond(eb: Eb, def: RecordsFieldSetting, cond: FilterCond): Expre
     const personIds = values.filter(isRecordsPersonRef).map(asId)
     const legs: Expression<SqlBool>[] = []
     if (userIds.length > 0) legs.push(eb.exists(users.where('fu.user_id', 'in', userIds)))
-    if (personIds.length > 0) legs.push(eb.exists(people.where('fp.person_id', 'in', personIds)))
+    if (people && personIds.length > 0) legs.push(eb.exists(persons.where('fp.person_id', 'in', personIds)))
+    if (legs.length === 0) return sql<SqlBool>`false`
     return legs.length === 1 ? legs[0]! : eb.or(legs)
   }
   switch (cond.op) {
     case 'eq':
-      if (cond.value === null) return eb.and([eb.not(eb.exists(users)), eb.not(eb.exists(people))])
+      if (cond.value === null) {
+        return people ? eb.and([eb.not(eb.exists(users)), eb.not(eb.exists(persons))]) : eb.not(eb.exists(users))
+      }
       return matching([cond.value])
     case 'in': {
       if (cond.values.length === 0) return sql<SqlBool>`false`
@@ -402,7 +406,7 @@ function driverCond(eb: Eb, def: RecordsFieldSetting, cond: FilterCond): Express
   return driver.filter(eb, def, cond, { likePattern, badFilter })
 }
 
-function filterPredicate(eb: Eb, typeKey: string, def: RecordsFieldSetting, raw: unknown): Expression<SqlBool> {
+function filterPredicate(eb: Eb, typeKey: string, def: RecordsFieldSetting, raw: unknown, people: boolean): Expression<SqlBool> {
   const conds = parseFilterConds(def.key, raw).map((cond) => {
     switch (def.storage) {
       case 'promoted':
@@ -411,7 +415,7 @@ function filterPredicate(eb: Eb, typeKey: string, def: RecordsFieldSetting, raw:
       case 'entries':
         return entriesCond(eb, def, cond)
       case 'user_refs':
-        return userRefsCond(eb, def, cond)
+        return userRefsCond(eb, def, cond, people)
       case 'connections':
         return connectionsCond(eb, typeKey, def, cond)
       case 'channels':
@@ -686,7 +690,7 @@ function compileVirtualRule(eb: Eb, vf: RecordsVirtualField, rule: RecordsFilter
   return multiRule(eb, vf.def, rule, c => virtualListCond(eb, vf, c), v => v === RECORDS_FILTER_ME ? userId : v)
 }
 
-function compileRule(eb: Eb, typeKey: string, def: RecordsFieldSetting, rule: RecordsFilterRule, userId: string): Expression<SqlBool> {
+function compileRule(eb: Eb, typeKey: string, def: RecordsFieldSetting, rule: RecordsFilterRule, userId: string, people: boolean): Expression<SqlBool> {
   if (rule.op === 'under') return underCond(def, rule.value)
   if (isRecordsLayerFieldKind(def.kind)) {
     if (!getRecordsFieldKind(def.kind)) badTree(recordsMissingKindMessage(def))
@@ -708,7 +712,7 @@ function compileRule(eb: Eb, typeKey: string, def: RecordsFieldSetting, rule: Re
     case 'entries':
       return multiRule(eb, def, rule, c => entriesCond(eb, def, c))
     case 'user_refs':
-      return multiRule(eb, def, rule, c => userRefsCond(eb, def, c), v => v === RECORDS_FILTER_ME ? userId : v)
+      return multiRule(eb, def, rule, c => userRefsCond(eb, def, c, people), v => v === RECORDS_FILTER_ME ? userId : v)
     case 'connections':
       return multiRule(eb, def, rule, c => connectionsCond(eb, typeKey, def, c))
     case 'channels':
@@ -724,15 +728,16 @@ function compileFilterGroup(
   group: RecordsFilterGroup,
   defsByKey: Map<string, RecordsFieldSetting>,
   userId: string,
+  people: boolean,
   virtual: Map<string, RecordsVirtualField> = new Map()
 ): Expression<SqlBool> {
   const parts = group.rules.map((node) => {
-    if (isRecordsFilterGroup(node)) return compileFilterGroup(eb, typeKey, node, defsByKey, userId, virtual)
+    if (isRecordsFilterGroup(node)) return compileFilterGroup(eb, typeKey, node, defsByKey, userId, people, virtual)
     const vf = virtual.get(node.field)
     if (vf) return compileVirtualRule(eb, vf, node, userId)
     const def = resolveTreeDef(defsByKey, node.field)
     if (!def) badTree(`unknown field "${node.field}"`)
-    return compileRule(eb, typeKey, def, node, userId)
+    return compileRule(eb, typeKey, def, node, userId, people)
   })
   if (parts.length === 0) return sql<SqlBool>`true`
   return group.match === 'all' ? eb.and(parts) : eb.or(parts)
@@ -910,17 +915,18 @@ export async function listRecords(
   const offset = Math.max(opts.offset ?? 0, 0)
   const dir = opts.dir ?? 'desc'
 
+  const people = defs.some(d => d.storage === 'user_refs') && !!(await recordsPeopleTypeKey(tx))
   const preds: Array<(eb: Eb) => Expression<SqlBool>> = []
   for (const [key, raw] of Object.entries(opts.filters ?? {})) {
     const def = resolveFieldDef(defsByKey, key)
     if (!def) throw createError({ statusCode: 400, statusMessage: `Unknown filter field: ${key}` })
-    preds.push(eb => filterPredicate(eb, typeKey, def, raw))
+    preds.push(eb => filterPredicate(eb, typeKey, def, raw, people))
   }
   const virtual = new Map((opts.virtualFields ?? []).map(vf => [vf.def.key, vf]))
   const treeDefs = [...defs, ...(opts.virtualFields ?? []).map(vf => vf.def)]
   for (const raw of opts.where ?? []) {
     const group = parseRecordsFilterGroup(opts.skipUnavailableKinds ? withoutUnavailableKindRules(raw, defsByKey) : raw, treeDefs)
-    preds.push(eb => compileFilterGroup(eb, typeKey, group, defsByKey, ctx.userId, virtual))
+    preds.push(eb => compileFilterGroup(eb, typeKey, group, defsByKey, ctx.userId, people, virtual))
   }
   if (opts.ids) {
     if (opts.ids.length === 0) return { items: [], total: 0 }

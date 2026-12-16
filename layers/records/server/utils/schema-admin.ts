@@ -33,7 +33,7 @@ import {
   type RecordTypeSetting,
   type RecordsFieldSetting
 } from './definition-settings'
-import { getRecordsFieldKindServer, getRecordsStorageDriver, getRegisteredRecordType } from './records-registry'
+import { getRecordsFieldKindServer, getRecordsStorageDriver, getRegisteredRecordType, recordsFieldTakesPeopleRecords } from './records-registry'
 import { dropHierarchyLinks, lockRecordsHierarchy } from './hierarchy'
 import { RECORDS_POSITION_KEY } from './list-records'
 import { RECORD_ACTIONS, type RecordAction, type RecordsTypeRoleGrants, type RecordsTypeTeamGrants } from './records-perms'
@@ -91,6 +91,7 @@ export function availableAdminFieldKinds(): string[] {
 // Files are uploaded onto a record that already exists, so a new record could
 // never satisfy a required attachments field.
 const FILES_NOT_REQUIRED = 'A files field can\'t be required'
+const NO_PEOPLE_RECORDS = 'This people field can only name people on the team'
 
 /** Kinds whose definition may carry an options vocabulary. */
 const OPTION_KINDS = new Set<RecordsFieldKind>(['key_select', 'multi_select', 'tags'])
@@ -758,6 +759,7 @@ export async function createField(
     bad(`'${input.fieldKey}' is a reserved field key`)
   }
   if (input.required && input.kind === 'attachments') bad(FILES_NOT_REQUIRED)
+  if (input.peopleRecords && input.kind === 'user_select' && !recordsFieldTakesPeopleRecords(typeKey, input.fieldKey)) bad(NO_PEOPLE_RECORDS)
   if (input.searchable !== undefined) assertSearchableKind(input.kind)
   // Views key their own fields `vf_…` and address them alongside the type's.
   if (input.fieldKey.startsWith('vf_')) {
@@ -1081,6 +1083,7 @@ export async function updateField(
   if (patch.required === true && field.kind === 'attachments') bad(FILES_NOT_REQUIRED)
   if (typeof patch.searchable === 'boolean') assertSearchableKind(field.kind, field.column)
   if (patch.peopleRecords !== undefined && field.kind !== 'user_select') bad('Only people fields can name contacts')
+  if (patch.peopleRecords === true && !recordsFieldTakesPeopleRecords(typeKey, fieldKey)) bad(NO_PEOPLE_RECORDS)
 
   let mirror: MirrorPlan | null = null
   if (patch.reverse !== undefined) {

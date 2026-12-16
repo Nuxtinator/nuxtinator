@@ -58,7 +58,7 @@ export const feedbackManifest = defineRecordType({
     },
     submitter: { kind: 'ref', label: 'From', icon: 'i-lucide-user-round', source: 'feedback-submitter', readOnly: true, section: 'details', order: 4 },
     project: { kind: 'ref', label: 'Project', icon: 'i-lucide-folder', source: 'feedback-project', required: true, section: 'details', order: 5 },
-    assignee: { kind: 'user_select', label: 'Assignees', multiple: true, grantsAccess: true, section: 'details', order: 6 },
+    assignee: { kind: 'user_select', label: 'Assignees', multiple: true, grantsAccess: true, peopleRecords: false, section: 'details', order: 6 },
     priority: {
       kind: 'key_select',
       label: 'Priority',

@@ -177,7 +177,10 @@ function remove(id: string) {
 
 async function onSingle(value: string | null | undefined) {
   let next = typeof value === 'string' && value !== '' ? value : null
-  if (next === CREATE) next = await createPerson()
+  if (next === CREATE) {
+    next = await createPerson()
+    if (!next) return
+  }
   if (next === (selectedIds.value[0] ?? null)) return
   if (next) rememberPicked([next])
   emit('commit', next)

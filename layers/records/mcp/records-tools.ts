@@ -321,12 +321,12 @@ export const listRecordTypesTool = defineMcpTool({
     return await run(ctx, input.org, 'records.read', async (tx, tenant) => {
       const types: RecordTypeSetting[] = (await getRecordTypes(tx)).filter(t => !t.orphan && !t.hidden)
       const out = []
+      const peopleType = await recordsPeopleTypeKey(tx)
       for (const type of types) {
         const caps = await resolveTypeCapabilities(tx, tenant, type.key)
         if (!caps.read) continue
         const defs = (await getRecordTypeFields(tx, type.key)).filter(d => !d.orphan && !d.hidden)
         const rules = closingRulesOf(type, defs)
-        const peopleType = await recordsPeopleTypeKey(tx)
         out.push({
           key: type.key,
           label: type.label,

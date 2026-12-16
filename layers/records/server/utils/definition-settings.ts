@@ -23,7 +23,7 @@ import type {
   RecordTypeManifest,
   RecordsStorage
 } from '#records'
-import { getRegisteredRecordTypes, getRegisteredRecordType } from './records-registry'
+import { getRegisteredRecordTypes, getRegisteredRecordType, recordsFieldTakesPeopleRecords } from './records-registry'
 import type { RecordsTypeRoleGrants, RecordsTypeTeamGrants } from './records-perms'
 
 type RecordTypeRow = Selectable<Database['records_types']>
@@ -472,6 +472,9 @@ export async function getRecordTypeFields(tx: DbClient, typeKey: string): Promis
     includeOrphans: true
   })
   const fields = await reader(tx)
+  for (const f of fields) {
+    if (f.peopleRecords && !recordsFieldTakesPeopleRecords(typeKey, f.key)) f.peopleRecords = false
+  }
   // Repeat and reminder count from the due date: they exist on no other type.
   const row = await tx.selectFrom('records_types').select('config').where('type_key', '=', typeKey).executeTakeFirst()
   const dueKey = dueFieldOf(row?.config, getRegisteredRecordType(typeKey)?.dueField)

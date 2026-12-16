@@ -4,11 +4,13 @@
 // { sections: Record<key, { label, order? }>, statusField, closedReasonField
 // (null unless the type can be closed with a reason), dueField (null unless
 // the type has a due date), peopleType (the people records' type, e.g.
-// contacts, while it is available; null otherwise), fields: [{ key, kind,
+// contacts, while it is available and this type's people fields can name
+// them; null otherwise), fields: [{ key, kind,
 //   label, icon, section, required, searchable, hidden, order, options, custom, orphan,
 //   channelType, single, target, hierarchy, pair, reverseKey, source, multiple,
 //   grantsAccess, peopleRecords, peopleType (the type it names people records of, while
-//   available), column, due, filterOps? }] } sorted by order.
+//   available), peopleRecordsLocked (a people field that can't be set to name them),
+//   column, due, filterOps? }] } sorted by order.
 // `filterOps` lists the filter operators the field's storage driver or
 // registered kind adds; `settings` holds a registered kind's settings. `column` and
 // `statusField` carry the promoted-column flags so clients never infer them
@@ -17,7 +19,7 @@
 
 import { withOrgContext } from '#tenant/server'
 import { isRecordsLayerFieldKind } from '#records'
-import { closingRulesOf, getRecordTypeFields, recordsExtraFilterOps, recordsPeopleTypeKey, requireRecordType, type RecordsFieldSetting } from '#records/server'
+import { closingRulesOf, getRecordTypeFields, getRecordsPeopleType, recordsExtraFilterOps, recordsFieldTakesPeopleRecords, recordsPeopleTypeKey, requireRecordType, type RecordsFieldSetting } from '#records/server'
 
 function filterOpsOf(f: RecordsFieldSetting) {
   const ops = recordsExtraFilterOps(f)
@@ -57,6 +59,7 @@ export default defineEventHandler(async (event) => {
         grantsAccess: f.grantsAccess ?? false,
         peopleRecords: f.peopleRecords ?? false,
         peopleType: f.peopleRecords ? peopleType : null,
+        peopleRecordsLocked: f.kind === 'user_select' && !recordsFieldTakesPeopleRecords(typeKey, f.key),
         column: f.column ?? null,
         default: f.default ?? null,
         due: f.due ?? false,
@@ -70,7 +73,7 @@ export default defineEventHandler(async (event) => {
       statusField: type.statusField ?? null,
       closedReasonField: closingRulesOf(type, all).reasonKey,
       dueField: all.find(f => f.due)?.key ?? null,
-      peopleType,
+      peopleType: typeKey === getRecordsPeopleType() ? null : peopleType,
       fields
     }
   })

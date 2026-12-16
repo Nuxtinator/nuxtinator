@@ -24,7 +24,8 @@ export {
   registerRecordsLinkResolver,
   recordsLinkFor,
   registerRecordsPeopleType,
-  getRecordsPeopleType
+  getRecordsPeopleType,
+  recordsFieldTakesPeopleRecords
 } from '../utils/records-registry'
 export type {
   RecordsFieldPatch,

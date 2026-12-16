@@ -96,6 +96,36 @@ describe('contacts in people fields', () => {
     expect((await patch(opts, 'item', item.id, { owners: [`record:${contact.id}`] })).fields.owners).toEqual([`record:${contact.id}`])
   })
 
+  it('refuses the setting on the contacts type\'s own fields and on fields that rule it out', async () => {
+    const { org, auth } = await createCrmOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const turnOn = (type: string, key: string) =>
+      $fetch(`/api/records/schema/types/${type}/fields/${key}`, { method: 'PATCH', body: { peopleRecords: true }, ...opts })
+
+    expect(await status(turnOn('contacts', 'assigned_to'))).toBe(400)
+    expect(await status(turnOn('feedback', 'assignee'))).toBe(400)
+    const contactsFields = await $fetch<{ peopleType: string | null, fields: Array<{ key: string, peopleRecordsLocked: boolean }> }>('/api/records/schema/types/contacts/fields', opts)
+    expect(contactsFields.peopleType).toBeNull()
+    expect(contactsFields.fields.find(f => f.key === 'assigned_to')!.peopleRecordsLocked).toBe(true)
+  })
+
+  it('with the CRM off, filters match only team members, as the list shows', async () => {
+    const { org, auth } = await createCrmOrgWith(sql, ['admin'])
+    const opts = withOrgHeader(auth, org.slug)
+    const contact = await create(opts, 'contacts', { name: 'test-crm Hidden Contact' })
+    const task = await create(opts, 'task', { name: 'test-crm Contact Only', assignee: [`record:${contact.id}`] })
+    await sql`UPDATE org_apps SET enabled = false WHERE org_id = ${org.id} AND app_id = 'crm'`
+
+    const list = (filters: Record<string, unknown>) => $fetch<{ items: Array<{ id: string, assignedTo: string[] }> }>('/api/records/entries/task', {
+      query: { filters: JSON.stringify(filters) },
+      ...opts
+    })
+    const empty = await list({ assignee: null })
+    expect(empty.items.map(i => i.id)).toEqual([task.id])
+    expect(empty.items[0]!.assignedTo).toEqual([])
+    expect((await list({ assignee: { in: [`record:${contact.id}`] } })).items).toEqual([])
+  })
+
   it('filters by a contact and lists them in the row summary', async () => {
     const { org, auth, user } = await createCrmOrgWith(sql, ['admin'])
     const opts = withOrgHeader(auth, org.slug)

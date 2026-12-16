@@ -28,6 +28,9 @@ const usersPromises = new Map<string, Promise<void>>()
 // Ids currently being resolved, per org — keeps concurrent callers asking for
 // overlapping ids from each fetching the overlap.
 const idsInFlight = new Map<string, Set<string>>()
+// Ids the endpoint didn't name (gone, or hidden from the caller), per org, so
+// they aren't asked for again on every refresh.
+const idsMissed = new Map<string, Set<string>>()
 // The endpoint resolves at most this many ids per call.
 const ID_CHUNK = 100
 
@@ -36,6 +39,15 @@ function inFlightFor(key: string): Set<string> {
   if (!set) {
     set = new Set<string>()
     idsInFlight.set(key, set)
+  }
+  return set
+}
+
+function missedFor(key: string): Set<string> {
+  let set = idsMissed.get(key)
+  if (!set) {
+    set = new Set<string>()
+    idsMissed.set(key, set)
   }
   return set
 }
@@ -86,6 +98,9 @@ export function useRecordsUsers() {
       })
       found.push(...res.items)
     }
+    const foundIds = new Set(found.map(u => u.id))
+    const missed = missedFor(key)
+    for (const id of ids) if (!foundIds.has(id)) missed.add(id)
     if (found.length === 0) return
     const slot = { ...(resolved.value[key] ?? {}) }
     for (const user of found) slot[user.id] = user
@@ -101,7 +116,8 @@ export function useRecordsUsers() {
     const key = orgKey.value
     const known = byId.value
     const pending = inFlightFor(key)
-    const missing = [...new Set(ids)].filter(id => id && !known.has(id) && !pending.has(id))
+    const missed = missedFor(key)
+    const missing = [...new Set(ids)].filter(id => id && !known.has(id) && !pending.has(id) && !missed.has(id))
     if (missing.length === 0) return Promise.resolve()
     for (const id of missing) pending.add(id)
     return fetchUsersByIds(key, missing).finally(() => {

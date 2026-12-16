@@ -119,7 +119,7 @@ const isOptionKind = computed(() => RECORDS_OPTION_KINDS.has(kind.value))
 // The name is always searched, so only other fields of a searchable kind get the switch.
 const canSearch = computed(() => recordsKindCanSearch(kind.value) && !props.field?.column && !props.field?.orphan)
 const kindSettings = computed(() => getRecordsFieldKindSettings(kind.value))
-const canNamePeople = computed(() => kind.value === 'user_select' && !!peopleType.value)
+const canNamePeople = computed(() => kind.value === 'user_select' && !!peopleType.value && !props.field?.peopleRecordsLocked)
 const peopleLabel = computed(() => (types.value.find(t => t.key === peopleType.value)?.label ?? 'contacts').toLowerCase())
 const keyValid = computed(() => RECORDS_SLUG_CLIENT_RE.test(fieldKey.value))
 

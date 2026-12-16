@@ -625,7 +625,8 @@ async function applyEntriesOp(tx: Tx, recordId: string, def: RecordsFieldSetting
 
 // Users go to records_user_refs and people records to records_person_refs.
 // A full-list write leaves people records alone while the people type is
-// unavailable, since the list it replaces couldn't show them.
+// unavailable, since the list it replaces couldn't show them; a single value
+// set on a single-value field still replaces whatever it held.
 async function applyUserRefsOp(
   tx: Tx,
   actorId: string | null,
@@ -667,10 +668,8 @@ async function applyUserRefsOp(
   if (!def.multiple && adds.length > 0) {
     // A single user_select holds at most one ref: replace, don't accumulate.
     adds = adds.slice(-1)
-    if (!list.force) {
-      await clearUsers()
-      await clearPeople()
-    }
+    await clearUsers()
+    await clearPeople()
   }
   const userAdds = adds.filter(v => !isRecordsPersonRef(v))
   const personAdds = adds.filter(isRecordsPersonRef).map(recordsPersonRefId)

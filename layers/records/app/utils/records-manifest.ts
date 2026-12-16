@@ -124,7 +124,8 @@ export interface RecordsFieldDef {
   /**
    * user_select: the field can also name records of the people type another
    * layer registers (the crm layer's contacts). They show in the field but
-   * are shared nothing, told nothing and reminded of nothing.
+   * are shared nothing, told nothing and reminded of nothing. `false` keeps
+   * admins from turning it on, for a field its layer reads as users only.
    */
   peopleRecords?: boolean
   /** connection: target record-type key. */
