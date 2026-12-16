@@ -280,7 +280,7 @@ async function lastActivity(tx: Tx, ids: string[]): Promise<Map<string, string>>
 export const listRecordTypesTool = defineMcpTool({
   name: 'records_list_types',
   title: 'List Record Types',
-  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown, where ==text== highlights in yellow, =={red}text== highlights in another color and {red}text{/red} colors the text (colors: yellow, red, teal, green, purple); records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. A field\'s filterOps are filter operators it takes beyond its kind\'s (an address field\'s consent), each with the choices its params accept. A field whose kind another layer adds (a kind with a dot, e.g. billing.money) has valueSchema, the JSON Schema of its value, and settings when its value must also meet them; unavailable means the layer that provides its kind isn\'t loaded, so it can\'t be written or filtered. A field marked searchable is matched by records_search\'s query, along with the name and any email addresses or phone numbers. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
+  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown, where ==text== highlights in yellow, =={red}text== highlights in another color and {red}text{/red} colors the text (colors: yellow, red, teal, green, purple); records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. A field\'s filterOps are filter operators it takes beyond its kind\'s (an address field\'s consent), each with the choices its params accept. A field whose kind another layer adds (a kind with a dot, e.g. billing.money) has valueSchema, the JSON Schema of its value, and settings when its value must also meet them; unavailable means the layer that provides its kind isn\'t loaded, so it can\'t be written or filtered. A connection with reverseField is two-way: its links also show in that field of the target type, and setting either side sets both. A field marked searchable is matched by records_search\'s query, along with the name and any email addresses or phone numbers. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
   appId: 'records',
   scope: 'records.read',
   readOnly: true,
@@ -314,6 +314,7 @@ export const listRecordTypesTool = defineMcpTool({
             ...(d.channelType ? { channelType: d.channelType } : {}),
             ...(d.single ? { single: true } : {}),
             ...(d.target ? { target: d.target } : {}),
+            ...pairOf(d),
             ...registeredKindOf(d),
             ...filterOpsOf(d),
             ...(d.options
@@ -1053,6 +1054,11 @@ const optionsInput = z.record(
   z.object({ label: z.string().trim().min(1).max(80), color: z.string().max(20).optional() }).strict()
 ).describe('Choices keyed by option key (lowercase slug), for dropdown, multi-select and tags fields.')
 
+const reverseInput = z.object({
+  label: z.string().trim().min(1).max(80).describe('Label of the field added to the target type, e.g. "Sites".'),
+  key: z.string().regex(RECORDS_SCHEMA_SLUG_RE).optional().describe('Its key; made from the label when left out.')
+}).strict()
+
 const fieldSpecInput = z.object({
   key: z.string().regex(RECORDS_SCHEMA_SLUG_RE).describe('Field key: lowercase slug, e.g. "venue".'),
   label: z.string().trim().min(1).max(80),
@@ -1063,8 +1069,14 @@ const fieldSpecInput = z.object({
   channelType: z.string().max(41).optional().describe('Address fields only: "email" or "phone".'),
   target: z.string().max(41).optional().describe('Connection fields only: the record type it links to, e.g. "milestones".'),
   settings: z.record(z.string(), z.unknown()).optional().describe('Kinds with a dot (added by another layer) only: the extra settings that kind takes.'),
-  nesting: z.enum(['parent', 'children']).optional().describe('Connection fields only: makes the link a hierarchy. "children" puts the linked records under this type\'s records (a deliverable\'s tasks); "parent" puts this type\'s records under the linked one. The matching field is added to the other type, and whoever can see a record sees what sits under it.')
+  nesting: z.enum(['parent', 'children']).optional().describe('Connection fields only: makes the link a hierarchy. "children" puts the linked records under this type\'s records (a deliverable\'s tasks); "parent" puts this type\'s records under the linked one. The matching field is added to the other type, and whoever can see a record sees what sits under it.'),
+  reverse: reverseInput.optional().describe('Connection fields without nesting only: makes the link two-way. A field with this label is added to the target type and shows the same links from there (Sites "Runs on" → Servers gets "Sites"); a link set on either side shows on both. No access comes with the link.')
 }).strict()
+
+// Where a two-way field's other half lives, for the caller to report.
+function pairOf(field: RecordsFieldSetting): { reverseField?: { type: string, key: string } } {
+  return field.pair && field.target && field.reverseKey ? { reverseField: { type: field.target, key: field.reverseKey } } : {}
+}
 
 async function addFieldTo(tx: Tx, tenant: TenantContext, typeKey: string, spec: z.infer<typeof fieldSpecInput>) {
   const kinds = availableAdminFieldKinds()
@@ -1081,6 +1093,7 @@ async function addFieldTo(tx: Tx, tenant: TenantContext, typeKey: string, spec: 
     channelType: spec.channelType,
     target: spec.target,
     nesting: spec.nesting,
+    reverse: spec.reverse,
     settings: spec.settings
   })
 }
@@ -1111,7 +1124,7 @@ export const createRecordTypeTool = defineMcpTool({
       const fields = (await getRecordTypeFields(tx, type.key)).filter(d => !d.orphan)
       return text(`Created record type ${type.label} with ${fields.length} field(s).`, {
         type: { key: type.key, label: type.label, labelSingular: type.labelSingular },
-        fields: fields.map(f => ({ key: f.key, label: f.label, kind: f.kind }))
+        fields: fields.map(f => ({ key: f.key, label: f.label, kind: f.kind, ...pairOf(f) }))
       })
     })
   }
@@ -1129,7 +1142,7 @@ export const addFieldTool = defineMcpTool({
       await requireRecordType(tx, input.type, tenant)
       const field = await addFieldTo(tx, tenant, input.type, input.field)
       return text(`Added ${field.label} to ${input.type}.`, {
-        field: { key: field.key, label: field.label, kind: field.kind }
+        field: { key: field.key, label: field.label, kind: field.kind, ...pairOf(field) }
       })
     })
   }
@@ -1147,7 +1160,7 @@ const optionsPatchInput = z.record(
 export const updateFieldTool = defineMcpTool({
   name: 'records_update_field',
   title: 'Update Field',
-  description: 'Rename a field, add or relabel choices of a dropdown, multi-select, tags or status field — e.g. add a new quarter to a milestones field — mark which statuses close a record, put the choices in order, or choose whether text search matches the field. Pass only what changes; options you pass are added or changed, others stay.',
+  description: 'Rename a field, add or relabel choices of a dropdown, multi-select, tags or status field — e.g. add a new quarter to a milestones field — mark which statuses close a record, put the choices in order, choose whether text search matches the field, or make a one-way connection two-way. Pass only what changes; options you pass are added or changed, others stay.',
   appId: 'records',
   scope: 'records.schema.manage',
   input: z.object({
@@ -1157,7 +1170,8 @@ export const updateFieldTool = defineMcpTool({
     label: z.string().trim().min(1).max(80).optional(),
     searchable: z.boolean().nullable().optional().describe('Whether records_search\'s query matches this field (text, long text, rich text, tags and multi-select fields, and kinds another layer adds when that layer allows it); null goes back to the default for its kind.'),
     options: optionsPatchInput.optional(),
-    optionOrder: z.array(z.string().regex(RECORDS_OPTION_KEY_RE)).max(100).optional().describe('Option keys in display order (a status field\'s order is its board\'s column order); keys left out follow in their current order.')
+    optionOrder: z.array(z.string().regex(RECORDS_OPTION_KEY_RE)).max(100).optional().describe('Option keys in display order (a status field\'s order is its board\'s column order); keys left out follow in their current order.'),
+    reverse: reverseInput.optional().describe('A one-way connection field made with records_add_field or records_create_type only: makes it two-way by adding a field with this label to the target type. The links it already holds show on both sides.')
   }).strict(),
   handler: async (input, ctx) => {
     return await run(ctx, input.org, 'records.schema.manage', async (tx, tenant) => {
@@ -1175,13 +1189,15 @@ export const updateFieldTool = defineMcpTool({
         ...(input.label ? { label: input.label } : {}),
         ...(input.searchable !== undefined ? { searchable: input.searchable } : {}),
         ...(options ? { options } : {}),
-        ...(input.optionOrder ? { optionOrder: input.optionOrder } : {})
+        ...(input.optionOrder ? { optionOrder: input.optionOrder } : {}),
+        ...(input.reverse ? { reverse: input.reverse } : {})
       })
       return text(`Updated ${field.label}.`, {
         field: {
           key: field.key,
           label: field.label,
           kind: field.kind,
+          ...pairOf(field),
           searchable: field.searchable ?? false,
           options: field.options ? Object.fromEntries(Object.entries(field.options).filter(([, o]) => !o.deleted).map(([k, o]) => [k, o.label])) : undefined
         }

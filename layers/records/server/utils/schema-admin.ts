@@ -50,8 +50,8 @@ export const RECORDS_OPTION_KEY_RE = /^[a-z0-9][a-z0-9_-]{0,40}$/
 // Field kinds admins may create: kinds whose storage resolves to jsonb or
 // entries; connection, whose one definition input (the target type) is
 // admin-suppliable — admin connections are forward-only, since reverse keys
-// pair two code manifests, except a nesting connection, which is created as
-// a pair; and communication_channel, whose channel type is
+// pair two code manifests, except a nesting connection or a two-way one,
+// which are created as a pair; and communication_channel, whose channel type is
 // admin-suppliable and whose storage driver handles the rest; attachments,
 // whose files live in records_attachments; and user_select, a people field
 // that hands the record to the people it names, like a task's assignees.
@@ -538,11 +538,19 @@ export async function deleteRecordType(
   }
   // No FK links records_fields to records_types (both are keyed by the
   // open type_key vocabulary), so the field rows cascade explicitly, and so
-  // do the other halves of its nesting pairs on other types.
+  // do the other halves of its nesting pairs and two-way mirrors on other
+  // types. A two-way primary elsewhere whose mirror is on this type links
+  // one way again.
   await tx
     .deleteFrom('records_fields')
     .where('kind', '=', 'connection')
-    .where(sql<boolean>`config->>'target' = ${typeKey} AND config ? 'hierarchy'`)
+    .where(sql<boolean>`config->>'target' = ${typeKey} AND (config ? 'hierarchy' OR config->>'pair' = 'mirror')`)
+    .execute()
+  await tx
+    .updateTable('records_fields')
+    .set({ config: sql<Record<string, unknown>>`config - 'pair' - 'reverseKey'` })
+    .where('kind', '=', 'connection')
+    .where(sql<boolean>`config->>'target' = ${typeKey} AND config->>'pair' = 'primary'`)
     .execute()
   await tx.deleteFrom('records_fields').where('type_key', '=', typeKey).execute()
   await tx.deleteFrom('records_types').where('type_key', '=', typeKey).execute()
@@ -571,8 +579,19 @@ export interface CreateFieldInput {
    * under the linked one. The other half of the pair is created on the target.
    */
   nesting?: 'parent' | 'children'
+  /**
+   * connection only, without nesting: makes the link two-way. A field with
+   * this label (and this key, else one made from the label) is added to the
+   * target type and shows the same links from the other side.
+   */
+  reverse?: RecordsReverseFieldInput
   /** A registered kind's extra definition inputs, checked by its server part. */
   settings?: Record<string, unknown>
+}
+
+export interface RecordsReverseFieldInput {
+  label: string
+  key?: string
 }
 
 // A key for the other half of a nesting pair that no field of the type uses.
@@ -597,6 +616,105 @@ async function assertParentKeyFree(tx: Tx, childType: string, parentKey: string)
   }
   const used = await tx.selectFrom('records_connections').select('id').where('field_key', '=', parentKey).executeTakeFirst()
   if (used) conflict(`Links keyed '${parentKey}' already exist; pick another key`)
+}
+
+// A two-way pair stores each link once, keyed by the primary, and its
+// mirror finds them by that key alone. So the key must belong to the
+// primary: no other type's connection may use it, and every link already
+// keyed by it must run from the primary's type to the target.
+async function assertPrimaryKeyFree(tx: Tx, typeKey: string, targetKey: string, key: string): Promise<void> {
+  for (const type of await getRecordTypes(tx)) {
+    if (type.key === typeKey || type.orphan) continue
+    const clash = (await getRecordTypeFields(tx, type.key)).some(f => f.key === key && f.kind === 'connection' && !f.orphan)
+    if (clash) conflict(`The key '${key}' is used by a connection on '${type.key}'; pick another key`)
+  }
+  const stray = await tx
+    .selectFrom('records_connections as c')
+    .innerJoin('records_entries as f', 'f.id', 'c.from_record_id')
+    .innerJoin('records_entries as t', 't.id', 'c.to_record_id')
+    .select('c.id')
+    .where('c.field_key', '=', key)
+    .where(eb => eb.or([eb('f.record_type', '<>', typeKey), eb('t.record_type', '<>', targetKey)]))
+    .executeTakeFirst()
+  if (stray) conflict(`Links keyed '${key}' already join other record types; pick another key`)
+}
+
+interface MirrorPlan {
+  key: string
+  label: string
+  order: number
+}
+
+// Why `key` can't name a two-way mirror on `targetKey`, or null when it can.
+// A mirror stores no links under its own key, so the key need only be a
+// free slug on its type with no links left under it from that type's records,
+// and, like any connection, not name a parent on another type.
+async function mirrorKeyProblem(tx: Tx, targetKey: string, taken: Set<string>, key: string): Promise<string | null> {
+  if (!RECORDS_SCHEMA_SLUG_RE.test(key)) return 'The reverse field\'s key must be a slug: [a-z][a-z0-9_]{1,40}'
+  if (key === 'name' || key === 'status' || key === RECORDS_POSITION_KEY || key.startsWith('vf_')) return `'${key}' is a reserved field key`
+  if (taken.has(key)) return `Field '${key}' already exists on '${targetKey}'`
+  for (const other of await getRecordTypes(tx)) {
+    if (other.key === targetKey || other.orphan) continue
+    const clash = (await getRecordTypeFields(tx, other.key)).some(f => f.key === key && f.hierarchy === 'parent' && !f.orphan)
+    if (clash) return `The key '${key}' names a parent on '${other.key}'`
+  }
+  const used = await tx
+    .selectFrom('records_connections as c')
+    .innerJoin('records_entries as f', 'f.id', 'c.from_record_id')
+    .select('c.id')
+    .where('c.field_key', '=', key)
+    .where('f.record_type', '=', targetKey)
+    .executeTakeFirst()
+  if (used) return `Links keyed '${key}' already exist on '${targetKey}'`
+  return null
+}
+
+// The mirror of a two-way pair whose primary, `primaryKey` on `typeKey`,
+// links to `target`. `primaryPending` says the primary isn't stored yet, so
+// on a pair within one type its key and order are still to be taken.
+async function planMirror(
+  tx: Tx,
+  typeKey: string,
+  primaryKey: string,
+  primaryPending: boolean,
+  target: RecordTypeSetting,
+  reverse: RecordsReverseFieldInput
+): Promise<MirrorPlan> {
+  const label = reverse.label.trim()
+  if (label.length === 0 || label.length > 80) bad('The reverse field needs a label of 1 to 80 characters')
+  const sameType = target.key === typeKey
+  const targetFields = await getRecordTypeFields(tx, target.key)
+  const taken = new Set(targetFields.map(f => f.key))
+  if (sameType) taken.add(primaryKey)
+  const order = targetFields.reduce((max, f) => Math.max(max, f.order), 0) + (sameType && primaryPending ? 2 : 1)
+  if (reverse.key !== undefined) {
+    const problem = await mirrorKeyProblem(tx, target.key, taken, reverse.key)
+    if (problem) conflict(problem)
+    return { key: reverse.key, label, order }
+  }
+  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 37)
+  const base = RECORDS_SCHEMA_SLUG_RE.test(slug) ? slug : typeKey.slice(0, 37)
+  for (let n = 1; n < 100; n++) {
+    const key = n === 1 ? base : `${base}_${n}`
+    if (!await mirrorKeyProblem(tx, target.key, taken, key)) return { key, label, order }
+  }
+  conflict('No free key for the reverse field; pick one')
+}
+
+async function insertMirror(tx: Tx, ctx: TenantContext, targetKey: string, mirror: MirrorPlan, typeKey: string, primaryKey: string): Promise<void> {
+  await tx
+    .insertInto('records_fields')
+    .values({
+      type_key: targetKey,
+      field_key: mirror.key,
+      kind: 'connection',
+      label_override: mirror.label,
+      order_override: mirror.order,
+      config: jsonb({ target: typeKey, pair: 'mirror', reverseKey: primaryKey }),
+      updated_by: ctx.userId,
+      updated_at: sql`now()`
+    })
+    .execute()
 }
 
 function validateOptionRecord(options: Record<string, RecordsFieldOption>): void {
@@ -674,6 +792,8 @@ export async function createField(
     bad(`'${input.kind}' fields do not take a target`)
   }
   if (input.nesting && storage !== 'connections') bad(`'${input.kind}' fields do not nest records`)
+  if (input.reverse && storage !== 'connections') bad(`'${input.kind}' fields do not link both ways`)
+  if (input.reverse && input.nesting) bad('A nesting connection already shows on both types')
 
   // A channel field is unusable without its channel type — the widget and
   // the channel routes resolve normalization and dedupe through it. The key
@@ -715,9 +835,20 @@ export async function createField(
     // A plain connection can't take the key another type's parent field uses.
     for (const other of await getRecordTypes(tx)) {
       if (other.key === typeKey || other.orphan) continue
-      const clash = (await getRecordTypeFields(tx, other.key)).some(f => f.key === input.fieldKey && f.hierarchy === 'parent' && !f.orphan)
+      const otherFields = await getRecordTypeFields(tx, other.key)
+      const clash = otherFields.some(f => f.key === input.fieldKey && f.hierarchy === 'parent' && !f.orphan)
       if (clash) conflict(`The key '${input.fieldKey}' names a parent on '${other.key}'; pick another key`)
+      if (otherFields.some(f => f.key === input.fieldKey && f.pair === 'primary' && !f.orphan)) {
+        conflict(`The key '${input.fieldKey}' is used by a two-way connection on '${other.key}'; pick another key`)
+      }
     }
+  }
+
+  // The other half of a two-way pair, on the target type.
+  let mirror: MirrorPlan | null = null
+  if (input.reverse && target) {
+    await assertPrimaryKeyFree(tx, typeKey, target.key, input.fieldKey)
+    mirror = await planMirror(tx, typeKey, input.fieldKey, true, target, input.reverse)
   }
 
   if (input.options) {
@@ -754,6 +885,7 @@ export async function createField(
         ...(input.channelType ? { channelType: input.channelType } : {}),
         ...(input.target ? { target: input.target } : {}),
         ...(pair ? { hierarchy: input.nesting, reverseKey: pair.key } : {}),
+        ...(mirror ? { pair: 'primary', reverseKey: mirror.key } : {}),
         ...(input.settings && Object.keys(input.settings).length > 0 ? { settings: input.settings } : {})
       }),
       updated_by: ctx.userId,
@@ -780,6 +912,7 @@ export async function createField(
       })
       .execute()
   }
+  if (mirror && target) await insertMirror(tx, ctx, target.key, mirror, typeKey, input.fieldKey)
 
   const merged = await getRecordTypeFields(tx, typeKey)
   return merged.find(f => f.key === input.fieldKey)!
@@ -808,6 +941,11 @@ export interface UpdateFieldPatch {
    * order. null reverts to the code order.
    */
   optionOrder?: string[] | null
+  /**
+   * A one-way custom connection only: makes it two-way, adding the field
+   * that shows its links on the target type. The links it holds stay.
+   */
+  reverse?: RecordsReverseFieldInput
 }
 
 /** Props of `desired` that differ from the manifest option — the persisted override. */
@@ -937,6 +1075,18 @@ export async function updateField(
   }
   if (patch.required === true && field.kind === 'attachments') bad(FILES_NOT_REQUIRED)
   if (typeof patch.searchable === 'boolean') assertSearchableKind(field.kind, field.column)
+
+  let mirror: MirrorPlan | null = null
+  if (patch.reverse !== undefined) {
+    if (!field.custom || field.kind !== 'connection' || !field.target) {
+      bad('Only connection fields made in the schema builder can link both ways')
+    }
+    if (field.hierarchy || field.pair) conflict(`'${fieldKey}' already shows on the linked type`)
+    const target = await getRecordType(tx, field.target)
+    if (!target || target.orphan) bad(`Unknown target record type: ${field.target}`)
+    await assertPrimaryKeyFree(tx, typeKey, target.key, fieldKey)
+    mirror = await planMirror(tx, typeKey, fieldKey, false, target, patch.reverse)
+  }
 
   const row = await getFieldRow(tx, typeKey, fieldKey)
   // Intrinsic fields (a manifest-less type's name, the default status) carry
@@ -1084,6 +1234,10 @@ export async function updateField(
       }
       applyOptionOrder(undefined, config, nextOptionOrder(config, patch))
     }
+    if (mirror) {
+      config.pair = 'primary'
+      config.reverseKey = mirror.key
+    }
 
     await tx
       .updateTable('records_fields')
@@ -1101,6 +1255,7 @@ export async function updateField(
       })
       .where('id', '=', r.id)
       .execute()
+    if (mirror) await insertMirror(tx, ctx, field.target!, mirror, typeKey, fieldKey)
   }
 
   const merged = await getRecordTypeFields(tx, typeKey)
@@ -1133,6 +1288,26 @@ export async function deleteField(
         .where('field_key', '=', field.reverseKey)
         .where('kind', '=', 'connection')
         .execute()
+    }
+    // A two-way primary takes its mirror with it. A mirror leaves the primary
+    // and the links it holds, shown on the primary's type only.
+    if (field.custom && field.pair && field.reverseKey && field.target) {
+      if (field.pair === 'primary') {
+        await tx
+          .deleteFrom('records_fields')
+          .where('type_key', '=', field.target)
+          .where('field_key', '=', field.reverseKey)
+          .where('kind', '=', 'connection')
+          .execute()
+      } else {
+        await tx
+          .updateTable('records_fields')
+          .set({ config: sql<Record<string, unknown>>`config - 'pair' - 'reverseKey'` })
+          .where('type_key', '=', field.target)
+          .where('field_key', '=', field.reverseKey)
+          .where('kind', '=', 'connection')
+          .execute()
+      }
     }
     // Custom/stale field: the row is the definition. Stored values in
     // data/entries become orphans, which the readers tolerate.

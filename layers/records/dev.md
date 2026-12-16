@@ -135,6 +135,25 @@ each ancestor's own type's rules (`recordsVisibilityScope().above`), and the
 hierarchy is read from the type's fields per org instead of the registry. The
 pair is made only at creation: turning an existing connection into one would
 mean deciding which of a record's several links is its parent.
+A connection can also be two-way without a hierarchy: a pair whose config
+carries `pair: 'primary' | 'mirror'` and `reverseKey`. Like nesting, each link
+is stored once, as a row from the primary's record keyed by the primary
+(`applyMirrorOp` writes a mirror's links that way), and the mirror reads them
+back through `recordsConnectionReverseKeys`. Writing from whichever side was
+edited was rejected: the same link could be stored twice, a board grouped by
+the primary would miss links set from the mirror, and removing the mirror
+would hide them. Storing from one side also makes turning an existing one-way
+field two-way a matter of adding the mirror. So the primary's key may not be
+used by another type's connection, and every link already keyed by it must
+run from its type to the target (`assertPrimaryKeyFree`). No access follows
+the link, so adding one needs the caller to see the linked record
+(`assertPairTargetsSeen`). Rows written from the mirror's side belong to the
+primary's records, so, as with linking a child from its parent's side,
+`applyMirrorOp` needs edit access to each record it adds or removes a link for,
+bumps those records' `updated_at`, and leaves the links of records the caller
+can't see. A copy (`repeat.ts`) skips the mirror, whose links the other
+records hold, and keeps the original's primary links even where the caller
+can't see the linked record (`copyOf`).
 
 **Attachments: their own table, objects deleted by a trash queue.** Files on an
 `attachments` field are `records_attachments` rows (bytes in private object

@@ -96,6 +96,15 @@ The team tracks deliverables through more stages than a task has (Ideas, Waiting
 - An admin adds an Assignees people field to deliverables. Naming someone there hands them the deliverable and everything under it, after the same confirmation as a task's assignee, and tells them.
 - Status: built. A task can't be turned into a deliverable; it would have to be created again as one.
 
+### 4c. What depends on this
+
+An org tracks Sites, Servers, Domains and Software as its own record types. A site links to the server it runs on, its domains and its software.
+
+- An admin adds a "Runs on" connection from Sites to Servers and switches on "Show on Servers too", labelled "Sites". A server's page then lists the sites on it, and a site can be put on a server from either page.
+- An existing one-way connection (Sites → Software) gets the same switch in its field editor; the links it holds show on the software records at once.
+- Seeing a server doesn't let anyone see its sites: each side still shows only the records the reader can open.
+- Status: built.
+
 ### 5. A window onto shared data
 
 Someone creates "Q3 deliverables by status" over all deliverables and shares it with a team.

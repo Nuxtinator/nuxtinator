@@ -13,7 +13,7 @@
 // their extra inputs travel as `settings`.
 import { getRecordsFieldKinds, getRecordsFieldKindSettings, isRecordsLayerFieldKind, recordsKindCanSearch, recordsKindSearchedByDefault } from '#records'
 import type { RecordsFieldOption } from '#records'
-import type { RecordsFieldSetting, RecordsTypeSections } from '../../../utils/field-kinds'
+import { RECORDS_FIELD_EDITOR_TYPE, type RecordsFieldSetting, type RecordsTypeSections } from '../../../utils/field-kinds'
 import type { RecordsUpdateFieldPatch } from '../../../composables/useRecordsSchemaAdmin'
 
 const props = defineProps<{
@@ -32,6 +32,8 @@ const emit = defineEmits<{
 }>()
 
 const isEdit = computed(() => !!props.field)
+
+provide(RECORDS_FIELD_EDITOR_TYPE, toRef(props, 'typeKey'))
 
 const admin = useRecordsSchemaAdmin()
 
@@ -75,7 +77,10 @@ watch(open, async (v) => {
       ...(props.field.settings ?? {}),
       ...(props.field.channelType ? { channelType: props.field.channelType } : {}),
       ...(props.field.target ? { target: props.field.target } : {}),
-      ...(props.field.hierarchy ? { nesting: props.field.hierarchy } : {})
+      ...(props.field.hierarchy ? { nesting: props.field.hierarchy } : {}),
+      ...(props.field.pair ? { pair: props.field.pair } : {}),
+      // A one-way connection the schema builder made can still be made two-way.
+      ...(props.field.kind === 'connection' && props.field.custom && !props.field.hierarchy && !props.field.pair ? { pairable: true } : {})
     }
     optionsDraft.value = JSON.parse(JSON.stringify(props.field.options ?? {}))
   } else {
@@ -150,10 +155,17 @@ const sectionItems = computed(() => {
   return [{ label: 'No section', value: NO_SECTION }, ...declared]
 })
 
+// An existing one-way connection being made two-way: the label for the field on the other type.
+const addedReverse = computed(() => {
+  const value = isEdit.value ? kindExtras.value.reverse as { label?: string } | undefined : undefined
+  return value ? { label: (value.label ?? '').trim() } : null
+})
+
 const canSubmit = computed(() =>
   label.value.trim().length > 0
   && (isEdit.value || keyValid.value)
   && (isEdit.value || kindSettings.value?.isComplete?.(kindExtras.value) !== false)
+  && (!addedReverse.value || addedReverse.value.label !== '')
 )
 
 async function submit() {
@@ -196,6 +208,7 @@ async function submit() {
         patch.options = optionsDraft.value
         patch.optionOrder = Object.keys(optionsDraft.value)
       }
+      if (addedReverse.value) patch.reverse = addedReverse.value
       if (Object.keys(patch).length > 0) {
         await admin.updateField(props.typeKey, props.field.key, patch)
       }
@@ -409,6 +422,18 @@ const deleteLabel = computed(() => {
             color="warning"
             icon="i-lucide-triangle-alert"
             title="This also deletes the matching field on the other record type, and the records nested through it become top-level."
+          />
+          <UAlert
+            v-if="confirmingDelete && field?.custom && field.pair === 'primary'"
+            color="warning"
+            icon="i-lucide-triangle-alert"
+            title="This also deletes the field showing these links on the other record type."
+          />
+          <UAlert
+            v-if="confirmingDelete && field?.custom && field.pair === 'mirror'"
+            color="info"
+            icon="i-lucide-info"
+            title="The links stay on the other record type's field, which then shows them only there."
           />
           <UAlert
             v-if="error"

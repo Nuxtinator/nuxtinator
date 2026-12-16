@@ -5,12 +5,14 @@
 // values carry the option's full desired state (null removes the override /
 // custom option). For manifest fields only actual overrides are persisted —
 // per-option overrides and admin-added options land in config.options; for
-// custom fields the row's own config is updated. Kind is immutable. Returns
+// custom fields the row's own config is updated. `reverse` makes a one-way
+// custom connection two-way, adding the field that shows its links on the
+// target type; its links stay. Kind is immutable. Returns
 // { field } in the fields-GET entry shape. Permission: records.schema.manage.
 
 import { z } from 'zod'
 import { withOrgPermission } from '#tenant/server'
-import { updateField } from '#records/server'
+import { RECORDS_SCHEMA_SLUG_RE, updateField } from '#records/server'
 
 const Option = z.object({
   label: z.string().trim().min(1).max(60),
@@ -34,7 +36,11 @@ const Body = z.object({
   order: z.number().int().min(-100000).max(100000).nullish(),
   section: z.string().trim().min(1).max(60).nullish(),
   options: z.record(z.string(), Option.nullable()).optional(),
-  optionOrder: z.array(z.string().max(41)).max(500).nullish()
+  optionOrder: z.array(z.string().max(41)).max(500).nullish(),
+  reverse: z.object({
+    label: z.string().trim().min(1).max(80),
+    key: z.string().regex(RECORDS_SCHEMA_SLUG_RE, 'Must be a slug: [a-z][a-z0-9_]{1,40}').optional()
+  }).strict().optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -64,6 +70,9 @@ export default defineEventHandler(async (event) => {
         channelType: field.channelType ?? null,
         single: field.single ?? false,
         target: field.target ?? null,
+        hierarchy: field.hierarchy ?? null,
+        pair: field.pair ?? null,
+        reverseKey: field.reverseKey ?? null,
         source: field.source ?? null,
         multiple: field.multiple ?? false,
         column: field.column ?? null
