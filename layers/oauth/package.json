@@ -1,5 +1,6 @@
 {
   "name": "@nuxtinator/oauth",
+  "license": "MIT",
   "version": "1.6.2",
   "private": true,
   "type": "module",

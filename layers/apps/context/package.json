@@ -1,5 +1,6 @@
 {
   "name": "@nuxtinator/context",
+  "license": "MIT",
   "version": "1.15.0",
   "private": true,
   "type": "module",

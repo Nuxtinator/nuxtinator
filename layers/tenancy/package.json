@@ -1,5 +1,6 @@
 {
   "name": "@nuxtinator/tenancy",
+  "license": "MIT",
   "version": "4.4.1",
   "private": true,
   "type": "module",

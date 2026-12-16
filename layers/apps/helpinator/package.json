@@ -1,5 +1,6 @@
 {
   "name": "@nuxtinator/helpinator",
+  "license": "MIT",
   "version": "0.8.0",
   "private": true,
   "type": "module",

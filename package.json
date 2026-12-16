@@ -1,5 +1,6 @@
 {
   "name": "go-saas-monorepo",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {

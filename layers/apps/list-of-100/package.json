@@ -1,5 +1,6 @@
 {
   "name": "@nuxtinator/list-of-100",
+  "license": "MIT",
   "version": "1.2.0",
   "private": true,
   "type": "module",

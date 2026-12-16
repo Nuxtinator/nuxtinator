@@ -1,5 +1,6 @@
 {
   "name": "@nuxtinator/files",
+  "license": "MIT",
   "version": "1.8.0",
   "private": true,
   "type": "module",

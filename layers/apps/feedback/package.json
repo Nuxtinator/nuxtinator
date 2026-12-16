@@ -1,5 +1,6 @@
 {
   "name": "@nuxtinator/feedback",
+  "license": "MIT",
   "version": "2.10.1",
   "private": true,
   "type": "module",

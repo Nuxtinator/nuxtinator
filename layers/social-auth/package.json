@@ -1,5 +1,6 @@
 {
   "name": "@nuxtinator/social-auth",
+  "license": "MIT",
   "version": "0.6.0",
   "private": true,
   "type": "module",
