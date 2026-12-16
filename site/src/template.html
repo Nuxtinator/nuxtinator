@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nuxtinator: build Nuxt apps from layers</title>
+<meta name="description" content="{{DESCRIPTION}}">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@400;500;600;700&family=Space+Grotesk:wght@700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#layers">Skip to the layers</a>
+<header class="top">
+  <a class="brand" href="#top" aria-label="Nuxtinator home"><img src="logo.svg" alt="" width="30" height="30">Nuxtinator</a>
+  <nav aria-label="Main">
+    <a href="#layers">Layers</a>
+    <a href="#start">Start a project</a>
+    <a href="{{REPO}}/blob/master/documentation/layers.md">Docs</a>
+    <a href="{{REPO}}">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="pitch">
+      <h1>Your app is<br>the <em>top layer.</em></h1>
+      <p>{{LEDE}}</p>
+    </div>
+    <div class="order">
+      <p class="k">Paste into Claude Code, in an empty folder</p>
+      <code class="prompt">{{PROMPT}}</code>
+      <div class="order-actions">
+        <button class="btn" type="button" data-copy>Copy the starter prompt</button>
+        <a class="ghost" href="#start">How it works →</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="stack" aria-label="The layer stack">
+{{STACK}}
+    <aside class="callout" aria-hidden="true">
+      <p class="hint">Point at a tile to see what that layer does.</p>
+    </aside>
+  </section>
+
+  <section id="layers" class="catalogue" aria-labelledby="layers-title">
+    <div class="section-head">
+      <h2 id="layers-title">Every layer</h2>
+      <p>{{COUNT}} layers. Core and mail are in every project; the rest are yours to pick. An app brings the layers it stands on with it.</p>
+    </div>
+    <div class="cols">
+{{CATALOGUE}}
+    </div>
+  </section>
+
+  <section id="start" class="start" aria-labelledby="start-title">
+    <div class="section-head">
+      <h2 id="start-title">Start a project</h2>
+      <p>Nuxtinator projects are put together by Claude Code from the repository’s own instructions.</p>
+    </div>
+    <ol class="steps">
+      <li><b>Ask</b><p>Open Claude Code in an empty folder and paste the prompt. Name the layers you want, or let it ask you.</p></li>
+      <li><b>Assemble</b><p>It confirms the list, adds what each layer needs, fetches them, and writes an env file with only their settings.</p></li>
+      <li><b>Run</b><p>Fill in the env file, then <code>bun run setup</code> and <code>bun run dev</code>. Upgrading a layer later is a version bump.</p></li>
+    </ol>
+    <div class="prompts">
+      <div class="prompt-card">
+        <p class="k">The prompt</p>
+        <code class="prompt">{{PROMPT}}</code>
+        <button class="btn" type="button" data-copy>Copy the starter prompt</button>
+      </div>
+      <div class="prompt-card soft">
+        <p class="k">Then, optionally, say what you need</p>
+        <code class="prompt">I want multi-tenant orgs, a shared inbox with contacts, OAuth and MCP, and the messages and files apps.</code>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span class="brand small"><img src="logo.svg" alt="" width="22" height="22">Nuxtinator</span>
+  <a href="{{REPO}}">Source on GitHub</a>
+  <a href="{{REPO}}#readme">README</a>
+  <a href="{{REPO}}/blob/master/documentation/layers.md">Writing a layer</a>
+</footer>
+
+<script>
+const prompt = {{PROMPT_JSON}}
+for (const b of document.querySelectorAll('[data-copy]')) {
+  const label = b.textContent
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(prompt) } catch { return }
+    b.textContent = 'Copied'
+    b.classList.add('done')
+    setTimeout(() => { b.textContent = label; b.classList.remove('done') }, 2000)
+  })
+}
+const callout = document.querySelector('.callout')
+let lit = []
+function show(el) {
+  const id = el.dataset.layer
+  for (const x of lit) x.classList.remove('lit')
+  lit = [...document.querySelectorAll(`[data-layer="${id}"]`)]
+  for (const x of lit) x.classList.add('lit')
+  const src = document.getElementById(`layer-${id}`)
+  const line = (cls, text) => Object.assign(document.createElement('p'), { className: cls, textContent: text })
+  const name = line('c-name', id)
+  name.append(line('ver', src.dataset.version))
+  callout.replaceChildren(name, line('it-pitch', src.querySelector('.it-pitch').textContent))
+  if (src.dataset.brings) callout.append(line('it-needs', `Brings ${src.dataset.brings}`))
+  callout.classList.add('on')
+  callout.style.top = `${el.closest('.level').offsetTop + 60}px`
+}
+for (const el of document.querySelectorAll('.stack [data-layer]')) {
+  el.addEventListener('pointerenter', () => show(el))
+  el.addEventListener('focus', () => show(el))
+}
+</script>
+</body>
+</html>

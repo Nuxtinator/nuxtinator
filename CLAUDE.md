@@ -30,6 +30,9 @@ go-saas/                          ← repo root (bun workspace)
 │   ├── tsconfig.json, .gitignore, public/
 │   └── .env.example              ← superset of every layer's env vars (consumer trims)
 │
+├── site/                         ← public landing page (static HTML/CSS). index.html is generated:
+│                                    `bun site/build.ts` after a release or a pitch edit (see site/README.md)
+│
 └── layers/                       ← all reusable layers (siblings of dev/ and prod/)
     ├── core/                     ← always-on foundation: auth, admin, registries,
     │   └── package.json             #tenant single-mode kernel, RBAC, chrome,
