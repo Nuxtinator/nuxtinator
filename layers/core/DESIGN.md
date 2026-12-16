@@ -75,6 +75,7 @@ Either way, destructive actions open behind an outlined error button and confirm
 - A modal with a form uses `UModal`'s `title`, `#body` and `#footer`: the title in the header, fields in the body with `space-y-5`, Cancel and the main action at the end of the footer (the submit button points at the form with `form="<id>"`).
 - A create modal whose right settings depend on what the thing is for opens on a grid of "What are you …?" tiles that preset them; the name follows, and the detailed choices sit under "More options".
 - A choice among two or three kinds (a layout, how a board gets its columns) is a row of cards, each with an icon and a name: `URadioGroup` with `variant="card"` and `indicator="hidden"`. Plain radio buttons are for choices that need no picture.
+- Reordering is drag and drop only. No up/down arrow buttons and no "Move up" / "Move down" menu items, anywhere.
 - Never use `alert()`, `confirm()` or `prompt()`. Confirm with `useConfirm()` / `ConfirmModal`; report success and errors with `useToast()`.
 
 ## Admin lists with details

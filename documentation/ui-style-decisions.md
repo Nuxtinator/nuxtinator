@@ -89,6 +89,11 @@ Theme tokens live in [layers/core/app/assets/css/main.css](../layers/core/app/as
   - One table of every item with chips by audience and columns for type, owner and who sees it was rejected: it mixed every audience in one list, and the columns repeated what people didn't need.
   - Rows sorted by recent edits were rejected: the most-used items drifted.
 
+## Reordering
+
+- **Things are reordered by drag and drop only.** Up/down arrow buttons and "Move up" / "Move down" menu items are not used anywhere in nuxtinator. Decided by the project owner (2026-12-16) while adding folders to the Views landing page, where a row's ⋯ menu had grown Move up / Move down beside dragging.
+  - Keeping the menu items as a second way to reorder was rejected: the owner wants one way to do it.
+
 ## Settings pages
 
 - **Settings are rows grouped into a few cards, not one card per setting.** Each row shows a label, the current value and an action (see `SettingsGroup` / `SettingsRow`). A card holding a single button or field read as sparse and made the page long.

@@ -127,12 +127,11 @@ function onDrop(event: DragEvent, i: number) {
             :views="entry.views"
             :force-open="foldersOpen"
             :group="title"
-            :order="arrangeable ? order : undefined"
+            :arrangeable="arrangeable"
           />
           <ViewsViewListRow
             v-else
             :view="entry.view"
-            :order="arrangeable ? order : undefined"
           />
         </li>
       </template>

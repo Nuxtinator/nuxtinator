@@ -172,16 +172,6 @@ export function useViewsShelf() {
     return true
   }
 
-  /** Moves `item` one place up or down in `order`, the list it's shown in. */
-  function moveInList(folderId: string | null, order: ViewsListItem[], item: ViewsListItem, by: -1 | 1): Promise<boolean> {
-    const from = order.findIndex(i => i.kind === item.kind && i.id === item.id)
-    const to = from + by
-    if (from < 0 || to < 0 || to >= order.length) return Promise.resolve(false)
-    const next = [...order]
-    ;[next[from], next[to]] = [next[to]!, next[from]!]
-    return arrange(folderId, next)
-  }
-
   async function deleteFolder(folder: ViewsFolder): Promise<boolean> {
     const s = shelf.value
     const ok = await save(
@@ -231,7 +221,6 @@ export function useViewsShelf() {
     createFolder,
     renameFolder,
     arrange,
-    moveInList,
     deleteFolder,
     moveToFolder
   }
