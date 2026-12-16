@@ -195,6 +195,18 @@ function removeColumn(key: string) {
 // Cards stay put — placements key off the column, not its position.
 const draggingColumnKey = ref<string | null>(null)
 
+const scroller = ref<HTMLElement | null>(null)
+const autoScroll = useViewsDragAutoScroll(scroller, 'x')
+
+// Capture phase: columns and cards stop dragover from bubbling.
+function onDragAutoScroll(event: DragEvent) {
+  if (draggingId.value || draggingColumnKey.value) autoScroll.update(event)
+}
+
+watch(() => draggingId.value === null && draggingColumnKey.value === null, (idle) => {
+  if (idle) autoScroll.stop()
+})
+
 const canMoveColumns = computed(() => isCustom.value ? props.canEditDefinition : !!props.canOrderColumns)
 
 function onColumnDrop({ fromKey, toKey, after }: { fromKey: string, toKey: string, after: boolean }) {
@@ -221,7 +233,11 @@ const columnModalOpen = computed({
 <template>
   <!-- The side padding, offset by the negative margin, keeps the insertion
        line beside the first and last column inside the scroll area. -->
-  <div class="flex items-stretch h-full overflow-x-auto pb-2 -mx-2 px-2">
+  <div
+    ref="scroller"
+    class="flex items-stretch h-full overflow-x-auto pb-2 -mx-2 px-2"
+    @dragover.capture="onDragAutoScroll"
+  >
     <ViewsKanbanColumn
       v-for="column in columns"
       :key="column.key"

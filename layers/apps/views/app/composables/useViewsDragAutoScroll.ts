@@ -1,5 +1,6 @@
-// Scrolls a container while a drag hovers near its top or bottom edge, or past
-// it, since a native drag doesn't let the wheel or trackpad scroll it.
+// Scrolls a container while a drag hovers near its top or bottom edge (left or
+// right for axis 'x'), or past it, since a native drag doesn't let the wheel or
+// trackpad scroll it.
 import type { Ref } from 'vue'
 
 const EDGE = 64
@@ -8,7 +9,7 @@ const MAX_SPEED = 1200
 // drag ended somewhere that never told this container.
 const STALE_MS = 1000
 
-export function useViewsDragAutoScroll(el: Ref<HTMLElement | null>) {
+export function useViewsDragAutoScroll(el: Ref<HTMLElement | null>, axis: 'x' | 'y' = 'y') {
   let speed = 0
   let carry = 0
   let frame: number | null = null
@@ -31,7 +32,8 @@ export function useViewsDragAutoScroll(el: Ref<HTMLElement | null>) {
     carry += speed * Math.min(now - lastFrame, 50) / 1000
     const step = Math.trunc(carry)
     if (step) {
-      target.scrollTop += step
+      if (axis === 'x') target.scrollLeft += step
+      else target.scrollTop += step
       carry -= step
     }
     lastFrame = now
@@ -43,11 +45,12 @@ export function useViewsDragAutoScroll(el: Ref<HTMLElement | null>) {
     const target = el.value
     if (!target) return
     const rect = target.getBoundingClientRect()
-    const edge = Math.min(EDGE, rect.height / 3)
-    const fromTop = event.clientY - rect.top
-    const fromBottom = rect.bottom - event.clientY
-    if (fromTop < edge) speed = -MAX_SPEED * Math.min(1, (edge - fromTop) / edge)
-    else if (fromBottom < edge) speed = MAX_SPEED * Math.min(1, (edge - fromBottom) / edge)
+    const horizontal = axis === 'x'
+    const edge = Math.min(EDGE, (horizontal ? rect.width : rect.height) / 3)
+    const fromStart = horizontal ? event.clientX - rect.left : event.clientY - rect.top
+    const fromEnd = horizontal ? rect.right - event.clientX : rect.bottom - event.clientY
+    if (fromStart < edge) speed = -MAX_SPEED * Math.min(1, (edge - fromStart) / edge)
+    else if (fromEnd < edge) speed = MAX_SPEED * Math.min(1, (edge - fromEnd) / edge)
     else speed = 0
     lastSeen = performance.now()
     if (speed !== 0 && frame === null) {
