@@ -34,6 +34,7 @@ import { sql } from 'kysely'
 import type { Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
+import { isRecordsPersonRef, recordsPersonRefId } from '#records'
 import { applyFieldPatch, assertRecordVisible, canOrderRecordsUnder, copyRecordAttachments, deleteRecord, duplicateRecord, getRecordType, lockRecordsOrderUnder, placeRecordUnder, RECORDS_POSITION_KEY, recordsAccessGrantingKeys, requireRecordType, requireRecordUpdate, requireShareConfirmation, requireTypePermission, resolveTypePermission } from '#records/server'
 import type { RecordsFieldSetting, RecordsSharingMode } from '#records/server'
 import { clearViewValues, isViewFieldKey, setViewValues, viewAttachmentKey, viewFieldsWithType } from './view-fields'
@@ -109,13 +110,13 @@ export function nextGroupValues(
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Which column keys a field-grouped board accepts: option keys for selects,
-// any user for user fields (the kernel checks the user exists), any tag, and
-// any record id for connections (the kernel checks the target exists).
+// any user or contact (`record:<id>`) for user fields (the kernel checks them),
+// any tag, and any record id for connections (the kernel checks the target exists).
 function isValidColumn(field: RecordsFieldSetting, key: string): boolean {
   // Every record has a status, so there is no "No value" status column.
   if (key === '') return field.column !== 'status'
   switch (field.kind) {
-    case 'user_select': return UUID_RE.test(key)
+    case 'user_select': return UUID_RE.test(isRecordsPersonRef(key) ? recordsPersonRefId(key) : key)
     case 'connection': return UUID_RE.test(key)
     case 'tags': return key.trim() === key && key.length <= 80
     default: return field.options ? key in field.options : false

@@ -49,7 +49,8 @@ const Body = z.object({
     key: z.string().regex(RECORDS_SCHEMA_SLUG_RE, 'Must be a slug: [a-z][a-z0-9_]{1,40}').optional()
   }).strict().optional(),
   // A registered kind's extra definition inputs.
-  settings: z.record(z.string(), z.unknown()).optional()
+  settings: z.record(z.string(), z.unknown()).optional(),
+  peopleRecords: z.boolean().optional()
 })
 
 export default defineEventHandler(async (event) => {

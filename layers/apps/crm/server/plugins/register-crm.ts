@@ -3,7 +3,7 @@ import { registerDefaultGrants } from '#core/server/utils/default-grants-registr
 import { registerApp } from '#core/server/utils/app-registry'
 import { registerNavItem } from '#core/server/utils/nav-registry'
 import { registerUserSetting } from '#core/server/utils/settings-registry'
-import { registerRecordType, registerRecordsClosingHook, registerRecordsLinkResolver, registerRecordsPatchGuard, registerRecordsStorageDriver } from '#records/server'
+import { registerRecordType, registerRecordsClosingHook, registerRecordsLinkResolver, registerRecordsPatchGuard, registerRecordsPeopleType, registerRecordsStorageDriver } from '#records/server'
 import { CRM_PERMISSIONS, CRM_PERMISSION_META, CRM_DEFAULT_GRANTS } from '../../app/utils/permissions'
 import { contactsManifest } from '../../app/utils/manifests/contacts'
 import { CRM_CONTACT_FILTERS_KEY, CRM_CONTACT_FILTERS_NAMESPACE, parseCrmContactFilters, type CrmContactFilter } from '../../app/utils/contact-filters'
@@ -46,6 +46,8 @@ export default defineNitroPlugin(() => {
   })
 
   registerRecordType(contactsManifest)
+  // Contacts can be named in people fields that allow them (a task's assignees).
+  registerRecordsPeopleType(contactsManifest.key)
   registerRecordsStorageDriver(channelStorageDriver)
   registerRecordsClosingHook(revokeConsentClosingHook)
   registerRecordsPatchGuard(accountLinkPatchGuard)

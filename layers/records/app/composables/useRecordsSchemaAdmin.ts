@@ -61,6 +61,8 @@ export interface RecordsUpdateFieldPatch {
   optionOrder?: string[] | null
   /** A one-way custom connection: makes it two-way, adding this field to the target type. */
   reverse?: { label: string, key?: string }
+  /** A people field: whether it can also name contacts; null reverts to the code default. */
+  peopleRecords?: boolean | null
 }
 
 /** Kinds admins may create, with picker labels (mirrors the server whitelist). */

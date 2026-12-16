@@ -20,6 +20,8 @@ export interface ViewsCreateInput {
   teamLevels?: Record<string, 'view' | 'edit'>
   /** With visibility 'org': Everyone's level. */
   orgLevel?: 'view' | 'edit'
+  /** A landing-page folder to put it in (views.pin). */
+  folderId?: string
   /** View-level: base filter, hand-picked records. */
   definition?: Record<string, unknown>
   /** The view's first tab. */

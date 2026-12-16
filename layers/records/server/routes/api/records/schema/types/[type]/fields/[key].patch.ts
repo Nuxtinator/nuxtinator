@@ -1,7 +1,8 @@
 // PATCH /api/records/schema/types/:type/fields/:key
 // Updates a field's presentation: label (null reverts a manifest field to
 // its code label), hidden, required, searchable, order, section, options and
-// optionOrder (option keys in display order; null reverts). Option
+// optionOrder (option keys in display order; null reverts), and a people
+// field's peopleRecords (whether it can name contacts; null reverts). Option
 // values carry the option's full desired state (null removes the override /
 // custom option). For manifest fields only actual overrides are persisted —
 // per-option overrides and admin-added options land in config.options; for
@@ -37,6 +38,7 @@ const Body = z.object({
   section: z.string().trim().min(1).max(60).nullish(),
   options: z.record(z.string(), Option.nullable()).optional(),
   optionOrder: z.array(z.string().max(41)).max(500).nullish(),
+  peopleRecords: z.boolean().nullish(),
   reverse: z.object({
     label: z.string().trim().min(1).max(80),
     key: z.string().regex(RECORDS_SCHEMA_SLUG_RE, 'Must be a slug: [a-z][a-z0-9_]{1,40}').optional()
@@ -75,6 +77,7 @@ export default defineEventHandler(async (event) => {
         reverseKey: field.reverseKey ?? null,
         source: field.source ?? null,
         multiple: field.multiple ?? false,
+        peopleRecords: field.peopleRecords ?? false,
         column: field.column ?? null
       }
     }

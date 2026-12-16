@@ -2,11 +2,13 @@
 // Requires read on the record type and validates both definitions against
 // the type's real fields (see createView). Visibility 'teams' takes
 // `teamIds` (and `teamLevels`), checked like any later change of the view's
-// teams; 'org' takes `orgLevel`.
+// teams; 'org' takes `orgLevel`. `folderId` puts it in a landing-page folder
+// (views.pin, and not a private view).
 import { z } from 'zod'
 import { withOrgPermission } from '#tenant/server'
 import { getTeamScope, setContainerTeams } from '#core/server/utils/team-access'
 import { createView, loadViewDetail, requireView, setViewLevels, VIEWS_LAYOUTS } from '../../../utils/views'
+import { setViewFolder } from '../../../utils/folders'
 
 const Body = z.object({
   name: z.string().trim().min(1).max(120),
@@ -16,6 +18,7 @@ const Body = z.object({
   teamIds: z.array(z.string().uuid()).max(100).optional(),
   teamLevels: z.record(z.string().uuid(), z.enum(['view', 'edit'])).optional(),
   orgLevel: z.enum(['view', 'edit']).optional(),
+  folderId: z.string().uuid().optional(),
   definition: z.unknown().optional(),
   tab: z.object({
     name: z.string().trim().max(80).optional(),
@@ -30,8 +33,8 @@ export default defineEventHandler(async (event) => {
     if (!parsed.success) {
       throw createError({ statusCode: 400, statusMessage: 'Invalid body', data: parsed.error.flatten() })
     }
-    const { teamIds, teamLevels, orgLevel, visibility, ...input } = parsed.data
-    if (visibility !== 'teams' && orgLevel !== 'edit') return await createView(tx, ctx, { ...input, visibility })
+    const { teamIds, teamLevels, orgLevel, visibility, folderId, ...input } = parsed.data
+    if (visibility !== 'teams' && orgLevel !== 'edit' && !folderId) return await createView(tx, ctx, { ...input, visibility })
 
     const created = await createView(tx, ctx, { ...input, visibility: visibility === 'teams' ? 'private' : visibility })
     if (visibility === 'teams') {
@@ -42,6 +45,7 @@ export default defineEventHandler(async (event) => {
       })
     }
     await setViewLevels(tx, created.id, { visibility: visibility ?? 'private', orgLevel, teamLevels })
+    if (folderId) await setViewFolder(tx, ctx, created.id, folderId)
     const { view, access, viaShare } = await requireView(tx, ctx, created.id, 'owner')
     return await loadViewDetail(tx, view, access, viaShare)
   })

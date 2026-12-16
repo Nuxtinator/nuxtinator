@@ -48,6 +48,15 @@ export interface RecordUserRefsTable {
   created_at: ColumnType<Date, Date | string | undefined, Date | string>
 }
 
+// A people record (contact) a people field names (see records_011).
+export interface RecordPersonRefsTable {
+  record_id: string
+  field_key: string
+  person_id: string
+  created_by: string | null
+  created_at: ColumnType<Date, Date | string | undefined, Date | string>
+}
+
 export interface RecordConnectionsTable {
   id: Generated<string>
   from_record_id: string
@@ -171,6 +180,7 @@ declare global {
     records_entries: RecordsEntriesTable
     records_field_entries: RecordFieldEntriesTable
     records_user_refs: RecordUserRefsTable
+    records_person_refs: RecordPersonRefsTable
     records_connections: RecordConnectionsTable
     records_shares: RecordSharesTable
     records_activity: RecordActivityTable

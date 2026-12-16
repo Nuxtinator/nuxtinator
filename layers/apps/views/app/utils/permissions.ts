@@ -17,7 +17,7 @@ export const VIEWS_PERMISSION_META: Record<string, { title: string, description:
   },
   'views.pin': {
     title: 'Pin views for the org',
-    description: 'Pin views open to everyone at the top of every member\'s Views page, and arrange them.'
+    description: 'Pin views open to everyone at the top of every member\'s Views page, arrange them, and group views in folders.'
   }
 }
 

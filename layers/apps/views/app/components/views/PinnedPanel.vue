@@ -226,7 +226,7 @@ const menu = computed(() => {
               :key="id"
               :text="byId.get(id)?.name ?? 'Unknown user'"
             >
-              <UAvatar v-bind="userAvatarProps({ id, name: byId.get(id)?.name, image: byId.get(id)?.avatarUrl })" />
+              <UAvatar v-bind="recordsPersonAvatarProps(id, byId.get(id))" />
             </UTooltip>
           </UAvatarGroup>
         </NuxtLink>

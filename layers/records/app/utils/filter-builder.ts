@@ -28,6 +28,8 @@ export interface RecordsFilterField {
   filterOps?: RecordsFilterExtraOp[]
   /** tags fields: GET endpoint answering `?q=` with the tags in use, `{ tags: string[] }`. */
   suggestUrl?: string | null
+  /** user_select fields: the people records' type (contacts) they can name, searched as you type. */
+  peopleType?: string | null
 }
 
 /** The builder's naming options a list page can pass through (RecordsFilterModal props). */
@@ -69,6 +71,7 @@ export function recordsFilterFields(fields: RecordsFieldSetting[]): RecordsFilte
       target: field.target,
       hierarchy: field.hierarchy ?? null,
       source: field.source ?? null,
+      peopleType: field.peopleType ?? null,
       ...(field.filterOps?.length ? { filterOps: field.filterOps } : {})
     })
   }

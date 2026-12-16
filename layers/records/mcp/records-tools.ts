@@ -59,6 +59,8 @@ import {
   updateComment,
   updateField,
   updateRecordType,
+  recordsPeopleRecordsNamed,
+  recordsPeopleTypeKey,
   RECORDS_ATTACHMENT_MAX_MB,
   RECORDS_OPTION_KEY_RE,
   RECORDS_SHARE_CONFIRMATION,
@@ -67,7 +69,7 @@ import {
   type RecordsHydratedRecord,
   type RecordTypeSetting
 } from '#records/server'
-import { getRecordsFieldKind, isRecordsLayerFieldKind } from '#records'
+import { getRecordsFieldKind, isRecordsLayerFieldKind, isRecordsPersonRef, recordsPersonRefId } from '#records'
 import type { RecordsConnectedRecord, RecordsFieldOption } from '#records'
 import { getSiteUrl } from '#core/server/utils/site-url'
 
@@ -158,8 +160,35 @@ interface LinkedRecordOut {
   name: string
   status: string | null
   closed: boolean
-  assignees: Array<{ id: string, name: string }>
+  assignees: Array<{ id: string, name: string, contact?: true }>
   url: string | null
+}
+
+// Names the users and contacts (`record:<id>`) people fields name.
+async function peopleNames(tx: Tx, tenant: TenantContext, ids: string[]): Promise<Map<string, { name: string, contact: boolean }>> {
+  const unique = [...new Set(ids)]
+  const userIds = unique.filter(id => !isRecordsPersonRef(id))
+  const names = new Map<string, { name: string, contact: boolean }>()
+  if (userIds.length > 0) {
+    const users = await tx.selectFrom('users').select(['id', 'display_name']).where('id', 'in', userIds).execute()
+    for (const u of users) names.set(u.id, { name: u.display_name, contact: false })
+  }
+  const personIds = unique.filter(isRecordsPersonRef).map(recordsPersonRefId)
+  for (const p of await recordsPeopleRecordsNamed(tx, tenant, personIds)) names.set(p.id, { name: p.name, contact: true })
+  return names
+}
+
+// Everyone the record's people fields name: { id: { name, contact } }.
+async function peopleOf(
+  tx: Tx,
+  tenant: TenantContext,
+  record: RecordsHydratedRecord,
+  defs: RecordsFieldSetting[]
+): Promise<Record<string, { name: string, contact: boolean }>> {
+  const ids = defs.filter(d => d.storage === 'user_refs')
+    .flatMap(d => [record.fields[d.key] ?? []].flat())
+    .filter((id): id is string => typeof id === 'string')
+  return Object.fromEntries(await peopleNames(tx, tenant, ids))
 }
 
 // The record's fields with each linked record in a connection field (a task's
@@ -209,11 +238,7 @@ async function withLinkedDetails(
     }
   }
 
-  const userIds = [...new Set([...linked.values()].flatMap(l => l.assigneeIds))]
-  const users = userIds.length === 0
-    ? []
-    : await tx.selectFrom('users').select(['id', 'display_name']).where('id', 'in', userIds).execute()
-  const userNames = new Map(users.map(u => [u.id, u.display_name]))
+  const userNames = await peopleNames(tx, tenant, [...linked.values()].flatMap(l => l.assigneeIds))
 
   const fields = { ...record.fields }
   for (const def of connDefs) {
@@ -221,7 +246,14 @@ async function withLinkedDetails(
       const l = linked.get(value.id)
       if (!l) return value
       const { assigneeIds, ...rest } = l
-      return { ...rest, assignees: assigneeIds.map(id => ({ id, name: userNames.get(id) || 'Unknown user' })) }
+      return {
+        ...rest,
+        assignees: assigneeIds.map(id => ({
+          id,
+          name: userNames.get(id)?.name || (isRecordsPersonRef(id) ? 'Contact' : 'Unknown user'),
+          ...(isRecordsPersonRef(id) ? { contact: true } : {})
+        }))
+      }
     })
   }
   return fields
@@ -280,7 +312,7 @@ async function lastActivity(tx: Tx, ids: string[]): Promise<Map<string, string>>
 export const listRecordTypesTool = defineMcpTool({
   name: 'records_list_types',
   title: 'List Record Types',
-  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown, where ==text== highlights in yellow, =={red}text== highlights in another color and {red}text{/red} colors the text (colors: yellow, red, teal, green, purple); records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. A field\'s filterOps are filter operators it takes beyond its kind\'s (an address field\'s consent), each with the choices its params accept. A field whose kind another layer adds (a kind with a dot, e.g. billing.money) has valueSchema, the JSON Schema of its value, and settings when its value must also meet them; unavailable means the layer that provides its kind isn\'t loaded, so it can\'t be written or filtered. A connection with reverseField is two-way: its links also show in that field of the target type, and setting either side sets both. A field marked searchable is matched by records_search\'s query, along with the name and any email addresses or phone numbers. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
+  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown, where ==text== highlights in yellow, =={red}text== highlights in another color and {red}text{/red} colors the text (colors: yellow, red, teal, green, purple); records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. A field\'s filterOps are filter operators it takes beyond its kind\'s (an address field\'s consent), each with the choices its params accept. A field whose kind another layer adds (a kind with a dot, e.g. billing.money) has valueSchema, the JSON Schema of its value, and settings when its value must also meet them; unavailable means the layer that provides its kind isn\'t loaded, so it can\'t be written or filtered. A connection with reverseField is two-way: its links also show in that field of the target type, and setting either side sets both. A people field (user_select) holds user ids; one with peopleType can also name records of that type (contacts) as "record:<contact id>", which lists them on the record without sharing it with them, telling them or reminding them. A field marked searchable is matched by records_search\'s query, along with the name and any email addresses or phone numbers. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
   appId: 'records',
   scope: 'records.read',
   readOnly: true,
@@ -289,6 +321,7 @@ export const listRecordTypesTool = defineMcpTool({
     return await run(ctx, input.org, 'records.read', async (tx, tenant) => {
       const types: RecordTypeSetting[] = (await getRecordTypes(tx)).filter(t => !t.orphan && !t.hidden)
       const out = []
+      const peopleType = await recordsPeopleTypeKey(tx)
       for (const type of types) {
         const caps = await resolveTypeCapabilities(tx, tenant, type.key)
         if (!caps.read) continue
@@ -311,6 +344,7 @@ export const listRecordTypesTool = defineMcpTool({
             required: d.required,
             ...(d.searchable ? { searchable: true } : {}),
             ...(d.multiple ? { multiple: true } : {}),
+            ...(d.peopleRecords && peopleType ? { peopleType } : {}),
             ...(d.channelType ? { channelType: d.channelType } : {}),
             ...(d.single ? { single: true } : {}),
             ...(d.target ? { target: d.target } : {}),
@@ -425,7 +459,7 @@ async function readableTypeOf(tx: Tx, tenant: TenantContext, id: string): Promis
 export const getRecordTool = defineMcpTool({
   name: 'records_get',
   title: 'Get Record',
-  description: 'Get one record with all its fields and a url to its page. Each linked record in a connection field (a task\'s subtasks, its parent) comes with its status, whether it is closed (done), its assignees by name and its url. For a contact\'s addresses with their consent state, use crm_get_addresses.',
+  description: 'Get one record with all its fields and a url to its page. Each linked record in a connection field (a task\'s subtasks, its parent) comes with its status, whether it is closed (done), its assignees by name and its url. `people` names everyone its people fields (assignees) hold, marking contacts with contact: true. For a contact\'s addresses with their consent state, use crm_get_addresses.',
   appId: 'records',
   scope: 'records.read',
   readOnly: true,
@@ -444,6 +478,7 @@ export const getRecordTool = defineMcpTool({
 
       return text(`Record ${record.id}`, {
         record: { ...recordOut(record, rules, tenant), fields: await withLinkedDetails(tx, tenant, record, defs) },
+        people: await peopleOf(tx, tenant, record, defs),
         linkedUserId: record.userId,
         canEdit: await canUpdateRecord(tx, tenant, type, input.id)
       })

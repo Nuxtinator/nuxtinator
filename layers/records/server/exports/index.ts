@@ -22,7 +22,10 @@ export {
   registerRecordsRefSource,
   getRecordsRefSource,
   registerRecordsLinkResolver,
-  recordsLinkFor
+  recordsLinkFor,
+  registerRecordsPeopleType,
+  getRecordsPeopleType,
+  recordsFieldTakesPeopleRecords
 } from '../utils/records-registry'
 export type {
   RecordsFieldPatch,
@@ -61,6 +64,8 @@ export { normalizeChannelValue, channelFingerprint } from '../utils/normalize'
 export type { NormalizedChannelValue } from '../utils/normalize'
 
 export { hydrateRecords, getRecord, applyFieldPatch, deleteRecord, activityValue } from '../utils/record-storage'
+export { readRecordsPeopleValues, recordsPeopleRecordsNamed, recordsPeopleTypeKey, searchRecordsPeople, listRecordsPersonAssignments } from '../utils/people-refs'
+export type { RecordsPerson, RecordsPersonAssignment } from '../utils/people-refs'
 export type { RecordRow, RecordsHydratedRecord, ApplyFieldPatchOpts } from '../utils/record-storage'
 export type { RecordsRefValue } from '#records'
 

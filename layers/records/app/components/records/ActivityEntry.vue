@@ -13,13 +13,22 @@ const props = defineProps<{
   fields: RecordsFieldSetting[]
 }>()
 
-const { userName } = useRecordsUsers()
+const { userName, ensureUserIds } = useRecordsUsers()
 
 const fieldDef = computed(() =>
   props.activity.fieldKey
     ? props.fields.find(f => f.key === props.activity.fieldKey) ?? null
     : null
 )
+
+// A people field's snapshots name anyone, contacts included: resolve them by id.
+watchEffect(() => {
+  if (fieldDef.value?.kind !== 'user_select') return
+  const ids = [props.activity.oldValue, props.activity.newValue]
+    .flatMap(v => Array.isArray(v) ? v : [v])
+    .filter((v): v is string => typeof v === 'string' && v !== '')
+  if (ids.length > 0) ensureUserIds(ids).catch(() => {})
+})
 
 const fieldLabel = computed(() => fieldDef.value?.label ?? props.activity.fieldKey ?? '')
 

@@ -13,7 +13,8 @@
 // later. On success it navigates straight to the new view. `audience` sets
 // who it starts open to: 'mine' starts private; 'everyone' starts open to
 // Everyone; 'teams' starts on the caller's team (they pick when they have
-// several), or Everyone when they have none.
+// several), or Everyone when they have none. People with views.pin can put a
+// view open to Everyone or a team in one of the org's folders.
 import type { RecordsFieldSetting } from '#records/client'
 import type { ViewsLayout, ViewsVisibility } from '../../utils/views-types'
 
@@ -29,6 +30,7 @@ const viewsPath = useViewsPath()
 const { visibleTypes, ensureTypes, getFields } = useRecordsTypes()
 const { create } = useViewsList()
 const { mode: teamsMode, teams, pending: teamsPending } = useTeams('views')
+const { shelf, ensure: ensureShelf } = useViewsShelf()
 
 // Fresh boards start with the classic three lanes; edit-level users reshape
 // them later from the board itself.
@@ -96,6 +98,7 @@ const visibility = ref<string>('private')
 const teamIds = ref<string[]>([])
 const orgLevel = ref<'view' | 'edit'>('edit')
 const teamLevels = ref<Record<string, 'view' | 'edit'>>({})
+const folderId = ref<string | undefined>(undefined)
 const creating = ref(false)
 const createError = ref<string | null>(null)
 const audienceApplied = ref(false)
@@ -119,8 +122,10 @@ watch(open, (v) => {
   teamIds.value = []
   orgLevel.value = 'edit'
   teamLevels.value = {}
+  folderId.value = undefined
   createError.value = null
   audienceApplied.value = false
+  ensureShelf()
   ensureTypes().catch(() => {
     // The type select stays empty; submit stays disabled.
   })
@@ -198,6 +203,9 @@ const KANBAN_MODE_ITEMS = [
   { value: 'custom' as const, label: 'Custom columns', icon: 'i-lucide-columns-3' }
 ]
 
+const folderItems = computed(() => shelf.value.folders.map(f => ({ label: f.name, value: f.id })))
+const showFolder = computed(() => shelf.value.canPin && folderItems.value.length > 0 && visibility.value !== 'private')
+
 const canSubmit = computed(() => {
   if (!name.value.trim() || !typeKey.value) return false
   if (visibility.value === 'teams' && teamIds.value.length === 0) return false
@@ -233,6 +241,7 @@ async function submit() {
       teamIds: visibility.value === 'teams' ? teamIds.value : undefined,
       teamLevels: visibility.value === 'teams' ? teamLevels.value : undefined,
       orgLevel: visibility.value === 'org' ? orgLevel.value : undefined,
+      folderId: showFolder.value ? folderId.value : undefined,
       definition,
       tab: { layout: viewType.value, definition: tabDefinition }
     })
@@ -460,6 +469,32 @@ async function submit() {
           levels
           :disabled="creating"
         />
+
+        <UFormField
+          v-if="showFolder"
+          label="Folder"
+        >
+          <div class="flex gap-2">
+            <USelectMenu
+              v-model="folderId"
+              :items="folderItems"
+              value-key="value"
+              label-key="label"
+              icon="i-lucide-folder"
+              placeholder="No folder"
+              class="flex-1"
+              :disabled="creating"
+            />
+            <UButton
+              v-if="folderId"
+              icon="i-lucide-x"
+              variant="ghost"
+              color="neutral"
+              aria-label="No folder"
+              @click="folderId = undefined"
+            />
+          </div>
+        </UFormField>
 
         <UAlert
           v-if="createError"

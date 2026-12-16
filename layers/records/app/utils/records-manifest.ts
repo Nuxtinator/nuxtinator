@@ -121,6 +121,13 @@ export interface RecordsFieldDef {
    * people field only records who is involved.
    */
   grantsAccess?: boolean
+  /**
+   * user_select: the field can also name records of the people type another
+   * layer registers (the crm layer's contacts). They show in the field but
+   * are shared nothing, told nothing and reminded of nothing. `false` keeps
+   * admins from turning it on, for a field its layer reads as users only.
+   */
+  peopleRecords?: boolean
   /** connection: target record-type key. */
   target?: string
   /** connection: field key on the target type used for reverse reads. */
@@ -332,6 +339,25 @@ export function storageOf(def: Pick<RecordsFieldDef, 'kind' | 'column'>): Record
     default:
       return 'jsonb'
   }
+}
+
+// A people field's value lists the users it names by id and the people
+// records it names (contacts) as `record:<id>`.
+export const RECORDS_PERSON_REF_PREFIX = 'record:'
+
+/** Whether a people field value names a people record rather than a user. */
+export function isRecordsPersonRef(value: unknown): value is string {
+  return typeof value === 'string' && value.startsWith(RECORDS_PERSON_REF_PREFIX)
+}
+
+/** The record id a `record:<id>` people field value names. */
+export function recordsPersonRefId(value: string): string {
+  return value.slice(RECORDS_PERSON_REF_PREFIX.length)
+}
+
+/** The people field value naming a people record. */
+export function recordsPersonRef(recordId: string): string {
+  return `${RECORDS_PERSON_REF_PREFIX}${recordId}`
 }
 
 // ---------------------------------------------------------------------------

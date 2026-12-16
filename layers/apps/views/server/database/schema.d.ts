@@ -20,6 +20,10 @@ export interface ViewsViewsTable {
   // Everyone's level on an org-wide view; null = 'view'.
   org_level: 'edit' | null
   owner_id: string
+  // The landing-page folder it sits in (see views_009).
+  folder_id: ColumnType<string | null, string | null | undefined, string | null>
+  // Its place in its landing-page list or folder; null = not placed (see views_010).
+  list_position: ColumnType<number | null, number | null | undefined, number | null>
   // Only explicit choices (base filter, hand-picked records); shape
   // validated by server/utils/views.ts, defaults live in code.
   definition: Generated<Record<string, unknown>>
@@ -141,8 +145,27 @@ export interface ViewStarsTable {
   created_at: ColumnType<Date, Date | string | undefined, Date | string>
 }
 
+// A folder of views on the landing page, the same for the whole org (see views_009).
+export interface ViewFoldersTable {
+  id: Generated<string>
+  name: string
+  // Its place among the folders and views of the landing page's lists, lowest first.
+  position: number
+  created_by: string | null
+  created_at: ColumnType<Date, Date | string | undefined, Date | string>
+}
+
+// A folder a person expanded on their landing page (see views_009).
+export interface ViewFoldersOpenTable {
+  user_id: string
+  folder_id: string
+  created_at: ColumnType<Date, Date | string | undefined, Date | string>
+}
+
 declare global {
   interface NuxtinatorDatabaseTables {
+    views_folders: ViewFoldersTable
+    views_folders_open: ViewFoldersOpenTable
     views_pins: ViewPinsTable
     views_stars: ViewStarsTable
     views_favorites: ViewFavoritesTable
