@@ -34,7 +34,7 @@ export const taskManifest = defineRecordType({
         done: { label: 'Done', color: 'success', closed: true }
       }
     },
-    assignee: { kind: 'user_select', label: 'Assignees', multiple: true, grantsAccess: true, section: 'details', order: 3 },
+    assignee: { kind: 'user_select', label: 'Assignees', multiple: true, grantsAccess: true, peopleRecords: true, section: 'details', order: 3 },
     priority: {
       kind: 'key_select',
       label: 'Priority',

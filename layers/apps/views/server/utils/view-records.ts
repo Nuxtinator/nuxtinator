@@ -19,6 +19,7 @@ import {
   hydrateRecords,
   listRecords,
   parseRecordsFilterGroup,
+  readRecordsPeopleValues,
   recordsAccessGrantingKeys,
   recordsHierarchyOf,
   requireRecordType,
@@ -428,15 +429,10 @@ export async function getViewsGroupValues(
     return out
   }
 
+  // Users and the contacts the field names, as `record:<id>`.
   if (field.storage === 'user_refs') {
-    const rows = await tx
-      .selectFrom('records_user_refs')
-      .select(['record_id', 'user_id'])
-      .where('record_id', 'in', ids)
-      .where('field_key', '=', field.key)
-      .orderBy('created_at', 'asc')
-      .execute()
-    for (const row of rows) out.get(row.record_id)!.push(row.user_id)
+    const values = await readRecordsPeopleValues(tx, ids, [field.key])
+    for (const [recordId, byField] of values) out.get(recordId)?.push(...(byField.get(field.key) ?? []))
     return out
   }
 

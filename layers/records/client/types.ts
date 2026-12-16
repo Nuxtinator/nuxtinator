@@ -39,6 +39,8 @@ export interface RecordsTypeFields {
   closedReasonField: string | null
   /** Date field holding when a record is due, or null when its records can't repeat. */
   dueField: string | null
+  /** The people records' type (contacts) while it is available, else null. */
+  peopleType: string | null
   fields: RecordsFieldSetting[]
 }
 

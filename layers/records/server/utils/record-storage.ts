@@ -21,7 +21,7 @@ import type { RawBuilder, Selectable, Transaction } from 'kysely'
 import { z } from 'zod'
 import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
-import { recordsMissingKindMessage, RECORDS_REMINDER_KEY } from '#records'
+import { isRecordsPersonRef, recordsMissingKindMessage, recordsPersonRef, recordsPersonRefId, RECORDS_REMINDER_KEY } from '#records'
 import type { RecordsAttachmentValue, RecordsConnectedRecord, RecordsLinkValue, RecordsRefValue } from '#records'
 import { createNotification } from '#core/server/utils/notifications'
 import {
@@ -49,6 +49,7 @@ import { applyAttachmentsPatch, listRecordAttachments } from './attachments'
 import { syncRecordsReminder } from './reminders'
 import { repeatClosedRecord } from './repeat'
 import { enforceDueDateRules, recordsDueField, recordsReminderDay } from './due-date'
+import { assertRecordsPersonRefs, readRecordsPeopleValues, recordsPeopleTypeKey } from './people-refs'
 
 type Tx = Transaction<Database>
 
@@ -160,21 +161,14 @@ export async function hydrateRecords(
 
   const userRefKeys = defs.filter(d => d.storage === 'user_refs').map(d => d.key)
   if (userRefKeys.length > 0) {
-    const refRows = await tx
-      .selectFrom('records_user_refs')
-      .select(['record_id', 'field_key', 'user_id'])
-      .where('record_id', 'in', ids)
-      .where('field_key', 'in', userRefKeys)
-      .orderBy('created_at', 'asc')
-      .execute()
-    for (const r of refRows) {
-      const def = defsByKey.get(r.field_key)
-      const rec = out.get(r.record_id)
-      if (!def || !rec) continue
-      if (def.multiple) {
-        (rec.fields[r.field_key] as string[]).push(r.user_id)
-      } else if (rec.fields[r.field_key] == null) {
-        rec.fields[r.field_key] = r.user_id
+    const people = await readRecordsPeopleValues(tx, ids, userRefKeys)
+    for (const [recordId, byField] of people) {
+      const rec = out.get(recordId)
+      if (!rec) continue
+      for (const [fieldKey, values] of byField) {
+        const def = defsByKey.get(fieldKey)
+        if (!def) continue
+        rec.fields[fieldKey] = def.multiple ? values : values[0] ?? null
       }
     }
   }
@@ -549,6 +543,10 @@ function validateListItems(def: RecordsFieldSetting, list: ParsedList): void {
         item.value = coerceLinkValue(def, item.value)
         break
       case 'user_select':
+        item.value = isRecordsPersonRef(item.value)
+          ? recordsPersonRef(requireUuid(def, recordsPersonRefId(item.value)))
+          : requireUuid(def, item.value)
+        break
       case 'connection':
         item.value = requireUuid(def, item.value)
         break
@@ -625,6 +623,10 @@ async function applyEntriesOp(tx: Tx, recordId: string, def: RecordsFieldSetting
     .execute()
 }
 
+// Users go to records_user_refs and people records to records_person_refs.
+// A full-list write leaves people records alone while the people type is
+// unavailable, since the list it replaces couldn't show them; a single value
+// set on a single-value field still replaces whatever it held.
 async function applyUserRefsOp(
   tx: Tx,
   actorId: string | null,
@@ -632,20 +634,33 @@ async function applyUserRefsOp(
   def: RecordsFieldSetting,
   list: ParsedList
 ): Promise<void> {
+  const clearPeople = async () => {
+    await tx.deleteFrom('records_person_refs').where('record_id', '=', recordId).where('field_key', '=', def.key).execute()
+  }
+  const clearUsers = async () => {
+    await tx.deleteFrom('records_user_refs').where('record_id', '=', recordId).where('field_key', '=', def.key).execute()
+  }
   if (list.force) {
-    await tx
-      .deleteFrom('records_user_refs')
-      .where('record_id', '=', recordId)
-      .where('field_key', '=', def.key)
-      .execute()
+    await clearUsers()
+    if (await recordsPeopleTypeKey(tx)) await clearPeople()
   } else {
-    const removeIds = list.items.filter(i => i.delete).map(i => String(i.value))
-    if (removeIds.length > 0) {
+    const removes = list.items.filter(i => i.delete).map(i => String(i.value))
+    const removeUsers = removes.filter(v => !isRecordsPersonRef(v))
+    const removePeople = removes.filter(isRecordsPersonRef).map(recordsPersonRefId)
+    if (removeUsers.length > 0) {
       await tx
         .deleteFrom('records_user_refs')
         .where('record_id', '=', recordId)
         .where('field_key', '=', def.key)
-        .where('user_id', 'in', removeIds)
+        .where('user_id', 'in', removeUsers)
+        .execute()
+    }
+    if (removePeople.length > 0) {
+      await tx
+        .deleteFrom('records_person_refs')
+        .where('record_id', '=', recordId)
+        .where('field_key', '=', def.key)
+        .where('person_id', 'in', removePeople)
         .execute()
     }
   }
@@ -653,25 +668,35 @@ async function applyUserRefsOp(
   if (!def.multiple && adds.length > 0) {
     // A single user_select holds at most one ref: replace, don't accumulate.
     adds = adds.slice(-1)
-    if (!list.force) {
-      await tx
-        .deleteFrom('records_user_refs')
-        .where('record_id', '=', recordId)
-        .where('field_key', '=', def.key)
-        .execute()
-    }
+    await clearUsers()
+    await clearPeople()
   }
-  if (adds.length === 0) return
-  await tx
-    .insertInto('records_user_refs')
-    .values(adds.map(userId => ({
-      record_id: recordId,
-      field_key: def.key,
-      user_id: userId,
-      created_by: actorId
-    })))
-    .onConflict(oc => oc.doNothing())
-    .execute()
+  const userAdds = adds.filter(v => !isRecordsPersonRef(v))
+  const personAdds = adds.filter(isRecordsPersonRef).map(recordsPersonRefId)
+  if (userAdds.length > 0) {
+    await tx
+      .insertInto('records_user_refs')
+      .values(userAdds.map(userId => ({
+        record_id: recordId,
+        field_key: def.key,
+        user_id: userId,
+        created_by: actorId
+      })))
+      .onConflict(oc => oc.doNothing())
+      .execute()
+  }
+  if (personAdds.length > 0) {
+    await tx
+      .insertInto('records_person_refs')
+      .values(personAdds.map(personId => ({
+        record_id: recordId,
+        field_key: def.key,
+        person_id: personId,
+        created_by: actorId
+      })))
+      .onConflict(oc => oc.doNothing())
+      .execute()
+  }
 }
 
 async function applyConnectionsOp(
@@ -854,7 +879,7 @@ async function assertUsersExist(
   for (const [key, list] of listOps) {
     if (defsByKey.get(key)?.storage !== 'user_refs') continue
     for (const item of list.items) {
-      if (!item.delete) userIds.add(String(item.value))
+      if (!item.delete && !isRecordsPersonRef(item.value)) userIds.add(String(item.value))
     }
   }
   if (userIds.size === 0) return
@@ -867,6 +892,21 @@ async function assertUsersExist(
   const missing = [...userIds].find(id => !found.has(id))
   if (missing) {
     throw createError({ statusCode: 400, statusMessage: `Unknown user: ${missing}` })
+  }
+}
+
+async function assertPersonRefs(
+  tx: Tx,
+  ctx: TenantContext,
+  defsByKey: Map<string, RecordsFieldSetting>,
+  listOps: Map<string, ParsedList>,
+  heldBy: string[]
+): Promise<void> {
+  for (const [key, list] of listOps) {
+    const def = defsByKey.get(key)
+    if (def?.storage !== 'user_refs') continue
+    const personIds = list.items.filter(i => !i.delete && isRecordsPersonRef(i.value)).map(i => recordsPersonRefId(String(i.value)))
+    await assertRecordsPersonRefs(tx, ctx, def, personIds, heldBy)
   }
 }
 
@@ -918,9 +958,10 @@ async function assertRefTargets(
   }
 }
 
+// The users a people field's value names; people records are never told anything.
 function userIdsOf(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map(String)
-  return typeof value === 'string' ? [value] : []
+  const all = Array.isArray(value) ? value.map(String) : typeof value === 'string' ? [value] : []
+  return all.filter(v => !isRecordsPersonRef(v))
 }
 
 // Tells the people a write newly names in an access-granting field (a task's
@@ -1099,6 +1140,7 @@ export async function applyFieldPatch(
   }
 
   await assertUsersExist(tx, defsByKey, listOps)
+  await assertPersonRefs(tx, ctx, defsByKey, listOps, [recordId, opts.copyOf].filter((id): id is string => !!id))
   await assertConnectionTargetsExist(tx, defsByKey, listOps)
 
   const hierarchy = recordsHierarchyOf(defs)

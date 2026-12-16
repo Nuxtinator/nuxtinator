@@ -7,7 +7,7 @@
 // sort through the URL-bound list state.
 import { h, resolveComponent } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
-import { getRecordsFieldKind } from '#records'
+import { getRecordsFieldKind, isRecordsPersonRef } from '#records'
 import type { RecordsFieldSetting } from '../../utils/field-kinds'
 import type { RecordListItem } from '../../composables/useRecordsList'
 
@@ -45,13 +45,19 @@ const userField = computed(() =>
   props.fields.find(f => f.kind === 'user_select' && !f.hidden && !f.orphan) ?? null
 )
 
-const { byId: usersById, ensureUsers } = useRecordsUsers()
+const { byId: usersById, ensureUsers, ensureUserIds } = useRecordsUsers()
 watch(userField, (f) => {
   if (f) {
     ensureUsers().catch(() => {
       // Avatars fall back to id initials until the directory loads.
     })
   }
+}, { immediate: true })
+// Rows may name people outside the directory's first page, and contacts.
+watch(() => props.items, (items) => {
+  if (!userField.value) return
+  const ids = items.flatMap(i => i.assignedTo)
+  if (ids.length > 0) ensureUserIds(ids).catch(() => {})
 }, { immediate: true })
 
 // The fields endpoint returns fields sorted by order, so the first few
@@ -108,7 +114,7 @@ const columns = computed<TableColumn<RecordListItem>[]>(() => [
         cell: ({ row }: { row: { original: RecordListItem } }) => {
           const ids = row.original.assignedTo
           if (ids.length === 0) return h('span', { class: 'text-(--ui-text-muted)' }, '—')
-          const names = ids.map(id => usersById.value.get(id)?.name ?? id).join(', ')
+          const names = ids.map(id => usersById.value.get(id)?.name ?? (isRecordsPersonRef(id) ? 'Contact' : id)).join(', ')
           return h('span', { class: 'text-sm truncate max-w-40 inline-block align-middle', title: names }, names)
         }
       } as TableColumn<RecordListItem>]

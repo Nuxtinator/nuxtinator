@@ -386,6 +386,30 @@ export async function recordsLinkFor(tx: Tx, typeKey: string, recordId: string):
   return `/records/${typeKey}/${recordId}`
 }
 
+// --- People type -----------------------------------------------------------
+//
+// The record type whose records stand for people outside the team (the crm
+// layer's contacts). People fields that allow it name them beside users.
+
+let _peopleType: string | null = null
+
+export function registerRecordsPeopleType(typeKey: string): void {
+  _peopleType = typeKey
+}
+
+export function getRecordsPeopleType(): string | null {
+  return _peopleType
+}
+
+/**
+ * Whether a people field may be set to also name people records: never on
+ * the people type's own fields, nor where the manifest says `peopleRecords: false`.
+ */
+export function recordsFieldTakesPeopleRecords(typeKey: string, fieldKey: string): boolean {
+  if (typeKey === _peopleType) return false
+  return getRegisteredRecordType(typeKey)?.fields[fieldKey]?.peopleRecords !== false
+}
+
 export function __resetRecordsRegistriesForTests(): void {
   if (process.env.NODE_ENV === 'production') {
     throw new Error('__resetRecordsRegistriesForTests is not callable in production')
@@ -401,4 +425,5 @@ export function __resetRecordsRegistriesForTests(): void {
   _visibilitySources.clear()
   _refSources.clear()
   _linkResolvers.length = 0
+  _peopleType = null
 }

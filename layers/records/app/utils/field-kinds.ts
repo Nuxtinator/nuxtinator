@@ -9,7 +9,7 @@
 // shows its stored value read-only.
 
 import type { Component, InjectionKey, Ref } from 'vue'
-import { getRecordsFieldKind, getRecordsFieldKindComponents, isRecordsLayerFieldKind } from '#records'
+import { getRecordsFieldKind, getRecordsFieldKindComponents, isRecordsLayerFieldKind, isRecordsPersonRef } from '#records'
 import type { RecordsAttachmentValue, RecordsBuiltinFieldKind, RecordsFieldKind, RecordsFieldOption, RecordsLinkValue, RecordsRefValue } from '#records'
 import { recordsStripColorMarks } from '#records/editor'
 import type { RecordsFilterExtraOp } from '../../client/filters'
@@ -45,6 +45,12 @@ export interface RecordsFieldSetting {
   multiple: boolean
   /** user_select: naming someone shares the record with them (a task's assignees). */
   grantsAccess?: boolean
+  /** user_select: the field can also name people records (contacts). */
+  peopleRecords?: boolean
+  /** user_select: the type of the people records it can name now (contacts), or null. */
+  peopleType?: string | null
+  /** user_select: the field can't be set to name people records. */
+  peopleRecordsLocked?: boolean
   /** Promoted-column flag — 'name'/'status' fields live on the record row. */
   column: 'name' | 'status' | null
   /** The value a new record starts with, when the type declares one. */
@@ -206,7 +212,7 @@ export const RECORDS_FIELD_KINDS: Record<RecordsBuiltinFieldKind, RecordsKindRen
         ? value.map(String)
         : (typeof value === 'string' && value !== '' ? [value] : [])
       if (ids.length === 0) return EMPTY
-      if (ctx?.userName) return ids.map(id => ctx.userName!(id) ?? id).join(', ')
+      if (ctx?.userName) return ids.map(id => ctx.userName!(id) ?? (isRecordsPersonRef(id) ? 'Contact' : id)).join(', ')
       return ids.length === 1 ? '1 user' : `${ids.length} users`
     }
   },
