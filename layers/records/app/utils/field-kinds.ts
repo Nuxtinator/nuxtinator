@@ -51,6 +51,8 @@ export interface RecordsFieldSetting {
   peopleType?: string | null
   /** user_select: the field can't be set to name people records. */
   peopleRecordsLocked?: boolean
+  /** user_select: everyone who can see the record can add or remove themselves. */
+  selfService?: boolean
   /** Promoted-column flag — 'name'/'status' fields live on the record row. */
   column: 'name' | 'status' | null
   /** The value a new record starts with, when the type declares one. */

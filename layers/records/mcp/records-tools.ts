@@ -48,6 +48,7 @@ import {
   listRecords,
   recordRecordsActivity,
   recordsAccessGrantingKeys,
+  requireRecordPatch,
   requireRecordType,
   requireRecordUpdate,
   requireTypePermission,
@@ -312,7 +313,7 @@ async function lastActivity(tx: Tx, ids: string[]): Promise<Map<string, string>>
 export const listRecordTypesTool = defineMcpTool({
   name: 'records_list_types',
   title: 'List Record Types',
-  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown, where ==text== highlights in yellow, =={red}text== highlights in another color and {red}text{/red} colors the text (colors: yellow, red, teal, green, purple); records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. A field\'s filterOps are filter operators it takes beyond its kind\'s (an address field\'s consent), each with the choices its params accept. A field whose kind another layer adds (a kind with a dot, e.g. billing.money) has valueSchema, the JSON Schema of its value, and settings when its value must also meet them; unavailable means the layer that provides its kind isn\'t loaded, so it can\'t be written or filtered. A connection with reverseField is two-way: its links also show in that field of the target type, and setting either side sets both. A people field (user_select) holds user ids; one with peopleType can also name records of that type (contacts) as "record:<contact id>", which lists them on the record without sharing it with them, telling them or reminding them. A field marked searchable is matched by records_search\'s query, along with the name and any email addresses or phone numbers. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
+  description: 'List the record types you can read (tasks, items, contacts when the CRM is on, and any the org created), with their fields, options, which statuses mean closed and the reasons for closing. A field of kind rich_text (the description of a task) holds Markdown, where ==text== highlights in yellow, =={red}text== highlights in another color and {red}text{/red} colors the text (colors: yellow, red, teal, green, purple); records_begin_image_upload adds an image to one. A type with a due date (dueField) also has reminder (how long before the due date the record\'s assignees, or whoever set it, get a reminder) and repeat (closing a record that repeats makes the next one, due one interval later); both need the record to have a due date. A field\'s filterOps are filter operators it takes beyond its kind\'s (an address field\'s consent), each with the choices its params accept. A field whose kind another layer adds (a kind with a dot, e.g. billing.money) has valueSchema, the JSON Schema of its value, and settings when its value must also meet them; unavailable means the layer that provides its kind isn\'t loaded, so it can\'t be written or filtered. A connection with reverseField is two-way: its links also show in that field of the target type, and setting either side sets both. A people field (user_select) holds user ids; one with peopleType can also name records of that type (contacts) as "record:<contact id>", which lists them on the record without sharing it with them, telling them or reminding them. A people field marked selfService lets anyone who can see the record add or remove themselves, without edit access: { "values": [{ "value": "<your user id>" }] }, with "delete": true to remove. A field marked searchable is matched by records_search\'s query, along with the name and any email addresses or phone numbers. Call this before creating or updating records so you know the field keys and allowed values — and before creating a record type, so you reuse or extend one that already fits.',
   appId: 'records',
   scope: 'records.read',
   readOnly: true,
@@ -345,6 +346,7 @@ export const listRecordTypesTool = defineMcpTool({
             ...(d.searchable ? { searchable: true } : {}),
             ...(d.multiple ? { multiple: true } : {}),
             ...(d.peopleRecords && peopleType ? { peopleType } : {}),
+            ...(d.selfService ? { selfService: true } : {}),
             ...(d.channelType ? { channelType: d.channelType } : {}),
             ...(d.single ? { single: true } : {}),
             ...(d.target ? { target: d.target } : {}),
@@ -577,7 +579,7 @@ async function updateOne(
   share: boolean | undefined
 ) {
   await assertRecordVisible(tx, tenant, typeKey, id)
-  await requireRecordUpdate(tx, tenant, typeKey, id)
+  await requireRecordPatch(tx, tenant, typeKey, id, fields)
   await runRecordsPatchGuards(tx, { typeKey, recordId: id, fields })
   const before = await getRecord(tx, tenant, typeKey, id)
   const record = await applyFieldPatch(tx, tenant, typeKey, id, fields, {
@@ -1104,6 +1106,7 @@ const fieldSpecInput = z.object({
   channelType: z.string().max(41).optional().describe('Address fields only: "email" or "phone".'),
   target: z.string().max(41).optional().describe('Connection fields only: the record type it links to, e.g. "milestones".'),
   settings: z.record(z.string(), z.unknown()).optional().describe('Kinds with a dot (added by another layer) only: the extra settings that kind takes.'),
+  selfService: z.boolean().optional().describe('People fields only: everyone who can see a record can add or remove themselves, without edit access (volunteers, who has read it).'),
   nesting: z.enum(['parent', 'children']).optional().describe('Connection fields only: makes the link a hierarchy. "children" puts the linked records under this type\'s records (a deliverable\'s tasks); "parent" puts this type\'s records under the linked one. The matching field is added to the other type, and whoever can see a record sees what sits under it.'),
   reverse: reverseInput.optional().describe('Connection fields without nesting only: makes the link two-way. A field with this label is added to the target type and shows the same links from there (Sites "Runs on" → Servers gets "Sites"); a link set on either side shows on both. No access comes with the link.')
 }).strict()
@@ -1129,7 +1132,8 @@ async function addFieldTo(tx: Tx, tenant: TenantContext, typeKey: string, spec: 
     target: spec.target,
     nesting: spec.nesting,
     reverse: spec.reverse,
-    settings: spec.settings
+    settings: spec.settings,
+    selfService: spec.selfService
   })
 }
 
@@ -1195,7 +1199,7 @@ const optionsPatchInput = z.record(
 export const updateFieldTool = defineMcpTool({
   name: 'records_update_field',
   title: 'Update Field',
-  description: 'Rename a field, add or relabel choices of a dropdown, multi-select, tags or status field — e.g. add a new quarter to a milestones field — mark which statuses close a record, put the choices in order, choose whether text search matches the field, or make a one-way connection two-way. Pass only what changes; options you pass are added or changed, others stay.',
+  description: 'Rename a field, add or relabel choices of a dropdown, multi-select, tags or status field — e.g. add a new quarter to a milestones field — mark which statuses close a record, put the choices in order, choose whether text search matches the field, let people add or remove themselves on a people field, or make a one-way connection two-way. Pass only what changes; options you pass are added or changed, others stay.',
   appId: 'records',
   scope: 'records.schema.manage',
   input: z.object({
@@ -1206,7 +1210,8 @@ export const updateFieldTool = defineMcpTool({
     searchable: z.boolean().nullable().optional().describe('Whether records_search\'s query matches this field (text, long text, rich text, tags and multi-select fields, and kinds another layer adds when that layer allows it); null goes back to the default for its kind.'),
     options: optionsPatchInput.optional(),
     optionOrder: z.array(z.string().regex(RECORDS_OPTION_KEY_RE)).max(100).optional().describe('Option keys in display order (a status field\'s order is its board\'s column order); keys left out follow in their current order.'),
-    reverse: reverseInput.optional().describe('A one-way connection field made with records_add_field or records_create_type only: makes it two-way by adding a field with this label to the target type. The links it already holds show on both sides.')
+    reverse: reverseInput.optional().describe('A one-way connection field made with records_add_field or records_create_type only: makes it two-way by adding a field with this label to the target type. The links it already holds show on both sides.'),
+    selfService: z.boolean().nullable().optional().describe('People fields holding several people only: whether everyone who can see a record can add or remove themselves, without edit access; null goes back to the default.')
   }).strict(),
   handler: async (input, ctx) => {
     return await run(ctx, input.org, 'records.schema.manage', async (tx, tenant) => {
@@ -1225,7 +1230,8 @@ export const updateFieldTool = defineMcpTool({
         ...(input.searchable !== undefined ? { searchable: input.searchable } : {}),
         ...(options ? { options } : {}),
         ...(input.optionOrder ? { optionOrder: input.optionOrder } : {}),
-        ...(input.reverse ? { reverse: input.reverse } : {})
+        ...(input.reverse ? { reverse: input.reverse } : {}),
+        ...(input.selfService !== undefined ? { selfService: input.selfService } : {})
       })
       return text(`Updated ${field.label}.`, {
         field: {

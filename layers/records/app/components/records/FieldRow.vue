@@ -5,7 +5,8 @@
 // also gives long text a taller editor). Kinds with an inline
 // editor render it when the caller can edit the record; otherwise — and for
 // kinds without an editor — the row shows the formatted read-only value
-// from the field-kind dispatcher, or a registered kind's own view.
+// from the field-kind dispatcher, or a registered kind's own view. A
+// self-service people field adds a button that adds or removes the viewer.
 import type { Component } from 'vue'
 import type { RecordsAttachmentValue } from '#records'
 import type { RecordsFieldSetting } from '../../utils/field-kinds'
@@ -38,12 +39,15 @@ const props = withDefaults(defineProps<{
   imageUploadUrl?: string
   /** Tags fields: where the editor gets its suggestions. */
   suggestUrl?: string
+  /** Self-service people fields: the viewer, who gets a button adding or removing them. */
+  selfUserId?: string | null
   layout?: 'row' | 'compact' | 'stacked'
 }>(), {
   uploadUrl: undefined,
   images: undefined,
   imageUploadUrl: undefined,
   suggestUrl: undefined,
+  selfUserId: undefined,
   layout: 'row'
 })
 
@@ -58,6 +62,8 @@ const emit = defineEmits<{
   commit: [value: unknown]
   /** Attachments fields: files were uploaded; the record should be refetched. */
   uploaded: []
+  /** Self-service people fields: the viewer pressed Add me (true) or Remove me (false). */
+  self: [on: boolean]
 }>()
 
 // Maps the dispatcher's component names onto the imported editors —
@@ -90,6 +96,9 @@ const editor = computed(() => {
 // primes it for the timeline; unresolved ids fall back to a count).
 const { userName } = useRecordsUsers()
 const formatted = computed(() => renderer.value.format(props.value, props.field, { userName }))
+
+const selfIncluded = computed(() =>
+  !!props.selfUserId && Array.isArray(props.value) && props.value.includes(props.selfUserId))
 
 const editorProps = computed(() => {
   if (props.field.kind === 'attachments') return { uploadUrl: props.uploadUrl }
@@ -151,12 +160,22 @@ const editorProps = computed(() => {
         :value="value"
       />
       <p
-        v-else
+        v-else-if="!selfUserId || !recordsFieldIsEmpty(value)"
         class="text-sm whitespace-pre-wrap break-words"
         :class="classes.top"
       >
         {{ formatted }}
       </p>
+      <UButton
+        v-if="selfUserId"
+        size="xs"
+        color="neutral"
+        variant="outline"
+        :icon="selfIncluded ? 'i-lucide-user-minus' : 'i-lucide-user-plus'"
+        :label="selfIncluded ? 'Remove me' : 'Add me'"
+        :class="editor || !recordsFieldIsEmpty(value) ? 'mt-1.5' : classes.top"
+        @click="emit('self', !selfIncluded)"
+      />
     </div>
   </div>
 </template>

@@ -34,14 +34,18 @@ export function useRecordsRecord(typeKey: MaybeRefOrGetter<string>, id: MaybeRef
    * multi-value list payloads self-correct on success. Throws on failure
    * after rolling back — callers surface the error (e.g. a toast).
    * `confirmShare` resends a write refused for sharing the record with a
-   * newly named assignee (see useRecordsShareConfirm).
+   * newly named assignee (see useRecordsShareConfirm). `optimistic` gives the
+   * local values to show for a partial that isn't one (a list op).
    */
-  async function patchFields(partial: Record<string, unknown>, opts: { confirmShare?: boolean } = {}): Promise<RecordDetail> {
+  async function patchFields(
+    partial: Record<string, unknown>,
+    opts: { confirmShare?: boolean, optimistic?: Record<string, unknown> } = {}
+  ): Promise<RecordDetail> {
     const prev = record.value
     if (prev) {
       record.value = {
         ...prev,
-        fields: { ...prev.fields, ...partial },
+        fields: { ...prev.fields, ...(opts.optimistic ?? partial) },
         name: 'name' in partial ? String(partial.name ?? '') : prev.name,
         status: 'status' in partial ? (partial.status as string | null) : prev.status
       }

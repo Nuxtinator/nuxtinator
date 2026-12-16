@@ -5,7 +5,8 @@
 // field-patch pipeline and returns the updated hydrated detail with the
 // caller's capability flags. Permission: the record-visibility rule plus the
 // record-scoped update gate — the type evaluator's update answer OR an
-// edit-level share on this record.
+// edit-level share on this record — or, for a patch that only adds or removes
+// the caller on self-service people fields, the type's read answer.
 
 import { z } from 'zod'
 import { withOrgContext } from '#tenant/server'
@@ -14,8 +15,8 @@ import {
   runRecordsPatchGuards,
   assertRecordVisible,
   listRecordTextImages,
+  requireRecordPatch,
   requireRecordType,
-  requireRecordUpdate,
   resolveTypeCapabilities
 } from '#records/server'
 
@@ -32,12 +33,12 @@ export default defineEventHandler(async (event) => {
   return await withOrgContext(event, async (tx, ctx) => {
     await requireRecordType(tx, typeKey, ctx)
     await assertRecordVisible(tx, ctx, typeKey, id)
-    await requireRecordUpdate(tx, ctx, typeKey, id)
 
     const parsed = Body.safeParse(await readBody(event))
     if (!parsed.success) {
       throw createError({ statusCode: 400, statusMessage: 'Invalid body', data: parsed.error.flatten() })
     }
+    const canEdit = await requireRecordPatch(tx, ctx, typeKey, id, parsed.data.fields)
 
     await runRecordsPatchGuards(tx, { typeKey, recordId: id, fields: parsed.data.fields })
     const record = await applyFieldPatch(tx, ctx, typeKey, id, parsed.data.fields, {
@@ -55,9 +56,7 @@ export default defineEventHandler(async (event) => {
       createdBy: record.createdBy,
       userId: record.userId,
       images: await listRecordTextImages(tx, record.id),
-      // The update gate passed, so canEdit is true by construction (type
-      // answer or edit share — either way this caller can edit this record).
-      capabilities: { canEdit: true, canShare: caps.share, canDelete: caps.delete }
+      capabilities: { canEdit, canShare: caps.share, canDelete: caps.delete }
     }
   })
 })

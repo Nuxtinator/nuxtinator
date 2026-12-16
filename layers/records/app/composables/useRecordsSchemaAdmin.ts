@@ -63,6 +63,8 @@ export interface RecordsUpdateFieldPatch {
   reverse?: { label: string, key?: string }
   /** A people field: whether it can also name contacts; null reverts to the code default. */
   peopleRecords?: boolean | null
+  /** A field holding several people: whether people add or remove themselves; null reverts to the code default. */
+  selfService?: boolean | null
 }
 
 /** Kinds admins may create, with picker labels (mirrors the server whitelist). */

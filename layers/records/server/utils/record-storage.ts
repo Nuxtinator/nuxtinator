@@ -43,6 +43,7 @@ import { recordRecordsActivity } from './records-activity'
 import { closingRulesOf, enforceClosingRules, isClosedStatus } from './closing'
 import { visibleRecordIds } from './list-records'
 import { canUpdateRecord } from './type-permissions'
+import { isRecordsSelfOp } from './self-service'
 import { recordsUsersWhoSee, requireMoveConfirmation, requireShareConfirmation, type RecordsSharingMode } from './share-confirmation'
 import { recordsMentionedUserIds, syncRecordsRichTextImages, syncRecordsRichTextLinks } from './rich-text'
 import { applyAttachmentsPatch, listRecordAttachments } from './attachments'
@@ -1108,7 +1109,7 @@ export async function applyFieldPatch(
     if (!def || def.orphan) {
       throw createError({ statusCode: 400, statusMessage: `Unknown field: ${key}` })
     }
-    if (def.readOnly && !opts.system) {
+    if (def.readOnly && !opts.system && !(def.selfService && isRecordsSelfOp(raw, ctx.userId))) {
       throw createError({ statusCode: 400, statusMessage: `${def.label} can't be changed.` })
     }
     if (def.storage === 'promoted' || def.storage === 'jsonb') {
