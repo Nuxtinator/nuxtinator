@@ -24,6 +24,9 @@ const env = loadEnv('test', process.cwd(), '')
 for (const k of ['TEST_DATABASE_URL', 'TEST_APP_DATABASE_URL', 'JWT_SECRET', 'TEST_MAILHOG_URL', 'S3_ENDPOINT', 'S3_REGION', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'S3_BUCKET_NAME']) {
   if (env[k]) process.env[k] = env[k]
 }
+// The database each project's own copy is made from (vitest/project-database.ts).
+process.env.TEST_TEMPLATE_DATABASE_URL = process.env.TEST_DATABASE_URL
+process.env.TEST_TEMPLATE_APP_DATABASE_URL = process.env.TEST_APP_DATABASE_URL
 
 // The mail kernel reads its env account and secret key from the server's
 // runtime environment. Tests send through the local SMTP catcher, so a
@@ -41,6 +44,7 @@ interface LayerProject {
     include: string[]
     exclude?: string[]
     globalSetup: string[]
+    setupFiles: string[]
     fileParallelism: false
     testTimeout: number
     sequence: { hooks: 'list' }
@@ -55,7 +59,12 @@ function layerProject(name: string, root: string, opts: { exclude?: string[], al
       name,
       include: [resolve(__dirname, root, '**/*.test.ts')],
       ...(opts.exclude ? { exclude: ['**/node_modules/**', ...opts.exclude.map(dir => resolve(__dirname, root, dir, '**'))] } : {}),
-      globalSetup: [resolve(__dirname, root, 'global-setup.ts')],
+      globalSetup: [
+        resolve(__dirname, 'vitest/project-database.ts'),
+        resolve(__dirname, root, 'global-setup.ts'),
+        resolve(__dirname, 'vitest/provide-project-context.ts')
+      ],
+      setupFiles: [resolve(__dirname, 'vitest/use-project-context.ts')],
       fileParallelism: false,
       testTimeout: 60_000,
       sequence: { hooks: 'list' }
@@ -83,7 +92,13 @@ export default defineConfig({
       layerProject('list-of-100', '../layers/apps/list-of-100/tests'),
       layerProject('files', '../layers/apps/files/tests'),
       layerProject('context', '../layers/apps/context/tests'),
-      layerProject('records', '../layers/records/tests'),
+      layerProject('records', '../layers/records/tests', {
+        // Subpaths first: Vite matches '#records' as a prefix of '#records/editor'.
+        alias: {
+          '#records/editor': resolve(__dirname, '../layers/records/editor/color-marks.ts'),
+          '#records': resolve(__dirname, '../layers/records/app/utils/records-manifest.ts')
+        }
+      }),
       layerProject('crm', '../layers/apps/crm/tests'),
       layerProject('inbox', '../layers/apps/inbox/tests'),
       layerProject('helpinator', '../layers/apps/helpinator/tests'),

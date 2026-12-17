@@ -36,7 +36,7 @@ describe('feedback senders as CRM contacts', () => {
   async function setup(opts: { crm?: boolean } = {}) {
     const { org, auth } = await createFeedbackOrgWith(sql, ['admin'])
     const crm = opts.crm !== false
-    await sql`INSERT INTO apps (id, status) VALUES ('crm', 'available') ON CONFLICT (id) DO UPDATE SET status = coalesce(apps.status, 'available')`
+    await sql`INSERT INTO apps (id) VALUES ('crm') ON CONFLICT (id) DO NOTHING`
     await sql`INSERT INTO org_apps (org_id, app_id, enabled, source) VALUES (${org.id}, 'crm', ${crm}, 'org_admin') ON CONFLICT (org_id, app_id) DO UPDATE SET enabled = excluded.enabled`
     const h = withOrgHeader(auth, org.slug)
     const project = await createTestProject(sql, { org_id: org.id })

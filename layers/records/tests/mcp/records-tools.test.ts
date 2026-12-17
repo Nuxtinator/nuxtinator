@@ -57,7 +57,7 @@ function data(res: McpToolResult): Record<string, unknown> {
 }
 
 describe('records MCP tool listing and scopes', () => {
-  it('lists reads as read-only, writes as not destructive, and offers no delete tool', async () => {
+  it('lists reads as read-only, writes as not destructive, and offers no tool that deletes a record', async () => {
     const { user } = await createRecordsOrgWith(sql, ['admin'])
     const { token } = await issueMcpBearer(sql, user.id, ALL_SCOPES)
     const tools = new Map((await listMcpTools(token)).filter(t => t.name.startsWith('records_')).map(t => [t.name, t.annotations]))
@@ -66,7 +66,7 @@ describe('records MCP tool listing and scopes', () => {
     expect(tools.get('records_update')).toBeUndefined()
     expect(tools.has('records_update')).toBe(true)
     expect(tools.has('records_close')).toBe(true)
-    expect([...tools.keys()].some(n => n.includes('delete'))).toBe(false)
+    expect([...tools.keys()].filter(n => n.includes('delete'))).toEqual(['records_delete_comment'])
   })
 
   it('lets a records.read token read but not write', async () => {

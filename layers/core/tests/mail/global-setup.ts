@@ -27,8 +27,6 @@ const hooks = createTest({
   browser: false,
   env: {
     NODE_ENV: 'development',
-    DATABASE_URL: process.env.TEST_DATABASE_URL ?? '',
-    APP_DATABASE_URL: process.env.TEST_APP_DATABASE_URL ?? '',
     ...MAIL_ENV
   },
   nuxtConfig: {

@@ -11,8 +11,10 @@ import { up as up025 } from '../../core/migrations/025_mail_suppression_function
 
 export const TEST_SCHEMA = 'mail_kernel_test'
 
+let url = ''
+
 export async function setup() {
-  const url = process.env.TEST_DATABASE_URL
+  url = process.env.TEST_DATABASE_URL ?? ''
   if (!url) throw new Error('TEST_DATABASE_URL must be set in dev/.env. Run scripts/setup-test-db.sh.')
   const admin = postgres(url, { prepare: false, onnotice: () => {}, max: 1 })
   await admin.unsafe(`DROP SCHEMA IF EXISTS ${TEST_SCHEMA} CASCADE; CREATE SCHEMA ${TEST_SCHEMA}`)
@@ -31,7 +33,7 @@ export async function setup() {
 }
 
 export async function teardown() {
-  const url = process.env.TEST_DATABASE_URL!
+  if (!url) return
   const admin = postgres(url, { prepare: false, onnotice: () => {}, max: 1 })
   await admin.unsafe(`DROP SCHEMA IF EXISTS ${TEST_SCHEMA} CASCADE`)
   await admin.end()

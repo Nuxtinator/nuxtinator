@@ -44,13 +44,13 @@
     "@nuxtinator/views": "workspace:*",
     "kysely": "^0.29.9",
     "kysely-postgres-js": "^5.1.0",
-    "nuxt": "^4.6.1",
+    "nuxt": "^4.7.1",
     "postgres": "^4.2.0",
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
     "@nuxt/eslint": "^1.17.0",
-    "@nuxt/test-utils": "^4.3.3",
+    "@nuxt/test-utils": "^4.5.0",
     "@playwright/test": "^1.64.0",
     "@types/jsonwebtoken": "^9.0.10",
     "bcrypt": "^6.0.0",
@@ -58,7 +58,7 @@
     "jsonwebtoken": "^9.0.3",
     "playwright-core": "^1.64.0",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.4",
+    "vitest": "^5.1.2",
     "vue-tsc": "^3.3.13"
   }
 }

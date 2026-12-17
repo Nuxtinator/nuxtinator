@@ -52,7 +52,7 @@ describe('user directory', () => {
   it('refuses a member off the teams of every app that owns a record type', async () => {
     const { org, user, auth } = await createRecordsOrgWith(sql, ['admin'])
     const outsider = await addRecordsMember(sql, org.id, ['member'])
-    await limitAppsToNewTeam(org.id, ['records', 'crm'], [user.id])
+    await limitAppsToNewTeam(org.id, ['records', 'crm', 'feedback'], [user.id])
 
     expect(await $fetch('/api/records/users', withOrgHeader(auth, org.slug))).toBeTruthy()
     await expect($fetch('/api/records/users', withOrgHeader(outsider.auth, org.slug)))

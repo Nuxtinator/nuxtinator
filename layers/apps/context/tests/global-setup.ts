@@ -31,7 +31,7 @@ const hooks = createTest({
       }
     },
     nitro: {
-      plugins: [resolve(TESTS_DIR, 'fixtures/register-test-template.ts')],
+      plugins: [resolve(TESTS_DIR, 'fixtures/register-test-template.ts'), resolve(TESTS_DIR, 'fixtures/app-defaults.ts')],
       replace: {
         'process.env.NODE_ENV': JSON.stringify('development')
       }

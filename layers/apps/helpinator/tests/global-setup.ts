@@ -30,6 +30,7 @@ const hooks = createTest({
       }
     },
     nitro: {
+      plugins: [resolve(dirname(fileURLToPath(import.meta.url)), 'fixtures/app-defaults.ts')],
       replace: {
         'process.env.NODE_ENV': JSON.stringify('development')
       }

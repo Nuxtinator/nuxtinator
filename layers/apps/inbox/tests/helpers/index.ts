@@ -58,9 +58,8 @@ export async function createInboxOrgWith(
   })
   await addTestMembership(sql, { user_id: user.id, org_id: org.id, roles })
 
-  // A row with no status falls back to the app's code default, which is off.
-  await sql`INSERT INTO apps (id, status) VALUES ('inbox', 'available') ON CONFLICT (id) DO UPDATE SET status = coalesce(apps.status, 'available')`
-  await sql`INSERT INTO apps (id, status) VALUES ('crm', 'available') ON CONFLICT (id) DO UPDATE SET status = coalesce(apps.status, 'available')`
+  // Catalog rows for org_apps to reference; tests/fixtures/app-defaults.ts makes inbox available.
+  await sql`INSERT INTO apps (id) VALUES ('inbox'), ('crm') ON CONFLICT (id) DO NOTHING`
   await sql`
     INSERT INTO org_apps (org_id, app_id, enabled, source)
     VALUES (${org.id}, 'inbox', true, 'org_admin'), (${org.id}, 'crm', true, 'org_admin')

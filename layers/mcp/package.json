@@ -35,10 +35,10 @@
     "postgres": "^4.2.0"
   },
   "devDependencies": {
-    "@nuxt/test-utils": "^4.3.3",
+    "@nuxt/test-utils": "^4.5.0",
     "@types/supertest": "^6.0.3",
-    "@vitest/ui": "^5.0.4",
+    "@vitest/ui": "^5.1.2",
     "supertest": "^7.2.2",
-    "vitest": "^5.0.4"
+    "vitest": "^5.1.2"
   }
 }

@@ -2,7 +2,9 @@
 set -euo pipefail
 
 # Idempotent test-DB bootstrap. Creates `go_saas_test`, `host_admin`
-# (BYPASSRLS) and `app_user` roles, grants schema access. Safe to re-run.
+# (BYPASSRLS, CREATEDB) and `app_user` roles, grants schema access. Safe to re-run.
+# The test run copies `go_saas_test` into one database per Vitest project
+# (`go_saas_test_<project>`), which is why host_admin needs CREATEDB.
 #
 # Defaults match a vanilla local Postgres on macOS (Homebrew, Postgres.app).
 # Override via env vars if you have a different setup.
@@ -24,9 +26,9 @@ ${PSQL} -d postgres <<SQL
 DO \$\$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'host_admin') THEN
-    CREATE ROLE host_admin LOGIN BYPASSRLS PASSWORD '${HOST_ADMIN_PW}';
+    CREATE ROLE host_admin LOGIN BYPASSRLS CREATEDB PASSWORD '${HOST_ADMIN_PW}';
   ELSE
-    ALTER ROLE host_admin WITH LOGIN BYPASSRLS PASSWORD '${HOST_ADMIN_PW}';
+    ALTER ROLE host_admin WITH LOGIN BYPASSRLS CREATEDB PASSWORD '${HOST_ADMIN_PW}';
   END IF;
 END
 \$\$;
