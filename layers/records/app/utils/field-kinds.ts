@@ -112,6 +112,13 @@ function asArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : []
 }
 
+/** A people (user_select) field's value as a list of ids: a single field holds one id or nothing. */
+export function recordsPeopleIds(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String)
+  if (typeof value === 'string' && value !== '') return [value]
+  return []
+}
+
 function formatText(value: unknown): string {
   if (value === null || value === undefined || value === '') return EMPTY
   return String(value)
@@ -210,9 +217,7 @@ export const RECORDS_FIELD_KINDS: Record<RecordsBuiltinFieldKind, RecordsKindRen
     icon: 'i-lucide-users',
     component: 'RecordsFieldsUserSelectField',
     format: (value, _field, ctx) => {
-      const ids = Array.isArray(value)
-        ? value.map(String)
-        : (typeof value === 'string' && value !== '' ? [value] : [])
+      const ids = recordsPeopleIds(value)
       if (ids.length === 0) return EMPTY
       if (ctx?.userName) return ids.map(id => ctx.userName!(id) ?? (isRecordsPersonRef(id) ? 'Contact' : id)).join(', ')
       return ids.length === 1 ? '1 user' : `${ids.length} users`

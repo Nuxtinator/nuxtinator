@@ -5,7 +5,8 @@
 // also gives long text a taller editor). Kinds with an inline
 // editor render it when the caller can edit the record; otherwise — and for
 // kinds without an editor — the row shows the formatted read-only value
-// from the field-kind dispatcher, or a registered kind's own view. A
+// from the field-kind dispatcher, a registered kind's own view, or for a
+// people field its avatar chips. A
 // self-service people field adds a button that adds or removes the viewer.
 import type { Component } from 'vue'
 import type { RecordsAttachmentValue } from '#records'
@@ -155,6 +156,11 @@ const editorProps = computed(() => {
         :field="field"
         :model-value="value"
         readonly
+      />
+      <RecordsPersonChips
+        v-else-if="field.kind === 'user_select' && !recordsFieldIsEmpty(value)"
+        :field="field"
+        :value="value"
       />
       <component
         :is="renderer.view"

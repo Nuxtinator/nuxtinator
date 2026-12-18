@@ -7,7 +7,7 @@
 // records (contacts) also searches them as you type, listed under their own
 // heading, and offers to create one by the typed name when none matches.
 import type { AvatarProps } from '@nuxt/ui'
-import { isRecordsPersonRef, recordsPersonRef, recordsPersonRefId } from '#records'
+import { isRecordsPersonRef, recordsPersonRef } from '#records'
 import type { RecordsFieldSetting } from '../../../utils/field-kinds'
 import type { RecordsUser } from '../../../composables/useRecordsUsers'
 
@@ -20,20 +20,13 @@ const emit = defineEmits<{
   commit: [value: string[] | string | null]
 }>()
 
-const { users, byId, ensureUsers, ensureUserIds, searchUsers, rememberPerson } = useRecordsUsers()
-const { types, ensureTypes } = useRecordsTypes()
+const { users, byId, ensureUsers, searchUsers, rememberPerson } = useRecordsUsers()
+const { ids: selectedIds, people: selectedUsers, peopleType } = useRecordsFieldPeople(() => props.field, () => props.modelValue)
 const toast = useToast()
-const recordsTypePath = useRecordsTypePath()
 
 const searchTerm = ref('')
 const results = ref<RecordsUser[]>([])
 const creating = ref(false)
-
-// The people records' type (contacts) this field can name, as the caller sees it.
-const peopleType = computed(() => {
-  const key = props.field.peopleType
-  return key ? types.value.find(t => t.key === key && t.canRead) ?? null : null
-})
 
 onMounted(async () => {
   try {
@@ -42,7 +35,6 @@ onMounted(async () => {
   } catch {
     // An empty picker communicates the failure; commits validate server-side.
   }
-  if (props.field.peopleType) ensureTypes().catch(() => {})
 })
 
 let timer: ReturnType<typeof setTimeout> | null = null
@@ -59,14 +51,6 @@ watch(searchTerm, (q) => {
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
 })
-
-const selectedIds = computed<string[]>(() => {
-  if (Array.isArray(props.modelValue)) return props.modelValue.map(String)
-  if (typeof props.modelValue === 'string' && props.modelValue !== '') return [props.modelValue]
-  return []
-})
-
-watch(selectedIds, ids => ensureUserIds(ids).catch(() => {}), { immediate: true })
 
 // The item that creates a people record from the search term.
 const CREATE = '__create_person__'
@@ -118,14 +102,6 @@ const items = computed<UserItem[]>(() => {
 // Single optional fields get a leading "—" item that commits null.
 const singleItems = computed<SingleUserItem[]>(() =>
   props.field.required ? items.value : [{ label: '—', value: null }, ...items.value]
-)
-
-const selectedUsers = computed(() =>
-  selectedIds.value.map((id) => {
-    const person = byId.value.get(id) ?? { id, name: isRecordsPersonRef(id) ? 'Contact' : id, email: '', avatarUrl: null }
-    const url = person.canOpen && peopleType.value ? recordsTypePath(peopleType.value.key, recordsPersonRefId(id)) : null
-    return { ...person, url }
-  })
 )
 
 // Picked people records found by search are kept by id, so their chips stay
@@ -192,36 +168,13 @@ async function onSingle(value: string | null | undefined) {
     v-if="field.multiple"
     class="flex flex-wrap items-center gap-1.5 min-h-8"
   >
-    <UBadge
+    <RecordsPersonChip
       v-for="user in selectedUsers"
       :key="user.id"
-      color="neutral"
-      variant="subtle"
-    >
-      <UAvatar
-        v-bind="recordsPersonAvatarProps(user.id, user)"
-        size="3xs"
-      />
-      <NuxtLink
-        v-if="user.url"
-        :to="user.url"
-        class="hover:underline"
-      >{{ user.name }}</NuxtLink>
-      <template v-else>
-        {{ user.name }}
-      </template>
-      <button
-        type="button"
-        :aria-label="`Remove ${user.name}`"
-        class="-me-0.5 rounded-sm text-(--ui-text-dimmed) hover:text-(--ui-text)"
-        @click="remove(user.id)"
-      >
-        <UIcon
-          name="i-lucide-x"
-          class="size-3.5 block"
-        />
-      </button>
-    </UBadge>
+      :person="user"
+      removable
+      @remove="remove(user.id)"
+    />
     <USelectMenu
       v-model:search-term="searchTerm"
       :model-value="selectedIds"
