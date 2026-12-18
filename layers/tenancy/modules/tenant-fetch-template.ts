@@ -1,7 +1,8 @@
 import { defineNuxtModule, useLogger } from '@nuxt/kit'
 
-// Nuxt auto-imports `$fetch` from a generated `fetch.mjs` template that
-// creates the ofetch instance and exports it as a static binding, so
+// Nuxt auto-imports `$fetch` from a generated template (`fetch.client.mjs`
+// from Nuxt 4.7, `fetch.mjs` before) that creates the ofetch instance and
+// exports it as a static binding, so
 // replacing `globalThis.$fetch` at runtime never reaches component code.
 // This module rewrites that template so the instance itself injects
 // `X-Active-Org` on relative `/api/*` requests. The slug is parsed from the
@@ -46,9 +47,10 @@ export default defineNuxtModule({
   meta: { name: 'tenancy/fetch-template' },
   setup(_, nuxt) {
     nuxt.hook('app:templates', (app) => {
-      const index = app.templates.findIndex(t => t.filename === 'fetch.mjs')
+      const client = app.templates.findIndex(t => t.filename === 'fetch.client.mjs')
+      const index = client === -1 ? app.templates.findIndex(t => t.filename === 'fetch.mjs') : client
       if (index === -1) {
-        useLogger('tenancy').warn('Nuxt `fetch.mjs` template not found; `$fetch` will not inject X-Active-Org.')
+        useLogger('tenancy').warn('Nuxt `$fetch` template not found; `$fetch` will not inject X-Active-Org.')
         return
       }
       app.templates[index] = { ...app.templates[index], getContents: () => FETCH_TEMPLATE }
