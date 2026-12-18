@@ -1,0 +1,29 @@
+# Creates @nuxtinator/<id>@<version> for each layer whose version a push to
+# master changed, so a release can be a merged version bump.
+name: Tag layer releases
+
+on:
+  push:
+    branches: [master]
+    paths: ['layers/**/package.json']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tag-releases
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - name: Tag changed layer versions
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bun run scripts/tag-releases.ts "${{ github.event.before }}" "${{ github.sha }}"

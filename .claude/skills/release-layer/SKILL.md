@@ -41,6 +41,8 @@ Cut a version release for a single nuxtinator layer. A "release" = bump the laye
    ```
    This bumps the `version` field, makes a path-scoped commit of just that change, tags `@nuxtinator/<id>@<version>`, and pushes the commit + tag. Drop `--push` only if the user asked to keep it local — then tell them the `git push --follow-tags` command to publish later.
 
+   **Where tags can't be pushed** (a Claude Code cloud session: its git proxy accepts only its own branch): run `bun run release <layer> <version> --no-tag` on that branch instead, push it, and open a PR. The commit is the version bump alone. When the PR merges, the tag-releases workflow (`.github/workflows/tag-releases.yml`) creates the tag on master, after the same requirements check. Report the PR; the tag appears when it merges.
+
 5. **Verify and report.**
    - `git ls-remote --tags origin '@nuxtinator/<id>@<version>'` confirms it's on the remote.
    - Report: the tag created, the commit it points at, and that it's pushed. Note that consumers on `latest` will pick it up on their next `layers:update`, and consumers on `^<major>` get it if it's in range (a new **major** is held for them, not auto-taken).
