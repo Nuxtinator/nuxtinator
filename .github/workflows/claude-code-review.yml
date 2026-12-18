@@ -1,0 +1,111 @@
+name: Claude Code Review
+
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+
+jobs:
+  claude-review:
+    # Only trusted contributors; pull_request_target runs with this repo's secrets, fork PRs included.
+    if: |
+      github.event.pull_request.author_association == 'OWNER' ||
+      github.event.pull_request.author_association == 'MEMBER' ||
+      github.event.pull_request.author_association == 'COLLABORATOR' ||
+      github.event.pull_request.author_association == 'CONTRIBUTOR'
+
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      id-token: write
+
+    steps:
+      # Checks out the base branch, so a PR cannot change the CLAUDE.md or .claude/ settings the review runs with.
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Run Claude Code Review
+        id: claude-review
+        uses: anthropics/claude-code-action@v1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_non_write_users: ${{ vars.CLAUDE_REVIEW_USERS }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            ## Before reviewing
+
+            1. Run `gh pr diff ${{ github.event.pull_request.number }}` to get the full diff.
+            2. Run `gh pr view ${{ github.event.pull_request.number }} --comments` to read existing comments. Do NOT repeat issues that have already been raised.
+            3. The checkout is the base branch, not the PR. For each changed file, read the surrounding code in the checkout to understand how the change fits; for files the PR adds, use `gh api repos/${{ github.repository }}/contents/<path>?ref=${{ github.event.pull_request.head.sha }}` (the content is base64).
+            4. Use grep/glob to trace callers, imports, and dependencies of changed functions to verify nothing is broken.
+            5. Read CLAUDE.md, and documentation/layers.md, documentation/tenancy.md or documentation/database-roles.md when the PR touches what they cover.
+
+            ## What to check
+
+            ### Correctness
+            - Logic errors, off-by-one mistakes, missing edge cases
+            - Null/undefined handling
+            - Broken callers: if a function signature, return type, or API response shape changed, check that every call site is updated, in every layer (core utilities are imported by every app layer through `#core/...`)
+            - Code that works in only one tenancy mode: the `#tenant` / `#tenant/server` kernels differ between single mode (core) and multi mode (tenancy), and a change must hold in both
+            - Dead code left behind (unused imports, unreachable branches, orphaned functions)
+
+            ### Security
+            - SQL injection (raw `sql` fragments in Kysely), XSS (`v-html`, unescaped email template values), command injection
+            - Authentication/authorization bypasses: server routes without `defineTenantHandler` / `withOrgPermission` / `withUserPermission` / `requireOperatorAdmin`, routes that trust ids from the client
+            - OAuth bearer tokens: routes that should refuse tokens but don't use `sessionOnly`, permission checks that read the user's roles instead of `ctx.perms`
+            - Cross-origin writes: `registerCrossOriginWrite` on a route that acts on the session cookie alone
+            - Team-limited content: by-id routes without `assertTeamAccess`, lists without `teamVisible`
+            - Exposed secrets or credentials; unsafe user input handling
+
+            ### Tenancy and RLS
+            - `adminDb` / `#tenant/admin-db` imported outside layers/tenancy
+            - Org data read or written outside a tenant transaction, or a GUC set outside the handler's transaction
+            - RLS policies other than `org_id = current org` (no `OR visibility = 'public'`); personal-app tables keyed on anything but `app.current_user`
+            - A new org-scoped table without its `_T<NNN>_` tenancy migration, or a personal-app table with one
+
+            ### Database and migrations
+            - A committed migration edited, renamed, renumbered or deleted (committed migrations are immutable; every change goes in a new migration)
+            - Migration names that aren't globally unique or don't follow `<appId>_NNN_<description>.ts` / `<appId>_T<NNN>_<description>.ts`, or that sort before a migration whose table they use
+            - Destructive migrations (DROP, column removal) that could lose data
+            - Defaults or display labels persisted in the DB (the DB stores only explicit overrides; defaults and labels live in code or i18n), and settings merged by hand instead of through `defineSettings`
+            - Query performance: missing indexes, N+1 queries
+            - Transaction safety under concurrency; `sendMail` called inside a transaction (use `enqueueMail`)
+
+            ### Layers and breaking changes
+            - Layer package.json rules: cross-layer deps as `"*"` in `optionalDependencies` (never `workspace:*`), framework singletons in `peerDependencies`, no `main` field, `nuxtinator.requires` updated when a layer starts needing a newer version of another
+            - Removed or renamed exports, registry functions, permissions or API shapes that other layers or consumer hosts depend on
+            - Permissions added at runtime (`registerPermissions`) without the matching `declare module '#permissions'` entry, or the reverse
+            - App-layer pages written with `/@:orgSlug` prefixes; paths, tables, permissions or components not prefixed with the app id
+
+            ### Project patterns
+            - UI that goes against layers/core/DESIGN.md
+            - Mail sent through a direct transport instead of the mail kernel
+            - Nuxt UI `USelect` / `USelectMenu` items must not include an option with `value: ''`
+            - Comments that narrate the change (what it used to do, "added", "now") instead of describing the code as it is
+
+            ## Severity: only report High and Medium
+
+            **High**: Will cause bugs, data loss, security vulnerabilities, cross-org data leaks, or broken functionality.
+            **Medium**: May cause problems under certain conditions, hurt maintainability, or deviate from established patterns.
+
+            Skip nitpicks, style issues, and low-severity items entirely.
+
+            ## Rules
+            - Do NOT suggest changes beyond what the PR is trying to do. Review the changes; don't expand scope.
+            - Do NOT flag things that are intentionally removed or refactored as "missing". Understand the intent.
+            - Be specific. Reference `file_path:line_number`. Explain what the issue is and what would trigger it.
+            - Read surrounding code before flagging; the answer may already be handled nearby.
+
+            ## Output
+
+            Group findings by severity (High, then Medium). End with a one-sentence summary of whether the PR looks ready to merge.
+
+            Use `gh pr comment` with your Bash tool to leave your review as a comment on the PR.
+
+          claude_args: '--allowed-tools "Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh api:*)"'
