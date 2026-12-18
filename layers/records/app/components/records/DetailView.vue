@@ -85,6 +85,18 @@ watch([typeKey, orgKey], async ([key, org]) => {
 
 const { record, pending, error, refresh, patchFields } = useRecordsRecord(typeKey, recordId)
 const shareConfirm = useRecordsShareConfirm()
+
+// Who made the record, for the footer; records the system made have no creator.
+const { byId: usersById, ensureUserIds } = useRecordsUsers()
+const creator = computed(() => {
+  const id = record.value?.createdBy
+  const user = id ? usersById.value.get(id) : undefined
+  return id && user ? { id, name: user.name, avatarUrl: user.avatarUrl } : null
+})
+watch(() => record.value?.createdBy, (id) => {
+  if (id) ensureUserIds([id])
+}, { immediate: true })
+
 if (!props.embedded) useHead({ title: () => record.value?.name || undefined })
 
 // The back link goes wherever the user came from (a meeting the task was
@@ -484,11 +496,21 @@ async function removeRecord() {
             />
 
             <p
-              class="text-xs text-(--ui-text-muted)"
-              :class="timelineFirst ? 'hidden lg:block' : ''"
+              class="flex-wrap items-center gap-x-1 text-xs text-(--ui-text-muted)"
+              :class="timelineFirst ? 'hidden lg:flex' : 'flex'"
             >
-              Created <RelativeTime :value="record.createdAt" />
-              · Updated <RelativeTime :value="record.updatedAt" />
+              <span>Created</span>
+              <template v-if="creator">
+                <span>by</span>
+                <UAvatar
+                  v-bind="recordsPersonAvatarProps(creator.id, creator)"
+                  size="3xs"
+                />
+                <span>{{ creator.name }}</span>
+              </template>
+              <RelativeTime :value="record.createdAt" />
+              <span>· Updated</span>
+              <RelativeTime :value="record.updatedAt" />
             </p>
           </div>
         </div>
