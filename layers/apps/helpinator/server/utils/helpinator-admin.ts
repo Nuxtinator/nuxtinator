@@ -89,6 +89,11 @@ export interface HelpinatorConversationFilter {
   widgetId?: string
   handedOff?: boolean
   hasEmail?: boolean
+  // Last activity on or after `since` and before `until`.
+  since?: Date
+  until?: Date
+  // Case-insensitive match on any message's text.
+  search?: string
   limit: number
   offset: number
 }
@@ -99,6 +104,15 @@ function filteredConversations(tx: Tx, f: Omit<HelpinatorConversationFilter, 'li
   if (f.handedOff === true) q = q.where('c.inbox_conversation_id', 'is not', null)
   if (f.handedOff === false) q = q.where('c.inbox_conversation_id', 'is', null)
   if (f.hasEmail === true) q = q.where('c.visitor_email', 'is not', null)
+  if (f.since) q = q.where('c.last_message_at', '>=', f.since)
+  if (f.until) q = q.where('c.last_message_at', '<', f.until)
+  if (f.search) {
+    const pattern = `%${f.search.replace(/[\\%_]/g, m => `\\${m}`)}%`
+    q = q.where(sql<boolean>`exists (
+      select 1 from helpinator_messages m
+      where m.conversation_id = c.id and m.content ilike ${pattern}
+    )`)
+  }
   return q
 }
 

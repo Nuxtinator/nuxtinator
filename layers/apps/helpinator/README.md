@@ -145,6 +145,22 @@ user-message | bot-message | composer | send | form | banner)`.
 
 Default grants: `admin` gets both, `member` gets neither.
 
+## MCP tools
+
+When the host also loads the MCP layer, the helpinator registers read-only
+tools for AI clients to review the conversation log (all with
+`appId: 'helpinator'`, scope `helpinator.access` and an optional `org` slug):
+
+| Tool | Returns |
+|---|---|
+| `helpinator_list_widgets` | each widget's id and name |
+| `helpinator_list_conversations` | conversations, newest first; filters: widget, date range, handed off, left an email, text in any message |
+| `helpinator_read_conversation` | the transcript, with each reply's searches, search hits and pages read |
+
+Each conversation carries a link to its page in the log. Visitor and bot text
+is wrapped in `<untrusted_chat nonce="…">` markers with a fresh nonce per
+response.
+
 ## Widget bundle
 
 The source lives in [embeddables/helpinator-widget](embeddables/helpinator-widget/).
