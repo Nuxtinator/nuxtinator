@@ -182,9 +182,9 @@ function editorProps(edit: { field: RecordsFieldSetting, value: unknown }) {
             >
               <template v-if="isEmptyUser(value)">
                 <span
-                  class="inline-flex size-5 items-center justify-center rounded-full border border-dotted border-(--ui-text-dimmed) text-[10px] font-medium text-(--ui-text-dimmed)"
+                  class="inline-flex size-5 rounded-full border border-dotted border-(--ui-text-dimmed)"
                   aria-hidden="true"
-                >A</span>
+                />
                 <span class="sr-only">Add {{ value.label }}</span>
               </template>
               <span
