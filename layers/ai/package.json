@@ -8,7 +8,7 @@
     ".": "./nuxt.config.ts"
   },
   "dependencies": {
-    "tinfoil": "^1.2.1"
+    "tinfoil": "^2.1.0"
   },
   "optionalDependencies": {
     "@nuxtinator/core": "*"

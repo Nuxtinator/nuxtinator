@@ -52,7 +52,7 @@ export default defineNuxtConfig({
   // .nitro/ with a @noble/hashes 1.x that can't resolve its own self-import.
   nitro: {
     externals: {
-      inline: ['tinfoil', 'ehbp', '@tinfoilsh/verifier', 'hpke', '@panva/hpke-noble', '@noble/hashes', '@noble/curves', '@noble/post-quantum',
+      inline: ['tinfoil', 'ehbp', '@tinfoilsh/verifier', 'hpke', '@panva/hpke-noble', '@noble/hashes', '@noble/curves', '@noble/ciphers', '@noble/post-quantum',
         '@freedomofpress/crypto-browser', '@freedomofpress/sigstore-browser', '@freedomofpress/tuf-browser']
     }
   },
