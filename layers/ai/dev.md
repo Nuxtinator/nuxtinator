@@ -75,7 +75,7 @@ This is the shared AI backend built for Phase 10a of the inbox plan
   direct prefixes are deliberately not `openai/`/`anthropic/`, which are
   OpenRouter vendor slugs.
 - **Tinfoil.** Requests go
-  through the SDK's attested, body-encrypting `SecureClient.fetch`
+  through the SDK's attested `RouterHTTPClient.fetch` (TLS pinned to the enclave's key)
   ([server/utils/tinfoil-client.ts](server/utils/tinfoil-client.ts)), with the
   org's or host's key per request. The catalog is the JSON Tinfoil's pricing page reads
   (`api.tinfoil.sh/api/config/models`, undocumented) parsed by
