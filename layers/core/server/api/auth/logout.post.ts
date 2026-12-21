@@ -1,4 +1,4 @@
-import { REFRESH_COOKIE, clearSessionCookies, revokeSession, sessionIdOf } from '../../utils/sessions'
+import { REFRESH_COOKIE, clearSessionCookies, revokeSession, revokeSessionByRefreshToken } from '../../utils/sessions'
 import { cookieName } from '../../utils/cookie-names'
 
 // Ends this device's session. The session is found from the access token, or
@@ -10,9 +10,9 @@ export default defineEventHandler(async (event) => {
 
   const body = await readBody(event).catch(() => null) as { refreshToken?: unknown } | null
   const refreshToken = typeof body?.refreshToken === 'string' ? body.refreshToken : getCookie(event, cookieName(REFRESH_COOKIE))
-  const sessionId = user?.sid ?? (refreshToken ? sessionIdOf(refreshToken) : null)
 
-  if (sessionId) await revokeSession(sessionId)
+  if (user?.sid) await revokeSession(user.sid)
+  else if (refreshToken) await revokeSessionByRefreshToken(refreshToken)
   clearSessionCookies(event)
 
   // Log logout if user was authenticated

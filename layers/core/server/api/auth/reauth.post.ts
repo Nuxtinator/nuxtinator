@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Password is incorrect' })
   }
 
-  await markReauthenticated(user.sid)
+  await markReauthenticated(user.sid, event)
   logEvent({ eventType: 'REAUTH', tableName: 'sessions', recordId: user.sid, userId: user.userId, userAgent })
   return { success: true }
 })

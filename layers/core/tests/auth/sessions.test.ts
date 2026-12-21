@@ -16,14 +16,18 @@ function cookieValue(setCookie: string, name: string): string | null {
   return m && m[1] ? m[1] : null
 }
 
-async function browserLogin(email: string, password: string): Promise<string> {
+async function browserLogin(email: string, password: string): Promise<{ refresh: string, cookie: string }> {
   const res = await fetch('/api/auth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email, password })
   })
-  return cookieValue(res.headers.get('set-cookie') || '', 'auth-refresh')!
+  const setCookie = res.headers.get('set-cookie') || ''
+  const refresh = cookieValue(setCookie, 'auth-refresh')!
+  return { refresh, cookie: `auth-token=${cookieValue(setCookie, 'auth-token')}; auth-refresh=${refresh}` }
 }
+
+const JSON_BODY = { 'content-type': 'application/json' }
 
 async function nativeLogin(email: string, password: string) {
   return await $fetch<{ accessToken: string, refreshToken: string, expiresIn: number }>('/api/auth/login', {
@@ -125,7 +129,7 @@ describe('sessions', () => {
 
   it('a browser keeps the same refresh token across repeated refreshes', async () => {
     const user = await createTestUser(sql, { password: 'pw' })
-    const refresh = await browserLogin(user.email, 'pw')
+    const { refresh } = await browserLogin(user.email, 'pw')
 
     for (let i = 0; i < 3; i++) {
       const res = await fetch('/api/auth/me', { headers: { cookie: `auth-refresh=${refresh}` } })
@@ -139,7 +143,7 @@ describe('sessions', () => {
 
   it('a web session accepts its previous refresh token and makes it the current one', async () => {
     const user = await createTestUser(sql, { password: 'pw' })
-    const refresh = await browserLogin(user.email, 'pw')
+    const { refresh } = await browserLogin(user.email, 'pw')
     const hash = createHash('sha256').update(refresh).digest('hex')
     await sql`
       UPDATE sessions
@@ -154,11 +158,55 @@ describe('sessions', () => {
       SELECT refresh_token_hash, previous_refresh_token_hash FROM sessions WHERE user_id = ${user.id}
     `
     expect(rows).toEqual([{ refresh_token_hash: hash, previous_refresh_token_hash: null }])
+
+    const logged = await sql`SELECT 1 FROM activity_logs WHERE event_type = 'SESSION_PREVIOUS_TOKEN_ACCEPTED' AND user_id = ${user.id}`
+    expect(logged.length).toBe(1)
+  })
+
+  it('a web session refuses its previous refresh token a month after it was rotated out', async () => {
+    const user = await createTestUser(sql, { password: 'pw' })
+    const { refresh } = await browserLogin(user.email, 'pw')
+    const hash = createHash('sha256').update(refresh).digest('hex')
+    await sql`
+      UPDATE sessions
+      SET refresh_token_hash = 'never-delivered', previous_refresh_token_hash = ${hash}, rotated_at = now() - interval '31 days'
+      WHERE user_id = ${user.id}
+    `
+
+    const res = await fetch('/api/auth/me', { headers: { cookie: `auth-refresh=${refresh}` } })
+    expect(res.status).toBe(401)
+
+    const rows = await sql<{ refresh_token_hash: string }[]>`SELECT refresh_token_hash FROM sessions WHERE user_id = ${user.id}`
+    expect(rows.map(r => r.refresh_token_hash)).toEqual(['never-delivered'])
+  })
+
+  it.each([
+    ['a password change', (cookie: string) => fetch('/api/profile/password', {
+      method: 'PATCH', headers: { cookie, ...JSON_BODY }, body: JSON.stringify({ current_password: 'pw', new_password: 'another-pw-1' })
+    })],
+    ['signing out the other devices', (cookie: string) => fetch('/api/auth/sessions', { method: 'DELETE', headers: { cookie } })],
+    ['confirming it\'s you', (cookie: string) => fetch('/api/auth/reauth', {
+      method: 'POST', headers: { cookie, ...JSON_BODY }, body: JSON.stringify({ password: 'pw' })
+    })]
+  ])('%s gives the browser a new refresh token and the old one stops working', async (_name, act) => {
+    const user = await createTestUser(sql, { password: 'pw' })
+    const { refresh, cookie } = await browserLogin(user.email, 'pw')
+
+    const res = await act(cookie)
+    expect(res.status).toBe(200)
+    const renewed = cookieValue(res.headers.get('set-cookie') || '', 'auth-refresh')
+    expect(renewed).toBeTruthy()
+    expect(renewed).not.toBe(refresh)
+
+    const copy = await fetch('/api/auth/me', { headers: { cookie: `auth-refresh=${refresh}` } })
+    expect(copy.status).toBe(401)
+    const owner = await fetch('/api/auth/me', { headers: { cookie: `auth-refresh=${renewed}` } })
+    expect(owner.status).toBe(200)
   })
 
   it('a web session refuses a refresh token that was never its own', async () => {
     const user = await createTestUser(sql, { password: 'pw' })
-    const refresh = await browserLogin(user.email, 'pw')
+    const { refresh } = await browserLogin(user.email, 'pw')
     const forged = `${refresh.split('.')[0]}.forged`
 
     const res = await fetch('/api/auth/me', { headers: { cookie: `auth-refresh=${forged}` } })
