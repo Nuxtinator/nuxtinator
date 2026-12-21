@@ -107,6 +107,7 @@ export default defineEventHandler(async (event) => {
 
   // Other devices signed in with the old password are signed out.
   await revokeUserSessions(user.userId, user.sid)
+  await renewRefreshToken(event, user.sid)
 
   // Log successful password change
   logEvent({

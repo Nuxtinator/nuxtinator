@@ -93,7 +93,7 @@ export default defineEventHandler(async (event) => {
       return sendRedirect(event, withQueryParams(flow.redirect || accountPath, { link: 'success' }))
 
     case 'reauthed':
-      if (flow.sessionId) await markReauthenticated(flow.sessionId)
+      if (flow.sessionId) await markReauthenticated(flow.sessionId, event)
       return sendRedirect(event, flow.redirect || accountPath)
 
     case 'signed_in': {
