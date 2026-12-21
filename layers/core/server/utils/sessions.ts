@@ -8,12 +8,13 @@ import { requireAuth, type SessionTokenPayload } from './auth'
 import { cookieName } from './cookie-names'
 import type { SessionClient } from '#core/server/database/schema'
 
-// Sessions: a short-lived access JWT plus a rotating refresh token, one
-// `sessions` row per signed-in device. Browsers get both as httpOnly cookies
-// and are refreshed transparently by the session-refresh plugin; native apps
-// (requests sent with `X-Auth-Client: native`) get them in the response body,
-// send the access token as `Authorization: Bearer`, and call
-// `/api/auth/refresh` themselves.
+// Sessions: a short-lived access JWT plus a refresh token, one `sessions` row
+// per signed-in device. Browsers get both as httpOnly cookies and are refreshed
+// transparently by the session-refresh plugin; their refresh token stays the
+// same for the life of the session. Native apps (requests sent with
+// `X-Auth-Client: native`) get them in the response body, send the access
+// token as `Authorization: Bearer`, and call `/api/auth/refresh` themselves,
+// which rotates their refresh token.
 
 export const ACCESS_COOKIE = 'auth-token'
 export const REFRESH_COOKIE = 'auth-refresh'
@@ -130,10 +131,11 @@ export function nativeTokenFields(event: H3Event, tokens: IssuedTokens) {
   return { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresIn: tokens.expiresIn }
 }
 
-// Exchanges a refresh token for a new access token, rotating the refresh
-// token. Returns null when the token is unknown, expired or revoked. Presenting
-// a rotated-out token after the grace window is treated as theft: the whole
-// session is revoked.
+// Exchanges a refresh token for a new access token. Returns null when the
+// token is unknown, expired or revoked. A web session keeps its refresh token,
+// so a response that never reaches the browser costs nothing. A native
+// session's token is rotated; presenting a rotated-out one after the grace
+// window is treated as theft: the whole session is revoked.
 export async function refreshSession(event: H3Event, refreshToken: string): Promise<IssuedTokens | null> {
   const sessionId = sessionIdFromRefreshToken(refreshToken)
   if (!sessionId) return null
@@ -145,6 +147,7 @@ export async function refreshSession(event: H3Event, refreshToken: string): Prom
     .innerJoin('users', 'users.id', 'sessions.user_id')
     .select([
       'sessions.id as id',
+      'sessions.client as client',
       'sessions.refresh_token_hash as refresh_token_hash',
       'sessions.previous_refresh_token_hash as previous_refresh_token_hash',
       'sessions.rotated_at as rotated_at',
@@ -158,6 +161,24 @@ export async function refreshSession(event: H3Event, refreshToken: string): Prom
 
   if (!row || new Date(row.expires_at).getTime() <= now.getTime()) return null
   const user: SessionUser = { id: row.user_id, email: row.email, display_name: row.display_name }
+
+  if (row.client === 'web') {
+    // The previous hash is accepted too and becomes the current one, for a
+    // browser still holding a token that was rotated out.
+    if (row.refresh_token_hash !== hash && row.previous_refresh_token_hash !== hash) return null
+    const kept = await db
+      .updateTable('sessions')
+      .set({
+        refresh_token_hash: hash,
+        previous_refresh_token_hash: null,
+        last_used_at: now,
+        expires_at: new Date(now.getTime() + REFRESH_TTL_MS)
+      })
+      .where('id', '=', sessionId)
+      .executeTakeFirst()
+    if (Number(kept.numUpdatedRows) === 0) return null
+    return { accessToken: signAccessToken(user, sessionId), refreshToken, expiresIn: ACCESS_TTL_SECONDS }
+  }
 
   if (row.refresh_token_hash === hash) {
     const next = newRefreshToken(sessionId)

@@ -10,7 +10,7 @@ import { cookieName } from '../utils/cookie-names'
 
 // Browsers carry a 15-minute access cookie and a long-lived refresh cookie.
 // When a request arrives with a refresh cookie but no valid access token, the
-// session is rotated here, before any route handler runs, so every handler
+// session is refreshed here, before any route handler runs, so every handler
 // (including other layers' synchronous `getAuthUser` calls) sees a fresh token
 // and the SPA never has to retry. Native clients refresh explicitly via
 // `/api/auth/refresh` and are unaffected.
