@@ -138,7 +138,11 @@ const backLabel = computed(() => {
 
 const { types, ensureTypes, getFields } = useRecordsTypes()
 const fields = ref<RecordsFieldSetting[]>([])
-watch(() => view.value?.recordTypeKey, async (key) => {
+// The views list knows the type before the view itself arrives.
+const { items: listedViews, builtIns: listedBuiltIns } = useViewsList()
+const recordTypeKey = computed(() => view.value?.recordTypeKey
+  ?? [...listedViews.value, ...listedBuiltIns.value].find(v => v.id === viewId.value)?.recordTypeKey)
+watch(recordTypeKey, async (key) => {
   fields.value = []
   if (!key) return
   ensureTypes().catch(() => {
@@ -146,7 +150,7 @@ watch(() => view.value?.recordTypeKey, async (key) => {
   })
   try {
     const res = await getFields(key)
-    if (key === view.value?.recordTypeKey) fields.value = res.fields
+    if (key === recordTypeKey.value) fields.value = res.fields
   } catch {
     // Renderers degrade to name-only cards; the feed still loads.
   }
@@ -161,19 +165,24 @@ const shareConfirm = useRecordsShareConfirm()
 
 // The people this view shows are resolved by id: the shared directory holds
 // one page of the org's members, and a record may reference anyone.
-const { ensureUserIds } = useRecordsUsers()
-watch([records, allFields], ([recs, defs]) => {
+// The directory is asked for along with the view, so the ids left to resolve
+// are only those of people it doesn't list.
+const { ensureUsers, ensureUserIds } = useRecordsUsers()
+const directory = ensureUsers().catch(() => {
+  // Everyone is resolved by id instead.
+})
+watch([records, allFields], async ([recs, defs]) => {
   if (!recs || defs.length === 0) return
   const ids = viewsReferencedUserIds(
     recs.items,
     defs,
     tab.value?.definition.groupField ?? null
   )
-  if (ids.length > 0) {
-    ensureUserIds(ids).catch(() => {
-      // Unresolved ids render as "Unknown user"; the board still works.
-    })
-  }
+  if (ids.length === 0) return
+  await directory
+  ensureUserIds(ids).catch(() => {
+    // Unresolved ids render as "Unknown user"; the board still works.
+  })
 })
 
 const typeInfo = computed(() =>

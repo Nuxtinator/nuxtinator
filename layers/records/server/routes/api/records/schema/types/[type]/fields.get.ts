@@ -20,7 +20,7 @@
 
 import { withOrgContext } from '#tenant/server'
 import { isRecordsLayerFieldKind } from '#records'
-import { closingRulesOf, getRecordTypeFields, getRecordsPeopleType, recordsExtraFilterOps, recordsFieldTakesPeopleRecords, recordsPeopleTypeKey, requireRecordType, type RecordsFieldSetting } from '#records/server'
+import { closingRulesOf, getRecordTypeFields, getRecordsPeopleType, holdRecordsSettings, recordsExtraFilterOps, recordsFieldTakesPeopleRecords, recordsPeopleTypeKey, requireRecordType, type RecordsFieldSetting } from '#records/server'
 
 function filterOpsOf(f: RecordsFieldSetting) {
   const ops = recordsExtraFilterOps(f)
@@ -30,6 +30,7 @@ function filterOpsOf(f: RecordsFieldSetting) {
 export default defineEventHandler(async (event) => {
   const typeKey = getRouterParam(event, 'type')!
   return await withOrgContext(event, async (tx, ctx) => {
+    holdRecordsSettings(tx)
     const type = await requireRecordType(tx, typeKey, ctx)
     const canManage = ctx.perms.has('records.schema.manage')
     const all = await getRecordTypeFields(tx, typeKey)

@@ -8,7 +8,8 @@
 //
 // No cross-request caching: rows are org-scoped by RLS through the caller's
 // tenant transaction, so a cached merge would leak one org's schema into
-// another's requests. Every call re-reads.
+// another's requests. Every call re-reads, unless the transaction holds the
+// rows (held-settings.ts).
 
 import type { Selectable } from 'kysely'
 import { defineSettings, type DbClient } from '#core/server/utils/settings'
@@ -25,9 +26,23 @@ import type {
 } from '#records'
 import { getRegisteredRecordTypes, getRegisteredRecordType, recordsFieldTakesPeopleRecords } from './records-registry'
 import type { RecordsTypeRoleGrants, RecordsTypeTeamGrants } from './records-perms'
+import { heldRecordsSetting, recordsSettingsHeld } from './held-settings'
 
 type RecordTypeRow = Selectable<Database['records_types']>
 type RecordFieldRow = Selectable<Database['records_fields']>
+
+function typeRows(tx: DbClient): Promise<RecordTypeRow[]> {
+  return heldRecordsSetting(tx, 'types', () => tx.selectFrom('records_types').selectAll().execute())
+}
+
+// Held, one read covers every type.
+async function fieldRows(tx: DbClient, typeKey: string): Promise<RecordFieldRow[]> {
+  if (!recordsSettingsHeld(tx)) {
+    return await tx.selectFrom('records_fields').selectAll().where('type_key', '=', typeKey).execute()
+  }
+  const rows = await heldRecordsSetting(tx, 'fields', () => tx.selectFrom('records_fields').selectAll().execute())
+  return rows.filter(r => r.type_key === typeKey)
+}
 
 // --- Record types ----------------------------------------------------------
 
@@ -144,8 +159,7 @@ function dueFieldOf(config: Record<string, unknown> | undefined, fallback: strin
 export const getRecordTypes = defineSettings<RecordTypeManifest, RecordTypeRow, RecordTypeSetting>({
   loadDefaults: () => getRegisteredRecordTypes(),
   loadOverrides: async (tx) => {
-    const rows = await tx.selectFrom('records_types').selectAll().execute()
-    return new Map(rows.map(r => [r.type_key, r]))
+    return new Map((await typeRows(tx)).map(r => [r.type_key, r]))
   },
   keyOf: m => m.key,
   merge: (manifest, row) => {
@@ -475,12 +489,7 @@ export async function getRecordTypeFields(tx: DbClient, typeKey: string): Promis
     loadDefaults: () => Object.entries(recordTypeCodeFields(getRegisteredRecordType(typeKey)))
       .map(([key, def]) => ({ key, def })),
     loadOverrides: async (tx) => {
-      const rows = await tx
-        .selectFrom('records_fields')
-        .selectAll()
-        .where('type_key', '=', typeKey)
-        .execute()
-      return new Map(rows.map(r => [r.field_key, r]))
+      return new Map((await fieldRows(tx, typeKey)).map(r => [r.field_key, r]))
     },
     keyOf: d => d.key,
     merge: (d, row) => (d ? mergeManifestField(d.key, d.def, row) : mergeOrphanField(row!)),
@@ -491,7 +500,7 @@ export async function getRecordTypeFields(tx: DbClient, typeKey: string): Promis
     if (f.peopleRecords && !recordsFieldTakesPeopleRecords(typeKey, f.key)) f.peopleRecords = false
   }
   // Repeat and reminder count from the due date: they exist on no other type.
-  const row = await tx.selectFrom('records_types').select('config').where('type_key', '=', typeKey).executeTakeFirst()
+  const row = (await typeRows(tx)).find(r => r.type_key === typeKey)
   const dueKey = dueFieldOf(row?.config, getRegisteredRecordType(typeKey)?.dueField)
   const due = dueKey ? fields.find(f => f.key === dueKey && !f.orphan && (f.kind === 'date' || f.kind === 'datetime')) : undefined
   if (due) due.due = true

@@ -7,13 +7,13 @@
 
 import type { Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
-import { isAppEnabledForCurrentOrg, type TenantContext } from '#tenant/server'
+import type { TenantContext } from '#tenant/server'
 import { recordsPersonRef } from '#records'
 import { getRecordType, getRecordTypeFields, recordsStatusDefault } from './definition-settings'
 import { closingRulesOf, isClosedStatus } from './closing'
 import { recordsDueField } from './due-date'
 import { getRecordsPeopleType } from './records-registry'
-import { requireRecordType, recordsVisibilityScope, visibilityPredicate, visibleRecordIds } from './list-records'
+import { recordsAppEnabled, requireRecordType, recordsVisibilityScope, visibilityPredicate, visibleRecordIds } from './list-records'
 import { resolveTypePermission } from './type-permissions'
 
 type Tx = Transaction<Database>
@@ -35,7 +35,7 @@ export async function recordsPeopleTypeKey(tx: Tx): Promise<string | null> {
   if (!key) return null
   const type = await getRecordType(tx, key)
   if (!type || type.orphan) return null
-  if (!(await isAppEnabledForCurrentOrg(tx, type.manifest?.app ?? 'records'))) return null
+  if (!(await recordsAppEnabled(tx, type.manifest?.app ?? 'records'))) return null
   return key
 }
 

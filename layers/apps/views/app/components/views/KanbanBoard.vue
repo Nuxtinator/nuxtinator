@@ -97,6 +97,30 @@ const columns = useViewsColumns(() => ({
   columnOrder: props.columnOrder
 }))
 
+// Drawing every card at once holds up the first paint on a big board: the
+// top of each column is drawn first, then the rest in growing steps.
+const DRAWN_ROWS = 6
+const drawnRows = ref(DRAWN_ROWS)
+const longestColumn = computed(() => Math.max(0, ...columns.value.map(c => c.cards.length)))
+let drawTimer: ReturnType<typeof setTimeout> | undefined
+// The timeout lets the rows just drawn reach the screen.
+function drawRest() {
+  drawTimer = setTimeout(() => {
+    if (drawnRows.value >= longestColumn.value) {
+      drawnRows.value = Infinity
+      return
+    }
+    drawnRows.value *= 2
+    drawRest()
+  })
+}
+watch([() => props.view.tabId, () => longestColumn.value > 0], ([, hasCards]) => {
+  clearTimeout(drawTimer)
+  drawnRows.value = DRAWN_ROWS
+  if (hasCards) drawRest()
+}, { immediate: true })
+onBeforeUnmount(() => clearTimeout(drawTimer))
+
 // The dragged card's id, shared with every column so each can place its drop
 // placeholder — dataTransfer contents are unreadable during dragover.
 const draggingId = ref<string | null>(null)
@@ -261,6 +285,7 @@ const columnModalOpen = computed({
       :dragging-id="draggingId"
       :dragging-column-key="draggingColumnKey"
       :mine="mine"
+      :drawn-rows="drawnRows"
       @open="emit('open', $event)"
       @drop="onDrop(column.key, $event)"
       @dragstart="onDragStart"
