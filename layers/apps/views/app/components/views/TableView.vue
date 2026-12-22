@@ -5,7 +5,8 @@
 // attaches for the chosen keys, or from the view's own field values, so any
 // field of the type or the view can be a column.
 // Headers toggle the sort for the fields the list engine can order on. A row
-// that matches one of the tab's color rules is tinted in its color.
+// that matches one of the tab's color rules is tinted in its color. The #
+// column numbers the rows in the order shown, on from the page before.
 import type { RecordsFieldSetting } from '#records/client'
 import type { ViewsBoardItem, ViewsTabView, ViewRecords } from '../../utils/views-types'
 
@@ -21,6 +22,13 @@ const props = defineProps<{
 }>()
 
 const page = defineModel<number>('page', { default: 1 })
+
+// The page the rows on screen belong to: `page` changes before its rows arrive.
+const shownPage = ref(page.value)
+watch(() => props.records, () => {
+  shownPage.value = page.value
+})
+const rowOffset = computed(() => (shownPage.value - 1) * props.pageSize)
 
 const emit = defineEmits<{
   toggleSort: [field: string]
@@ -127,6 +135,10 @@ function submitQuickAdd() {
       <table class="w-full text-sm">
         <thead class="sticky top-0 z-10 bg-(--ui-bg) shadow-[inset_0_-1px_0_var(--ui-border)]">
           <tr class="border-b border-(--ui-border) text-left">
+            <th class="w-px py-2 pl-3 pr-1 text-right text-xs font-normal text-(--ui-text-dimmed)">
+              <span aria-hidden="true">#</span>
+              <span class="sr-only">Row</span>
+            </th>
             <th class="px-3 py-2 font-medium">
               <button
                 type="button"
@@ -163,7 +175,7 @@ function submitQuickAdd() {
         </thead>
         <tbody class="divide-y divide-(--ui-border)">
           <tr
-            v-for="item in records.items"
+            v-for="(item, index) in records.items"
             :key="item.id"
             class="cursor-pointer"
             :class="[
@@ -172,6 +184,9 @@ function submitQuickAdd() {
             ]"
             @click="emit('open', item.id)"
           >
+            <td class="py-2 pl-3 pr-1 text-right text-xs tabular-nums text-(--ui-text-dimmed)">
+              {{ rowOffset + index + 1 }}
+            </td>
             <td class="px-3 py-2 font-medium">
               {{ item.name }}
             </td>
@@ -185,7 +200,7 @@ function submitQuickAdd() {
           </tr>
           <tr v-if="records.items.length === 0 && !pending">
             <td
-              :colspan="columns.length + 1"
+              :colspan="columns.length + 2"
               class="px-3 py-8 text-center text-(--ui-text-muted)"
             >
               No records match this view.

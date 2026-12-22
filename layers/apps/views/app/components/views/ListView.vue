@@ -232,9 +232,10 @@ function submitQuickAdd(section: string) {
 
       <template v-if="!collapsed.has(section.key)">
         <ViewsListRow
-          v-for="item in section.cards"
+          v-for="(item, index) in section.cards"
           :key="`${section.key}:${item.id}`"
           :item="item"
+          :number="index + 1"
           :fields="fields"
           :card-fields="records.card.fields"
           :card-connections="records.card.connections"
@@ -250,13 +251,16 @@ function submitQuickAdd(section: string) {
 
         <form
           v-if="canCreate"
-          class="flex items-center gap-2 px-3 py-1.5 border-b border-(--ui-border)"
+          class="flex items-center gap-3 px-3 py-1.5 border-b border-(--ui-border)"
           @submit.prevent="submitQuickAdd(section.key)"
         >
-          <UIcon
-            name="i-lucide-plus"
-            class="size-4 text-(--ui-text-dimmed)"
-          />
+          <!-- As wide as the rows' numbers, so the input lines up with the rows. -->
+          <span class="flex min-w-6 shrink-0 justify-end">
+            <UIcon
+              name="i-lucide-plus"
+              class="size-4 text-(--ui-text-dimmed)"
+            />
+          </span>
           <input
             v-model="drafts[section.key]"
             type="text"
