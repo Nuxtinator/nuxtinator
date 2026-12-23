@@ -18,6 +18,7 @@ import {
   getRecordTypeFields,
   hydrateRecords,
   listRecords,
+  matchingRecordIds,
   parseRecordsFilterGroup,
   readRecordsPeopleValues,
   recordsAccessGrantingKeys,
@@ -146,6 +147,7 @@ async function attachCardFieldValues(
   tx: Tx,
   ctx: TenantContext,
   view: ViewRow,
+  tab: ViewTabRow,
   layout: ViewsCardLayout,
   items: ViewsBoardItem[]
 ): Promise<void> {
@@ -155,11 +157,18 @@ async function attachCardFieldValues(
   const defs = await getRecordTypeFields(tx, view.record_type_key)
   const shown = defs.filter(d => chosen.includes(d.key) && !d.orphan)
   await attachConnectionProgress(tx, ctx, view, shown, layout, items)
+  // A count or progress is all a card shows of a connection, unless it's set
+  // from the card. Tables always list the names.
+  const totalsOnly = (d: RecordsFieldSetting) => tab.layout !== 'table' && d.kind === 'connection'
+    && (layout.connections[d.key] === 'count' || layout.connections[d.key] === 'progress')
+    && !layout.showEmpty?.includes(d.key)
   // Refs are stored on the row but shown by their source's label.
-  const keys = shown.filter(d => SIDE_TABLE_STORAGES.has(d.storage) || d.kind === 'ref').map(d => d.key)
+  const keys = shown
+    .filter(d => (SIDE_TABLE_STORAGES.has(d.storage) || d.kind === 'ref') && !totalsOnly(d))
+    .map(d => d.key)
   if (keys.length === 0) return
 
-  const hydrated = await hydrateRecords(tx, ctx, view.record_type_key, items)
+  const hydrated = await hydrateRecords(tx, ctx, view.record_type_key, items, { keys })
   const byId = new Map(hydrated.map(h => [h.id, h.fields]))
   const connectionKeys = new Set(shown.filter(d => d.kind === 'connection').map(d => d.key))
   for (const item of items) {
@@ -342,13 +351,7 @@ async function attachCardColors(
     } catch {
       continue
     }
-    const { items: matched } = await listRecords(tx, ctx, view.record_type_key, {
-      ids: rest,
-      where: [rule.filter],
-      virtualFields,
-      limit: rest.length
-    }, { maxLimit: rest.length })
-    const hit = new Set(matched.map(m => m.id))
+    const hit = await matchingRecordIds(tx, ctx, view.record_type_key, { ids: rest, where: [rule.filter], virtualFields })
     for (const id of hit) byId.get(id)!.color = rule.color
     rest = rest.filter(id => !hit.has(id))
   }
@@ -358,6 +361,20 @@ async function attachViewValues(tx: Tx, view: ViewRow, items: ViewsBoardItem[]):
   if (viewFieldsOf(view).length === 0 || items.length === 0) return
   const values = await readViewValues(tx, view, items.map(i => i.id))
   for (const item of items) item.viewValues = values.get(item.id) ?? {}
+}
+
+// Descriptions and other long text can outweigh the rest of a feed, so rows
+// carry only the ones the tab shows.
+const LONG_TEXT_KINDS = new Set(['textarea', 'rich_text'])
+
+async function dropUnshownText(tx: Tx, view: ViewRow, card: ViewsCardLayout, items: ViewsBoardItem[]): Promise<void> {
+  const unshown = new Set((await getRecordTypeFields(tx, view.record_type_key))
+    .filter(d => LONG_TEXT_KINDS.has(d.kind) && !card.fields.includes(d.key))
+    .map(d => d.key))
+  if (unshown.size === 0) return
+  for (const item of items) {
+    item.data = Object.fromEntries(Object.entries(item.data as Record<string, unknown>).filter(([key]) => !unshown.has(key)))
+  }
 }
 
 // List rows carry the record's snake_case columns; the feed serves the same
@@ -570,10 +587,11 @@ export async function getViewRecords(
       offset: overlay.offset
     })
     const items = withTimestamps(page.items)
-    await attachCardFieldValues(tx, ctx, view, card, items)
+    await attachCardFieldValues(tx, ctx, view, tab, card, items)
     await attachViewValues(tx, view, items)
     await markOwnCards(tx, view, items)
     await attachCardColors(tx, ctx, view, tab, items)
+    await dropUnshownText(tx, view, card, items)
     return { items, total: page.total, truncated: false, placements: [], card }
   }
 
@@ -609,11 +627,12 @@ export async function getViewRecords(
     for (const item of items) item.groupValues = values.get(item.id) ?? []
     if (groupFieldDef.kind === 'connection') groupColumns = await connectionColumns(tx, ctx, groupFieldDef)
   }
-  await attachCardFieldValues(tx, ctx, view, card, items)
+  await attachCardFieldValues(tx, ctx, view, tab, card, items)
   await attachViewValues(tx, view, items)
   await markOwnCards(tx, view, items)
   await attachCardColors(tx, ctx, view, tab, items)
   const mine = await attachMine(tx, ctx, view, items)
+  await dropUnshownText(tx, view, card, items)
 
   return { items, total, truncated: offset + items.length < total, placements, groupColumns, card, ...(mine ? { mine: true as const } : {}) }
 }
@@ -686,6 +705,7 @@ async function getCalendarRecords(
   await attachViewValues(tx, view, all)
   await markOwnCards(tx, view, all)
   await attachCardColors(tx, ctx, view, tab, all)
+  await dropUnshownText(tx, view, card, all)
   return { items, total, truncated: items.length < total, placements: [], card, unscheduled }
 }
 

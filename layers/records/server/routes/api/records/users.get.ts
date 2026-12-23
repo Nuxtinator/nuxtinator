@@ -18,6 +18,7 @@
 import { z } from 'zod'
 import { withOrgContext } from '#tenant/server'
 import { isRecordsPersonRef, recordsPersonRefId } from '#records'
+import { holdRecordsSettings } from '../../../utils/held-settings'
 import { requireAnyRecordTypeRead } from '../../../utils/list-records'
 import { recordsPeopleRecordsNamed, searchRecordsPeople } from '../../../utils/people-refs'
 
@@ -34,6 +35,7 @@ const uuid = z.string().uuid()
 
 export default defineEventHandler(async (event) => {
   return await withOrgContext(event, async (tx, ctx) => {
+    holdRecordsSettings(tx)
     await requireAnyRecordTypeRead(tx, ctx)
     const parsed = Query.safeParse(getQuery(event))
     if (!parsed.success) {

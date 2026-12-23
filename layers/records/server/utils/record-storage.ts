@@ -96,21 +96,24 @@ function pushUnique(list: string[], value: string): void {
   if (!list.includes(value)) list.push(value)
 }
 
+/** `keys` limits `fields`, and the reads behind them, to those field keys. */
 export async function hydrateRecords(
   tx: Tx,
   ctx: TenantContext,
   typeKey: string,
-  rows: RecordRow[]
+  rows: RecordRow[],
+  { keys }: { keys?: string[] } = {}
 ): Promise<RecordsHydratedRecord[]> {
   if (rows.length === 0) return []
 
   // Stale orphan rows describe nothing readable; real fields only.
-  const defs = (await getRecordTypeFields(tx, typeKey)).filter(d => !d.orphan)
+  const all = (await getRecordTypeFields(tx, typeKey)).filter(d => !d.orphan)
+  const defs = keys ? all.filter(d => keys.includes(d.key)) : all
   const defsByKey = new Map(defs.map(d => [d.key, d]))
   const ids = rows.map(r => r.id)
 
   // Records saved before their type had a status read as its default.
-  const statusDefault = recordsStatusDefault(defs)
+  const statusDefault = recordsStatusDefault(all)
   const out = new Map<string, RecordsHydratedRecord>()
   for (const row of rows) {
     const status = row.status ?? statusDefault

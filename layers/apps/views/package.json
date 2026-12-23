@@ -25,7 +25,7 @@
   "nuxtinator": {
     "requires": {
       "@nuxtinator/core": ">=4.4.0",
-      "@nuxtinator/records": ">=0.23.0"
+      "@nuxtinator/records": ">=0.27.0"
     }
   }
 }

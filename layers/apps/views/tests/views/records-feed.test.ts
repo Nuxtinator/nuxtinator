@@ -1,7 +1,7 @@
 // The records feed's filter layering: the view's base filter applies on
 // every tab, each tab's own filter narrows it, a text search narrows for this
-// request only, and the grouping-field-missing marker fires when a tab points
-// at a deleted field.
+// request only, the grouping-field-missing marker fires when a tab points at a
+// deleted field, and rows carry only what the tab shows.
 import { describe, it, expect, afterEach } from 'vitest'
 import { $fetch, url as nuxtUrl } from '@nuxt/test-utils/e2e'
 import {
@@ -32,7 +32,58 @@ async function createContact(opts: Opts, fields: Record<string, unknown>): Promi
   })
 }
 
+async function createTask(opts: Opts, fields: Record<string, unknown>): Promise<{ id: string }> {
+  return await $fetch<{ id: string }>('/api/records/entries/task', { method: 'POST', body: { fields }, ...opts })
+}
+
 describe('records feed', () => {
+  it('leaves out long text the tab doesn\'t show, and the names behind a progress count', async () => {
+    const { org, auth } = await createViewsOrgWith(sql, ['member'])
+    const opts = withOrgHeader(auth, org.slug)
+    const parent = await createTask(opts, { name: 'test-views Parent', description: 'A long story', due_date: '2099-01-01' })
+    await createTask(opts, { name: 'test-views Child', parent: [parent.id] })
+    type Item = { id: string, data: Record<string, unknown>, fields?: Record<string, unknown>, progress?: Record<string, unknown> }
+    const card = async (definition: Record<string, unknown>, layout = 'kanban') => {
+      const view = await $fetch<{ id: string }>('/api/views', {
+        method: 'POST',
+        body: { name: 'test-views text', recordTypeKey: 'task', tab: { layout, definition } },
+        ...opts
+      })
+      const feed = await $fetch<{ items: Item[] }>(`/api/views/${view.id}/records`, opts)
+      return feed.items.find(i => i.id === parent.id)!
+    }
+
+    const counted = await card({ groupField: 'status', cardFields: ['subtasks'], cardConnections: { subtasks: 'progress' } })
+    expect(counted.data).not.toHaveProperty('description')
+    expect(counted.data.due_date).toBe('2099-01-01')
+    expect(counted.progress).toEqual({ subtasks: { total: 1, done: 0 } })
+    expect(counted.fields ?? {}).not.toHaveProperty('subtasks')
+
+    const settable = await card({ groupField: 'status', cardFields: ['description', 'subtasks'], cardConnections: { subtasks: 'progress' }, cardShowEmpty: ['subtasks'] })
+    expect(settable.data.description).toBeTruthy()
+    expect(settable.fields!.subtasks).toHaveLength(1)
+
+    const row = await card({ cardFields: ['subtasks'], cardConnections: { subtasks: 'progress' } }, 'table')
+    expect(row.fields!.subtasks).toMatchObject([{ name: 'test-views Child' }])
+  })
+
+  it('opening a view without knowing its tab gives a list\'s first page', async () => {
+    const { org, auth, user } = await createViewsOrgWith(sql, ['member'])
+    const opts = withOrgHeader(auth, org.slug)
+    await sql`
+      INSERT INTO records_entries (record_type, name, status, created_by, org_id)
+      SELECT 'task', 'test-views row ' || g, 'open', ${user.id}, ${org.id} FROM generate_series(1, 101) g
+    `
+    const view = await $fetch<{ id: string, tabs: Array<{ id: string }> }>('/api/views', {
+      method: 'POST',
+      body: { name: 'test-views opening', recordTypeKey: 'task', tab: { layout: 'list' } },
+      ...opts
+    })
+    const res = await $fetch<Feed & { tabId: string, truncated: boolean }>(`/api/views/${view.id}/records?opening=1`, opts)
+    expect(res).toMatchObject({ tabId: view.tabs[0]!.id, total: 101, truncated: true })
+    expect(res.items).toHaveLength(100)
+  })
+
   it('a tab narrows its view\'s filter; tabs of one view show different slices', async () => {
     const { org, auth } = await createViewsOrgWith(sql, ['admin'])
     const opts = withOrgHeader(auth, org.slug)

@@ -64,6 +64,8 @@ export {
 } from '../utils/definition-settings'
 export type { RecordTypeSetting, RecordsFieldSetting, RecordsHierarchy } from '../utils/definition-settings'
 
+export { holdRecordsSettings } from '../utils/held-settings'
+
 export { normalizeChannelValue, channelFingerprint } from '../utils/normalize'
 export type { NormalizedChannelValue } from '../utils/normalize'
 
@@ -115,7 +117,7 @@ export type {
 export { requireGrantTarget, assertRecordsPermissionSlug, listRecordsUserGrants } from '../utils/user-grants'
 export type { RecordsUserGrantEntry } from '../utils/user-grants'
 
-export { listRecords, listRecordsTagValues, requireRecordType, requireAnyRecordTypeRead, assertRecordVisible, parseRecordsFilterGroup, recordsExtraFilterOps, visibleRecordIds, recordsNamesOf, recordsVisibilityScope, RECORDS_VIRTUAL_SCALAR_KINDS, RECORDS_POSITION_KEY } from '../utils/list-records'
+export { listRecords, matchingRecordIds, listRecordsTagValues, requireRecordType, requireAnyRecordTypeRead, assertRecordVisible, parseRecordsFilterGroup, recordsExtraFilterOps, visibleRecordIds, recordsNamesOf, recordsVisibilityScope, RECORDS_VIRTUAL_SCALAR_KINDS, RECORDS_POSITION_KEY } from '../utils/list-records'
 export { canOrderRecordsUnder, lockRecordsOrderUnder, placeRecordUnder, recordsOrderedUnder } from '../utils/child-order'
 export type { RecordsListOpts, RecordListItem, RecordsListResult, RecordsVisibilityScope, RecordsVirtualField } from '../utils/list-records'
 export { RECORDS_FILTER_ME, recordsFilterRuleCount } from '../../client/filters'

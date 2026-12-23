@@ -31,6 +31,7 @@ import { getRecordsFieldKind, isRecordsLayerFieldKind, isRecordsPersonRef, recor
 import { getRecordType, getRecordTypes, getRecordTypeFields, recordsAccessGrantingKeys, recordsAncestorTypes, recordsConnectionReverseKeys, recordsStatusDefault, type RecordsFieldSetting, type RecordTypeSetting } from './definition-settings'
 import { resolveTypePermission } from './type-permissions'
 import { anyAncestor } from './ancestors'
+import { heldRecordsSetting } from './held-settings'
 import type { RecordRow } from './record-storage'
 import { readRecordsPeopleValues, recordsPeopleTypeKey } from './people-refs'
 import {
@@ -896,24 +897,12 @@ function resolveFieldDef(defsByKey: Map<string, RecordsFieldSetting>, key: strin
   return null
 }
 
-/**
- * `maxLimit` raises the page-size cap for server callers that load a whole
- * board in one read; request-driven callers keep the default cap.
- */
-export async function listRecords(
-  tx: Tx,
-  ctx: TenantContext,
-  typeKey: string,
-  opts: RecordsListOpts = {},
-  { maxLimit = MAX_LIMIT }: { maxLimit?: number } = {}
-): Promise<RecordsListResult> {
+// The rows of `typeKey` the caller can see that match `opts`' filters, before
+// order and paging. Null when `opts.ids` leaves nothing to look for.
+async function matchingRecords(tx: Tx, ctx: TenantContext, typeKey: string, opts: RecordsListOpts) {
   // Stale orphan rows describe nothing filterable; real fields only.
   const defs = (await getRecordTypeFields(tx, typeKey)).filter(d => !d.orphan)
   const defsByKey = new Map(defs.map(d => [d.key, d]))
-
-  const limit = Math.min(Math.max(opts.limit ?? DEFAULT_LIMIT, 1), maxLimit)
-  const offset = Math.max(opts.offset ?? 0, 0)
-  const dir = opts.dir ?? 'desc'
 
   const people = defs.some(d => d.storage === 'user_refs') && !!(await recordsPeopleTypeKey(tx))
   const preds: Array<(eb: Eb) => Expression<SqlBool>> = []
@@ -929,7 +918,7 @@ export async function listRecords(
     preds.push(eb => compileFilterGroup(eb, typeKey, group, defsByKey, ctx.userId, people, virtual))
   }
   if (opts.ids) {
-    if (opts.ids.length === 0) return { items: [], total: 0 }
+    if (opts.ids.length === 0) return null
     for (const id of opts.ids) {
       if (!uuidSchema.safeParse(id).success) badFilter('ids', 'expected record uuids')
     }
@@ -952,11 +941,40 @@ export async function listRecords(
 
   let base = tx.selectFrom('records_entries').where('record_type', '=', typeKey)
   for (const pred of preds) base = base.where(pred)
+  return { base, defs, defsByKey, virtual }
+}
 
-  const countRow = await base
-    .select(eb => eb.fn.countAll().as('total'))
-    .executeTakeFirst()
-  const total = Number(countRow?.total ?? 0)
+/** The ids among `opts.ids` that match `opts`' filters and the caller can see. */
+export async function matchingRecordIds(
+  tx: Tx,
+  ctx: TenantContext,
+  typeKey: string,
+  opts: RecordsListOpts & { ids: string[] }
+): Promise<Set<string>> {
+  const matching = await matchingRecords(tx, ctx, typeKey, opts)
+  if (!matching) return new Set()
+  const rows = await matching.base.select('records_entries.id').execute()
+  return new Set(rows.map(r => r.id))
+}
+
+/**
+ * `maxLimit` raises the page-size cap for server callers that load a whole
+ * board in one read; request-driven callers keep the default cap.
+ */
+export async function listRecords(
+  tx: Tx,
+  ctx: TenantContext,
+  typeKey: string,
+  opts: RecordsListOpts = {},
+  { maxLimit = MAX_LIMIT }: { maxLimit?: number } = {}
+): Promise<RecordsListResult> {
+  const limit = Math.min(Math.max(opts.limit ?? DEFAULT_LIMIT, 1), maxLimit)
+  const offset = Math.max(opts.offset ?? 0, 0)
+  const dir = opts.dir ?? 'desc'
+
+  const matching = await matchingRecords(tx, ctx, typeKey, opts)
+  if (!matching) return { items: [], total: 0 }
+  const { base, defs, defsByKey, virtual } = matching
 
   const sortKey = opts.sort ?? 'updated_at'
   let query = base.selectAll()
@@ -988,6 +1006,12 @@ export async function listRecords(
     .offset(offset)
     .execute()
 
+  // A page that isn't full ends the list, so only a full or empty later page takes a count.
+  const ends = rows.length < limit && (rows.length > 0 || offset === 0)
+  const total = ends
+    ? offset + rows.length
+    : Number((await base.select(eb => eb.fn.countAll().as('total')).executeTakeFirst())?.total ?? 0)
+
   // Summary hydration: one batched read of user references (the assignment
   // summary). Full field hydration is reserved for the detail path.
   const assigned = new Map<string, string[]>()
@@ -1010,6 +1034,11 @@ export async function listRecords(
   }
 }
 
+/** Whether an app is on for the current org. */
+export function recordsAppEnabled(tx: Tx, app: string): Promise<boolean> {
+  return heldRecordsSetting(tx, `app-on:${app}`, () => isAppEnabledForCurrentOrg(tx, app))
+}
+
 // 404s for unknown and stale (orphan) type keys. Hidden types stay reachable
 // by URL — hiding removes a type from navigation, not from its data. The app
 // that owns the type (contacts → crm; the records app for types without one)
@@ -1021,10 +1050,12 @@ export async function requireRecordType(tx: Tx, typeKey: string, ctx: TenantCont
     throw createError({ statusCode: 404, statusMessage: `Unknown record type: ${typeKey}` })
   }
   const app = type.manifest?.app ?? 'records'
-  if (!(await isAppEnabledForCurrentOrg(tx, app))) {
+  if (!(await recordsAppEnabled(tx, app))) {
     throw createError({ statusCode: 410, statusMessage: `App "${app}" is not enabled for this organization.` })
   }
-  if (!(await isAppOpenToUser(tx, { appId: app, orgId: ctx.orgId, userId: ctx.userId }))) {
+  const open = await heldRecordsSetting(tx, `app-open:${app}:${ctx.userId}`, () =>
+    isAppOpenToUser(tx, { appId: app, orgId: ctx.orgId, userId: ctx.userId }))
+  if (!open) {
     throw createError({ statusCode: 403, statusMessage: APP_TEAM_GATE_MESSAGE })
   }
   return type

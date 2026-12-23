@@ -1,5 +1,7 @@
 // One open view: its detail row with its tabs, the active tab's record feed,
-// and the poll loop that keeps the feed fresh. Polling refetches every 15s while the tab is
+// and the poll loop that keeps the feed fresh. Opening a view fetches its
+// detail and its feed together, over what it last showed if it was open
+// before (useViewsLastSeen). Polling refetches every 15s while the tab is
 // visible, pauses while it's hidden, refetches immediately on focus, and
 // waits while a drag or a write is unsettled (a hold), dropping any fetch
 // already on its way, so no result can paint the old state over what's on
@@ -13,7 +15,6 @@ import type {
 } from '../utils/views-types'
 
 const POLL_INTERVAL_MS = 15_000
-const LIST_PAGE = 100
 // The server's per-request ceiling for a list.
 const LIST_REQUEST_MAX = VIEWS_BOARD_CAP
 
@@ -52,7 +53,9 @@ export function useViewsDetail(
   const pageSize = 25
   // A list loads a page at a time as it scrolls, and each refresh refetches
   // every row loaded so far, in requests of at most LIST_REQUEST_MAX.
-  const listRows = ref(LIST_PAGE)
+  const listRows = ref(VIEWS_LIST_PAGE)
+
+  const { lastSeen, rememberView, rememberFeed, forget } = useViewsLastSeen()
 
   let requestId = 0
   let viewRequestId = 0
@@ -84,6 +87,7 @@ export function useViewsDetail(
     }
     view.value = res
     viewOutdated = false
+    rememberView(id, res)
   }
 
   async function fetchList(url: string, query: Record<string, unknown>): Promise<ViewRecords> {
@@ -101,7 +105,8 @@ export function useViewsDetail(
     return { ...first!, items, truncated: items.length < first!.total }
   }
 
-  async function refreshRecords(): Promise<void> {
+  /** `opening`: the view's detail isn't here yet, so neither is the tab's layout. */
+  async function refreshRecords(opening = false): Promise<void> {
     const id = toValue(viewId)
     if (!id) return
     if (holds > 0) {
@@ -112,10 +117,11 @@ export function useViewsDetail(
     pending.value = true
     try {
       const isTable = tab.value?.layout === 'table'
-      const range = tab.value?.layout === 'calendar' ? toValue(calendarRange) : null
+      const range = opening || tab.value?.layout === 'calendar' ? toValue(calendarRange) : null
       const url = `/api/views/${id}/records`
       const query = {
-        tab: tab.value?.id,
+        tab: opening ? toValue(tabId) ?? undefined : tab.value?.id,
+        opening: opening ? '1' : undefined,
         q: q.value || undefined,
         sort: isTable ? sort.value || undefined : undefined,
         dir: isTable ? dir.value || undefined : undefined,
@@ -134,12 +140,49 @@ export function useViewsDetail(
       records.value = res
       feedOutdated = false
       error.value = null
+      if (!q.value) rememberBoard(id)
     } catch (err) {
-      if (reqId !== requestId) return
+      // open() asks again once it knows the view's tabs.
+      if (reqId !== requestId || opening) return
       error.value = recordsErrorMessage(err, 'Failed to load records')
     } finally {
       if (reqId === requestId) pending.value = false
     }
+  }
+
+  // Only boards are kept: they load whole, so what's kept is what a fresh fetch replaces.
+  function rememberBoard(id: string): void {
+    if (records.value && tab.value?.layout === 'kanban' && records.value.tabId === tab.value.id) rememberFeed(id, records.value)
+  }
+
+  function seenFeed(id: string): ViewRecords | null {
+    return q.value ? null : lastSeen(id)?.feeds.get(tab.value?.id ?? '') ?? null
+  }
+
+  async function open(id: string): Promise<void> {
+    view.value = lastSeen(id)?.view ?? null
+    records.value = seenFeed(id)
+    listRows.value = VIEWS_LIST_PAGE
+    const feed = refreshRecords(!view.value)
+    try {
+      await refreshView()
+    } catch (err) {
+      if (id !== toValue(viewId)) return
+      forget(id)
+      // Drops the feed still on its way, which has no view to show in.
+      requestId += 1
+      pending.value = false
+      viewOutdated = true
+      view.value = null
+      records.value = null
+      error.value = recordsErrorMessage(err, 'Failed to load view')
+      return
+    }
+    await feed
+    if (id !== toValue(viewId) || pending.value) return
+    // The requested tab is gone, or the feed failed before the view was here to show why.
+    if (records.value?.tabId !== tab.value?.id) await refreshRecords()
+    else if (!q.value) rememberBoard(id)
   }
 
   async function refresh(): Promise<void> {
@@ -242,19 +285,14 @@ export function useViewsDetail(
   /** A list's next page, once the rows loaded so far have arrived. */
   async function loadMore(): Promise<void> {
     if (holds > 0 || pending.value || tab.value?.layout !== 'list' || !records.value?.truncated) return
-    listRows.value += LIST_PAGE
+    listRows.value += VIEWS_LIST_PAGE
     await refreshRecords()
   }
 
-  watch(() => toValue(viewId), () => {
-    view.value = null
-    records.value = null
-    listRows.value = LIST_PAGE
-    refresh()
-  }, { immediate: true })
+  watch(() => toValue(viewId), id => open(id), { immediate: true })
 
   watch(q, () => {
-    listRows.value = LIST_PAGE
+    listRows.value = VIEWS_LIST_PAGE
   })
 
   watch([q, sort, dir, page], () => {
@@ -268,14 +306,15 @@ export function useViewsDetail(
     if (next !== prev && tab.value?.layout === 'calendar') refreshRecords()
   })
 
-  // A different tab starts from its own saved sort, page one and no stale feed.
-  watch(() => tab.value?.id, (next, prev) => {
-    if (!next || next === prev || prev === undefined) return
-    records.value = null
+  // A different tab starts from its own saved sort and page one, over what it
+  // last showed. A different view is open()'s to load.
+  watch([() => tab.value?.id, () => view.value?.id], ([next, nextView], [prev, prevView]) => {
+    if (!next || next === prev || prev === undefined || nextView !== prevView) return
+    records.value = seenFeed(toValue(viewId))
     sort.value = null
     dir.value = null
     page.value = 1
-    listRows.value = LIST_PAGE
+    listRows.value = VIEWS_LIST_PAGE
     refreshRecords()
   })
 
@@ -291,7 +330,7 @@ export function useViewsDetail(
     page,
     pageSize,
     refresh,
-    refreshRecords,
+    refreshRecords: () => refreshRecords(),
     loadMore,
     beginDrag,
     endDrag,

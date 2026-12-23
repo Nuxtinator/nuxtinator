@@ -7,7 +7,8 @@
 // a card in it yet (`ordered`). Boards return the whole set plus the tab's
 // placements and per-record grouping values, or none past the cap
 // (`tooMany`); lists and tables page (?limit=&offset=), lists with their
-// hand-placed rows first; calendars return the records on
+// hand-placed rows first; ?opening=1 is for a client that doesn't know the
+// tab's layout yet and gives a list's first page; calendars return the records on
 // the days ?from=&to= cover plus the first ones with no date. Record
 // visibility is the records kernel's — same tab, different callers, possibly
 // different records.
@@ -17,8 +18,9 @@ import { requireTab, requireView, TIMESTAMP_KEYS, type ViewTabDefinition } from 
 import { effectiveCardLayout, getViewRecords, requireRecordsReadScope, VIEWS_BOARD_CAP } from '../../../../utils/view-records'
 import { viewFieldsWithType } from '../../../../utils/view-fields'
 import { withRecordTab } from '../../../../utils/record-tabs'
+import { VIEWS_LIST_PAGE } from '../../../../../app/utils/views-fields'
 import { builtInOf } from '../../../../utils/builtin-views'
-import { RECORDS_POSITION_KEY, recordsOrderedUnder } from '#records/server'
+import { holdRecordsSettings, RECORDS_POSITION_KEY, recordsOrderedUnder } from '#records/server'
 
 const Query = z.object({
   tab: z.string().uuid().optional(),
@@ -27,6 +29,7 @@ const Query = z.object({
   dir: z.enum(['asc', 'desc']).optional(),
   limit: z.coerce.number().int().min(1).max(VIEWS_BOARD_CAP).optional(),
   offset: z.coerce.number().int().min(0).optional(),
+  opening: z.literal('1').optional(),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 })
@@ -35,6 +38,7 @@ export default defineEventHandler(async (event) => {
   const viewId = getRouterParam(event, 'id')!
   return await withOrgPermission(event, { appId: 'views' }, 'views.use', async (tx, ctx) => {
     requireRecordsReadScope(ctx)
+    holdRecordsSettings(tx)
     const { view } = await requireView(tx, ctx, viewId, 'view')
 
     const parsed = Query.safeParse(getQuery(event))
@@ -68,7 +72,7 @@ export default defineEventHandler(async (event) => {
       q: parsed.data.q,
       sort: parsed.data.sort,
       dir: parsed.data.dir,
-      limit: parsed.data.limit,
+      limit: parsed.data.limit ?? (parsed.data.opening && tab.layout === 'list' ? VIEWS_LIST_PAGE : undefined),
       offset: parsed.data.offset,
       from: parsed.data.from,
       to: parsed.data.to

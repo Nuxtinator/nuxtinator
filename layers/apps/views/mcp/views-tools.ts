@@ -17,7 +17,7 @@ import type { Transaction } from 'kysely'
 import { defineMcpTool, mcpError, type McpToolContext } from '#mcp-layer'
 import { withOrgPermission, type TenantContext } from '#tenant/server'
 import type { Database } from '#core/server/database/schema'
-import { RECORDS_SHARE_CONFIRMATION } from '#records/server'
+import { holdRecordsSettings, RECORDS_SHARE_CONFIRMATION } from '#records/server'
 import { isRecordsPersonRef, recordsPersonRef, recordsPersonRefId } from '#records'
 import {
   createView,
@@ -533,6 +533,7 @@ export const getBoardTool = defineMcpTool({
   handler: async (input, ctx) => {
     return await run(ctx, input.org, async (tx, tenant) => {
       requireRecordsReadScope(tenant)
+      holdRecordsSettings(tx)
       const { view } = await requireView(tx, tenant, input.view, 'view')
       const tab = await withRecordTab(tx, view, await requireTab(tx, view, input.tab))
       const def = tab.definition as ViewTabDefinition

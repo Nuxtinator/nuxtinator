@@ -94,6 +94,9 @@ export const VIEWS_MANUAL_SORT = 'position'
 /** The most cards a board shows (the server's VIEWS_BOARD_CAP); past it the board asks for a filter. */
 export const VIEWS_BOARD_CAP = 500
 
+/** How many rows a list loads at a time as it scrolls. */
+export const VIEWS_LIST_PAGE = 100
+
 export interface ViewsCardFieldChoice {
   key: string
   label: string

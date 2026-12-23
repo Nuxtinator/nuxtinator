@@ -53,6 +53,8 @@ const props = defineProps<{
   draggingColumnKey: string | null
   /** The board's Mine switch is on. */
   mine?: boolean
+  /** How many cards from the top are drawn so far (all, once the board has settled). */
+  drawnRows: number
 }>()
 
 const emit = defineEmits<{
@@ -87,6 +89,9 @@ const dragOver = ref(false)
 const dropBefore = ref<string | null | undefined>(undefined)
 // Which side of this column a dragged column would be inserted on.
 const columnDropSide = ref<'left' | 'right' | null>(null)
+
+const drawnCards = computed(() =>
+  props.drawnRows >= props.column.cards.length ? props.column.cards : props.column.cards.slice(0, props.drawnRows))
 
 const scroller = ref<HTMLElement | null>(null)
 const autoScroll = useViewsDragAutoScroll(scroller)
@@ -362,7 +367,7 @@ const menuItems = computed(() => [[
       class="flex-1 overflow-y-auto px-2 pb-2 min-h-16"
     >
       <template
-        v-for="(card, index) in column.cards"
+        v-for="(card, index) in drawnCards"
         :key="card.id"
       >
         <div
