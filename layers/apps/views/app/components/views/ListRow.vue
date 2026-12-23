@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// One row of a list tab: a done checkbox (on types with a single closed
-// status), the record name, and the tab's card fields as chips. The row
+// One row of a list tab: its number, a done checkbox (on types with a single
+// closed status), the record name, and the tab's card fields as chips. The row
 // drags to reorder or into another section. Its subtasks progress, with how
 // many open tasks under it are the viewer's, links to the board of those
 // subtasks. Its actions (useViewsCardMenu) open on
@@ -14,6 +14,8 @@ defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{
   item: ViewsBoardItem
+  /** The row's place in its section, from 1. */
+  number: number
   fields: RecordsFieldSetting[]
   cardFields: string[]
   cardConnections?: Record<string, ViewsConnectionDisplay>
@@ -73,6 +75,7 @@ const menuItems = computed(() => props.item.pending ? [] : cardMenu(props.item))
         v-if="dropBefore"
         class="absolute inset-x-0 -top-px h-0.5 bg-(--ui-primary)"
       />
+      <span class="min-w-6 shrink-0 text-right text-xs tabular-nums text-(--ui-text-dimmed)">{{ number }}</span>
       <UCheckbox
         v-if="done !== null"
         :model-value="done"
