@@ -52,7 +52,7 @@
     },
     "layers/ai": {
       "name": "@nuxtinator/ai",
-      "version": "0.11.2",
+      "version": "0.11.3",
       "dependencies": {
         "tinfoil": "^2.1.0",
       },
@@ -126,6 +126,7 @@
         "@nuxtinator/views": "*",
       },
       "peerDependencies": {
+        "@nuxt/kit": "^4.0.0",
         "h3": "^1.0.0",
         "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
@@ -143,6 +144,7 @@
         "@nuxtinator/core": "*",
       },
       "peerDependencies": {
+        "@nuxt/kit": "^4.0.0",
         "h3": "^1.0.0",
         "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
@@ -152,7 +154,7 @@
     },
     "layers/apps/helpinator": {
       "name": "@nuxtinator/helpinator",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "dependencies": {
         "@mozilla/readability": "^0.6.0",
         "croner": "^10.0.1",
@@ -240,6 +242,7 @@
         "@nuxtinator/core": "*",
       },
       "peerDependencies": {
+        "@nuxt/kit": "^4.0.0",
         "h3": "^1.0.0",
         "kysely": "^0.28.0 || ^0.29.0",
         "nuxt": "^4.0.0",
@@ -267,7 +270,7 @@
     },
     "layers/apps/views": {
       "name": "@nuxtinator/views",
-      "version": "0.17.1",
+      "version": "0.17.2",
       "dependencies": {
         "fractional-indexing": "^3.2.0",
       },
@@ -285,7 +288,7 @@
     },
     "layers/core": {
       "name": "@nuxtinator/core",
-      "version": "5.7.1",
+      "version": "5.8.0",
       "dependencies": {
         "@bradenmacdonald/s3-lite-client": "^1.0.0",
         "@nuxtjs/i18n": "^10.6.0",
@@ -387,7 +390,7 @@
     },
     "layers/records": {
       "name": "@nuxtinator/records",
-      "version": "0.25.0",
+      "version": "0.26.0",
       "dependencies": {
         "fractional-indexing": "^3.2.0",
       },
@@ -405,7 +408,7 @@
     },
     "layers/social-auth": {
       "name": "@nuxtinator/social-auth",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "dependencies": {
         "jsonwebtoken": "^9.0.2",
       },

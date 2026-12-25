@@ -23,7 +23,7 @@ import { withOrgPermission } from '#tenant/server'
 import { deleteFromS3, presignedPutUrl, statS3Object } from '#core/server/utils/storage'
 import {
   loadItem, saveDocContent, MAX_DOC_BYTES, MAX_SITE_BYTES, MAX_FILE_MB, RAW_LINK_TTL_SECONDS
-} from '../utils/file-helpers'
+} from '../server/utils/file-helpers'
 
 // The mcp-audit layer types its executor as `Kysely<CoreDatabase>` (core-only
 // schema), while files-layer transactions carry the augmented Database type.

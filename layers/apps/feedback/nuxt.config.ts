@@ -1,4 +1,12 @@
+// The MCP tools in mcp/ are registered only when the MCP layer is loaded
+// (modules/feedback-mcp.ts).
+import { fileURLToPath } from 'node:url'
+
 export default defineNuxtConfig({
+  modules: [
+    fileURLToPath(new URL('./modules/feedback-mcp.ts', import.meta.url))
+  ],
+
   vue: {
     compilerOptions: {
       isCustomElement: (tag: string) => tag === 'feedback-web-component'

@@ -21,16 +21,16 @@ import { sql, type Kysely } from 'kysely'
 import { defineMcpTool, mcpError, mcpLog, type McpToolContext } from '#mcp-layer'
 import type { Database as CoreDatabase } from '#core/server/database/schema'
 import { withOrgPermission } from '#tenant/server'
-import { extractMentions } from '../utils/markdown-mentions'
-import { fanoutMentions } from '../utils/mention-fanout'
-import { notifyMessages } from '../utils/notification-creator'
-import { getDmMemberIds } from '../utils/dm-members'
-import { requireConversationAccess, loadConversation, accessibleConversationIds } from '../utils/conversation-access'
+import { extractMentions } from '../server/utils/markdown-mentions'
+import { fanoutMentions } from '../server/utils/mention-fanout'
+import { notifyMessages } from '../server/utils/notification-creator'
+import { getDmMemberIds } from '../server/utils/dm-members'
+import { requireConversationAccess, loadConversation, accessibleConversationIds } from '../server/utils/conversation-access'
 import {
   validateMcpMarkdown,
   MAX_ITEM_BODY_BYTES,
   MAX_COMMENT_BODY_BYTES
-} from '../utils/mcp-markdown'
+} from '../server/utils/mcp-markdown'
 
 function getOrgId(ctx: McpToolContext): string | null {
   return (ctx.event.context.orgId as string | undefined) ?? null

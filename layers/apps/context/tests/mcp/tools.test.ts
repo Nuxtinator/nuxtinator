@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest'
 import { promises as fs } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const TOOLS_FILE = fileURLToPath(new URL('../../server/mcp/context-tools.ts', import.meta.url))
+const TOOLS_FILE = fileURLToPath(new URL('../../mcp/context-tools.ts', import.meta.url))
 
 describe('context MCP tools file', () => {
   it('declares the 15 expected tool names', async () => {

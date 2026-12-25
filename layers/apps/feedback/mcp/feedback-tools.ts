@@ -25,17 +25,17 @@ import type { Database as CoreDatabase } from '#core/server/database/schema'
 import { withOrgPermission, type TenantContext } from '#tenant/server'
 import { resolveTeamNames, setContainerTeams, teamVisible } from '#core/server/utils/team-access'
 import { applyFieldPatch, getRecord, requireRecordType, requireTypePermission, visibleRecordIds, type RecordsFieldPatch } from '#records/server'
-import { FEEDBACK_RECORD_TYPE } from '../../app/utils/manifests/feedback'
+import { FEEDBACK_RECORD_TYPE } from '../app/utils/manifests/feedback'
 import {
   assertFeedbackProjectAccess,
   getFeedbackTeamScope,
   withFeedbackProjectTeams
-} from '../utils/project-teams'
-import { accountAsSubmitter, createFeedbackItem } from '../utils/feedback-items'
-import { requireFeedbackItem } from '../utils/feedback-item-access'
-import { MESSAGE_CAP, sendFeedbackMessage } from '../utils/feedback-messages'
-import { saveFeedbackDraft } from '../utils/feedback-drafts'
-import { feedbackItemForAi } from '../utils/feedback-ai-context'
+} from '../server/utils/project-teams'
+import { accountAsSubmitter, createFeedbackItem } from '../server/utils/feedback-items'
+import { requireFeedbackItem } from '../server/utils/feedback-item-access'
+import { MESSAGE_CAP, sendFeedbackMessage } from '../server/utils/feedback-messages'
+import { saveFeedbackDraft } from '../server/utils/feedback-drafts'
+import { feedbackItemForAi } from '../server/utils/feedback-ai-context'
 
 // The mcp-audit layer types its executor as `Kysely<CoreDatabase>` (core-only
 // schema), while feedback-layer transactions carry the augmented Database

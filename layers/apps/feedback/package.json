@@ -21,6 +21,7 @@
     "@nuxtinator/views": "*"
   },
   "peerDependencies": {
+    "@nuxt/kit": "^4.0.0",
     "h3": "^1.0.0",
     "kysely": "^0.28.0 || ^0.29.0",
     "nuxt": "^4.0.0",

@@ -33,9 +33,9 @@ import { sql, type Kysely } from 'kysely'
 import { defineMcpTool, mcpError, mcpLog, type McpToolContext } from '#mcp-layer'
 import type { Database as CoreDatabase } from '#core/server/database/schema'
 import { withOrgPermission } from '#tenant/server'
-import { getPortfolioSections } from '../utils/section-settings'
-import { loadSection, saveSectionContent, isKnownSectionKey, addSection, deleteSection } from '../utils/section-helpers'
-import { createPortfolio, getContextTeamScope, getPortfolioByIdOr404, listPortfolios, withContextPortfolioTeams } from '../utils/portfolio-helpers'
+import { getPortfolioSections } from '../server/utils/section-settings'
+import { loadSection, saveSectionContent, isKnownSectionKey, addSection, deleteSection } from '../server/utils/section-helpers'
+import { createPortfolio, getContextTeamScope, getPortfolioByIdOr404, listPortfolios, withContextPortfolioTeams } from '../server/utils/portfolio-helpers'
 import { assertTeamAccess, resolveTeamNames, setContainerTeams } from '#core/server/utils/team-access'
 import {
   assertSuggestionSetVisible,
@@ -49,8 +49,8 @@ import {
   reviseSuggestionSet,
   withdrawSuggestions,
   type NewSuggestion
-} from '../utils/suggestions'
-import { CONTEXT_SECTIONS } from '../utils/section-catalog'
+} from '../server/utils/suggestions'
+import { CONTEXT_SECTIONS } from '../server/utils/section-catalog'
 
 // Keys of the default template. A portfolio built from another template has
 // that template's keys; an unknown key's error lists the valid ones.
