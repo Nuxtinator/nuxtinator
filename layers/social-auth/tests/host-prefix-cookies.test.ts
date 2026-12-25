@@ -112,6 +112,22 @@ describe('social sign-in cookies under a __Host- cookie prefix', () => {
     expect(cleared!.attributes).toContain('max-age=0')
   })
 
+  it('leaves out a redirect that would make a cookie too big for a browser', () => {
+    const redirect = (length: number) => `/${'x'.repeat(length - 1)}`
+    const roundTrip = (length: number) => {
+      const event = newEvent()
+      setFlowCookie(event, { ...FLOW, redirect: redirect(length) })
+      setPendingSignup(event, { ...PENDING, redirect: redirect(length) })
+      const cookies = sentCookies(event)
+      for (const c of cookies) expect(c.name.length + 1 + c.value.length).toBeLessThan(4096)
+      const back = newEvent(cookies.map(c => `${c.name}=${c.value}`).join('; '))
+      return [takeFlowCookie(back), readPendingSignup(back)]
+    }
+
+    expect(roundTrip(2000)).toEqual([{ ...FLOW, redirect: redirect(2000) }, { ...PENDING, redirect: redirect(2000) }])
+    expect(roundTrip(4000)).toEqual([FLOW, PENDING])
+  })
+
   it('a development build leaves Secure off, so the flow works over http', () => {
     vi.stubEnv('NODE_ENV', 'development')
     const event = newEvent()

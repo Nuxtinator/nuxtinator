@@ -19,7 +19,7 @@
   },
   "nuxtinator": {
     "requires": {
-      "@nuxtinator/core": ">=5.7.2"
+      "@nuxtinator/core": ">=5.8.0"
     }
   },
   "peerDependencies": {

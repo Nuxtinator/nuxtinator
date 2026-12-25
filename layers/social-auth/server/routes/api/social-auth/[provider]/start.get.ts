@@ -1,8 +1,9 @@
 import { getAuthUser } from '#core/server/utils/auth'
 import { getAccountPath, withQueryParams } from '#core/server/utils/account-path'
 import { hasRecentAuth } from '#core/server/utils/sessions'
+import { sameSitePath } from '#core/app/utils/sign-in-redirect'
 import { authorizationUrl, getProviderConfig, randomToken } from '../../../../utils/social-providers'
-import { safeRedirect, setFlowCookie, type SocialIntent } from '../../../../utils/social-flow'
+import { setFlowCookie, type SocialIntent } from '../../../../utils/social-flow'
 
 // Begins the browser flow: remembers what the user is doing in a signed
 // cookie, then sends them to the provider. Query: `intent` (login | link |
@@ -14,7 +15,7 @@ export default defineEventHandler(async (event) => {
 
   const query = getQuery(event)
   const intent: SocialIntent = query.intent === 'link' || query.intent === 'reauth' ? query.intent : 'login'
-  const redirect = safeRedirect(query.redirect)
+  const redirect = sameSitePath(query.redirect)
   const invite = typeof query.invite === 'string' && query.invite.length <= 200 ? query.invite : null
 
   let userId: string | null = null
