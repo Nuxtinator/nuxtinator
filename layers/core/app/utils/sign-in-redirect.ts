@@ -6,7 +6,7 @@ export function isServerSignInRedirect(path: string): boolean {
   return path.startsWith(EMAIL_CHANGE_LINK)
 }
 
-const MAX_REDIRECT_LENGTH = 1000
+const MAX_REDIRECT_LENGTH = 4000
 
 // `value` as a normalised path on this site, or null when it leads elsewhere,
 // holds control characters or is too long.

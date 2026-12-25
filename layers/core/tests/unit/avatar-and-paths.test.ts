@@ -30,10 +30,10 @@ describe('sameSitePath', () => {
     expect(sameSitePath(value)).toBeNull()
   })
 
-  it('refuses a repeated query value and a path over 1000 characters', () => {
+  it('refuses a repeated query value and a path over 4000 characters', () => {
     expect(sameSitePath(['/a', '/b'])).toBeNull()
-    expect(sameSitePath(`/${'x'.repeat(999)}`)).not.toBeNull()
-    expect(sameSitePath(`/${'x'.repeat(1000)}`)).toBeNull()
+    expect(sameSitePath(`/${'x'.repeat(3999)}`)).not.toBeNull()
+    expect(sameSitePath(`/${'x'.repeat(4000)}`)).toBeNull()
   })
 })
 

@@ -154,10 +154,12 @@ describe('POST /api/auth/register', () => {
     expect(note.body).not.toMatch(/[?&]token=/)
   })
 
-  it('carries the redirect through the verification link to the login page', async () => {
+  it.each([
+    ['a path with a query', '/some/page?a=1&b=2'],
+    ['an OAuth request with the longest state', `/oauth/continue?to=${encodeURIComponent(`/oauth/authorize?scope=a+b&state=${'s'.repeat(2048)}`)}`]
+  ])('carries %s through the verification link to the login page', async (_label, redirect) => {
     await seedFirstUser(sql)
     const email = `test-core-redir-${randomUUID().slice(0, 8)}@example.com`
-    const redirect = '/some/page?a=1&b=2'
     const res = await register({ email, password: 'testpassword123', display_name: 'Reg User', redirect })
     expect(res.requiresVerification).toBe(true)
 
@@ -177,7 +179,7 @@ describe('POST /api/auth/register', () => {
     ['a protocol-relative URL', '//evil.example'],
     ['a backslash URL', '/\\evil.example'],
     ['a line break', '/page\r\nX: y'],
-    ['an over-long path', `/${'x'.repeat(1000)}`],
+    ['an over-long path', `/${'x'.repeat(4000)}`],
     ['a value that is not a string', { path: '/page' }]
   ])('signs up with only the token in the link for %s', async (_label, redirect) => {
     await seedFirstUser(sql)

@@ -92,7 +92,7 @@ describe('GET /api/auth/verify', () => {
     expect(kept.pathname).toBe('/login')
     expect(Object.fromEntries(kept.searchParams)).toEqual({ verified, redirect: '/some/page?a=1&b=2' })
 
-    for (const value of [undefined, 'https://evil.example', '//evil.example', '/\\evil.example', '/a\nb', `/${'x'.repeat(1000)}`]) {
+    for (const value of [undefined, 'https://evil.example', '//evil.example', '/\\evil.example', '/a\nb', `/${'x'.repeat(4000)}`]) {
       expect((await verifyRaw(token, value)).headers.get('location')).toBe(`/login?verified=${verified}`)
     }
   })
