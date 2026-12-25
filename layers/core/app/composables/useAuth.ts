@@ -87,11 +87,11 @@ export const useAuth = () => {
     }
   }
 
-  const register = async (email: string, password: string, display_name: string) => {
+  const register = async (email: string, password: string, display_name: string, redirect?: string) => {
     try {
       const response = await $fetch('/api/auth/register', {
         method: 'POST',
-        body: { email, password, display_name }
+        body: { email, password, display_name, redirect }
       }) as { success: boolean, message?: string, requiresVerification?: boolean, autoLoggedIn?: boolean, user?: any }
 
       // First-ever user is promoted server-side and arrives already logged in.

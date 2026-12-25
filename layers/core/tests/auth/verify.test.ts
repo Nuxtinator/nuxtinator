@@ -13,8 +13,9 @@ import {
 
 // `redirect: 'manual'` so we can assert on the Location header rather than
 // following into a 200 HTML page.
-async function verifyRaw(token: string) {
-  return await fetch(`/api/auth/verify?token=${encodeURIComponent(token)}`, { redirect: 'manual' })
+async function verifyRaw(token: string, redirect?: string) {
+  const query = new URLSearchParams({ token, ...(redirect && { redirect }) })
+  return await fetch(`/api/auth/verify?${query}`, { redirect: 'manual' })
 }
 
 // The `verify-proof` Set-Cookie line of a response, if it has one.
@@ -80,6 +81,20 @@ describe('GET /api/auth/verify', () => {
     // User stays unverified
     const after = await sql<{ verified: boolean }[]>`SELECT verified FROM users WHERE id = ${user.id}`
     expect(after[0]!.verified).toBe(false)
+  })
+
+  it.each(['success', 'already', 'expired'])('passes a same-site redirect on with verified=%s and drops any other', async (verified) => {
+    const { user, token } = await unverifiedUser(sql)
+    if (verified === 'already') await sql`UPDATE users SET verified = true WHERE id = ${user.id}`
+    if (verified === 'expired') await sql`UPDATE users SET token_expires_at = now() - interval '1 second' WHERE id = ${user.id}`
+
+    const kept = new URL((await verifyRaw(token, '/some/page?a=1&b=2')).headers.get('location')!, 'http://local')
+    expect(kept.pathname).toBe('/login')
+    expect(Object.fromEntries(kept.searchParams)).toEqual({ verified, redirect: '/some/page?a=1&b=2' })
+
+    for (const value of [undefined, 'https://evil.example', '//evil.example', '/\\evil.example', '/a\nb', `/${'x'.repeat(4000)}`]) {
+      expect((await verifyRaw(token, value)).headers.get('location')).toBe(`/login?verified=${verified}`)
+    }
   })
 
   it('opening the link verifies nothing and leaves a proof only the sign-in route receives', async () => {

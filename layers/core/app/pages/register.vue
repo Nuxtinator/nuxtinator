@@ -69,12 +69,12 @@ async function handleRegister() {
   loading.value = true
 
   try {
-    const result = await register(state.email, state.password, state.display_name) as { success: boolean, message?: string, autoLoggedIn?: boolean }
+    const result = await register(state.email, state.password, state.display_name, redirectTarget.value) as { success: boolean, message?: string, autoLoggedIn?: boolean }
 
     if (result.success) {
       // First user is auto-logged-in by the server; skip the "check your email" UI.
       if (result.autoLoggedIn) {
-        await navigateTo(launcherPath(), { replace: true })
+        await navigateTo(sameSitePath(redirectTarget.value) ?? launcherPath(), { replace: true })
         return
       }
       success.value = true

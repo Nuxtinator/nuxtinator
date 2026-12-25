@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { withQueryParams } from '../../server/utils/account-path'
+import { sameSitePath } from '../../app/utils/sign-in-redirect'
 import { avatarImageType, isAllowedAvatarUrl, isAvatarHostListed } from '../../server/utils/avatar-image'
 
 describe('withQueryParams', () => {
@@ -13,6 +14,26 @@ describe('withQueryParams', () => {
 
   it('stays on the site when the path normalises to //host', () => {
     expect(withQueryParams('/.//evil.com', { link: 'success' })).toBe('/evil.com?link=success')
+  })
+})
+
+describe('sameSitePath', () => {
+  it('keeps paths on this site', () => {
+    expect(sameSitePath('/join/abc')).toBe('/join/abc')
+    expect(sameSitePath('/some/page?a=1&b=2#top')).toBe('/some/page?a=1&b=2#top')
+  })
+
+  it.each([
+    'https://evil.com', '//evil.com', '/\\evil.com', '/.//evil.com', '/a/..//evil.com', '/%2e//evil.com',
+    'join/abc', '', '/a\nb', '/\t/evil.com', '/a\u0000', undefined, null, { a: 1 }
+  ])('refuses %j', (value) => {
+    expect(sameSitePath(value)).toBeNull()
+  })
+
+  it('refuses a repeated query value and a path over 4000 characters', () => {
+    expect(sameSitePath(['/a', '/b'])).toBeNull()
+    expect(sameSitePath(`/${'x'.repeat(3999)}`)).not.toBeNull()
+    expect(sameSitePath(`/${'x'.repeat(4000)}`)).toBeNull()
   })
 })
 
