@@ -5,6 +5,7 @@
 // project's notify-list picker.
 
 import { getQuery } from 'h3'
+import { sql } from 'kysely'
 import { withOrgPermission } from '#tenant/server'
 import { filterRecipients } from '#core/server/utils/team-access'
 import { assertFeedbackProjectAccess, getFeedbackTeamScope } from '../../../utils/project-teams'
@@ -23,22 +24,16 @@ export default defineEventHandler(async (event) => {
       return rows.filter(r => keep.has(r.id))
     }
 
-    if (ctx.orgId) {
-      const rows = await visibleOnly(await tx
-        .selectFrom('memberships')
-        .innerJoin('users', 'users.id', 'memberships.user_id')
-        .select(['users.id', 'users.display_name', 'users.avatar'])
-        .where('memberships.org_id', '=', ctx.orgId)
-        .orderBy('users.display_name', 'asc')
-        .execute())
-      return { users: rows.map(r => ({ id: r.id, display_name: r.display_name, avatar: r.avatar })) }
-    }
-
-    const rows = await visibleOnly(await tx
+    let users = tx
       .selectFrom('users')
       .select(['id', 'display_name', 'avatar'])
       .orderBy('display_name', 'asc')
-      .execute())
-    return { users: rows.map(r => ({ id: r.id, display_name: r.display_name, avatar: r.avatar })) }
+    if (ctx.orgId) {
+      // Raw SQL because memberships is typed only when the tenancy layer is loaded.
+      users = users.where(sql<boolean>`exists (
+        select 1 from memberships ms where ms.user_id = users.id and ms.org_id = ${ctx.orgId}
+      )`)
+    }
+    return { users: await visibleOnly(await users.execute()) }
   })
 })

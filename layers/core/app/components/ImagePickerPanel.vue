@@ -17,8 +17,8 @@ defineProps<{
 
 const emit = defineEmits<{ choose: [file: File], remove: [] }>()
 
-const onChoose = (file: File | null | undefined) => {
-  if (file) emit('choose', file)
+const onChoose = (file: unknown) => {
+  if (file instanceof File) emit('choose', file)
 }
 </script>
 

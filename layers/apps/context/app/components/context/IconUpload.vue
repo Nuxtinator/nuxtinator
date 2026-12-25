@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { getActiveSlug } from '#tenant'
+
 interface Props { slug: string, iconUrl: string | null }
 const props = defineProps<Props>()
 const uploading = ref(false)

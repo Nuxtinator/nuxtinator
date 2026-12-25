@@ -105,7 +105,8 @@ async function seedSingleModeCustomRoles(db: Kysely<Database>, log: SeedContext[
       continue
     }
     const now = new Date().toISOString()
-    await db.insertInto('custom_roles').values({
+    // Multi mode's types also require org_id, which single mode doesn't have.
+    await (db as Kysely<any>).insertInto('custom_roles').values({
       id: randomUUID(),
       created: now,
       updated: now,

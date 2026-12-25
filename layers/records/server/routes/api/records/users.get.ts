@@ -20,6 +20,7 @@ import { withOrgContext } from '#tenant/server'
 import { isRecordsPersonRef, recordsPersonRefId } from '#records'
 import { holdRecordsSettings } from '../../../utils/held-settings'
 import { requireAnyRecordTypeRead } from '../../../utils/list-records'
+import { userInOrg } from '../../../utils/org-members'
 import { recordsPeopleRecordsNamed, searchRecordsPeople } from '../../../utils/people-refs'
 
 const MAX_IDS = 100
@@ -56,15 +57,7 @@ export default defineEventHandler(async (event) => {
       .select(['users.id', 'users.display_name', 'users.email', 'users.avatar'])
 
     // Org scoping only exists in multi mode; single mode has no memberships.
-    if (ctx.orgId) {
-      const orgId = ctx.orgId
-      qb = qb.where(eb => eb.exists(
-        eb.selectFrom('memberships')
-          .select('memberships.user_id')
-          .whereRef('memberships.user_id', '=', 'users.id')
-          .where('memberships.org_id', '=', orgId)
-      ))
-    }
+    if (ctx.orgId) qb = qb.where(userInOrg(ctx.orgId))
 
     if (ids) qb = qb.where('users.id', 'in', ids)
 

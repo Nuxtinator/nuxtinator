@@ -135,11 +135,10 @@ async function usersWithPermission(tx: Tx, perm: Permission): Promise<string[]> 
 
   const candidates: Array<{ id: string, roles: string[] }> = []
   if (orgId) {
-    const rows = await tx
-      .selectFrom('memberships')
-      .select(['user_id', 'roles'])
-      .where('org_id', '=', orgId)
-      .execute()
+    // Raw SQL because memberships is typed only when the tenancy layer is loaded.
+    const { rows } = await sql<{ user_id: string, roles: string[] | null }>`
+      select user_id, roles from memberships where org_id = ${orgId}
+    `.execute(tx)
     for (const r of rows) candidates.push({ id: r.user_id, roles: r.roles ?? [] })
   } else {
     const rows = await tx.selectFrom('users').select(['id', 'roles', 'is_admin']).execute()

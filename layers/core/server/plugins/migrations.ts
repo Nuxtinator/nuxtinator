@@ -227,7 +227,7 @@ async function runMigrations(): Promise<boolean> {
     let outcome: MigrationResultSet = {}
     try {
       await adminDb.transaction().execute(async (trx) => {
-        outcome = await new Migrator({ ...migratorOptions, db: trx }).migrateToLatest()
+        outcome = await new Migrator({ ...migratorOptions, db: trx as Kysely<any> }).migrateToLatest()
         // migrateToLatest reports a failure instead of throwing; throwing rolls the transaction back.
         if (outcome.error) throw outcome.error
       })

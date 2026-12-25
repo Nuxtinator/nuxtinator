@@ -29,9 +29,9 @@ if (conflicts.length) {
   process.exit(1)
 }
 
-const changed = Object.keys(lock)
-  .filter(id => before[id]?.ref !== lock[id].ref)
-  .map(id => `  ${id}: ${before[id]?.ref ?? '(none)'} -> ${lock[id].ref}`)
+const changed = Object.entries(lock)
+  .filter(([id, entry]) => before[id]?.ref !== entry.ref)
+  .map(([id, entry]) => `  ${id}: ${before[id]?.ref ?? '(none)'} -> ${entry.ref}`)
 
 console.log(changed.length ? `Updates in range:\n${changed.join('\n')}` : 'All layers up to date within their declared ranges.')
 

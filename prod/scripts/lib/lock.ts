@@ -68,7 +68,7 @@ export async function resolveAll(layers: readonly LayerSpec[], token?: string): 
   const pick = new Map(layers.map(l => [l.id, 0]))
   const packages = new Map<string, Promise<LayerPackage>>()
   const packageAt = (l: LayerSpec, i: number) => {
-    const ref = candidates.get(l.id)![i]
+    const ref = candidates.get(l.id)![i]!
     const key = `${l.id}#${ref}`
     if (!packages.has(key)) packages.set(key, fetchLayerPackage(l, ref, token))
     return packages.get(key)!
@@ -111,7 +111,7 @@ export async function resolveAll(layers: readonly LayerSpec[], token?: string): 
     if (unmet.length) conflicts.push(`${l.id} ${version} ${unmet.map(describe).join(', ')}`)
     else if (newestReason.has(l.id)) held[l.id] = `held at ${version}: ${newestReason.get(l.id)}`
 
-    const ref = candidates.get(l.id)![pick.get(l.id)!]
+    const ref = candidates.get(l.id)![pick.get(l.id)!]!
     lock[l.id] = { pkg: l.pkg, version: globalRef ?? versionOf(l), ref, source: sourceOf(l), tagPrefix: tagPrefixOf(l) }
     if (!globalRef) {
       const newer = availableBeyondRange(l, tagsFor(repoOf(l)))

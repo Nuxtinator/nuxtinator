@@ -307,7 +307,7 @@ async function insertDeliverableType(db: Kysely<SeedDb>, adminId: string): Promi
     order_override: order,
     config: jsonb(config),
     updated_by: adminId,
-    updated_at: sql`now()`
+    updated_at: sql<string>`now()`
   })
   await db
     .insertInto('records_fields')

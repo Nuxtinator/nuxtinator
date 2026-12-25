@@ -7,6 +7,7 @@ import { z } from 'zod'
 import type { Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import { withOrgPermission } from '#tenant/server'
+import { messagesKnownUserIds } from '../../../../utils/org-users'
 
 const Body = z.object({
   userIds: z.array(z.string().uuid()).min(1).max(20)
@@ -27,13 +28,7 @@ export default defineEventHandler(async (event) => {
     const allMemberIds = Array.from(new Set([ctx.userId, ...otherIds]))
 
     // Validate every recipient is a member of this org.
-    const memberships = await tx
-      .selectFrom('memberships')
-      .select('user_id')
-      .where('user_id', 'in', allMemberIds)
-      .where('org_id', '=', ctx.orgId!)
-      .execute()
-    const validUserIds = new Set(memberships.map(m => m.user_id))
+    const validUserIds = await messagesKnownUserIds(tx, ctx.orgId, allMemberIds)
     const missing = allMemberIds.filter(id => !validUserIds.has(id))
     if (missing.length > 0) {
       throw createError({

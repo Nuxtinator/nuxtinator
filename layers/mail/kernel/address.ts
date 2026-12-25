@@ -37,8 +37,8 @@ export function domainOf(address: string): string | null {
 
 // The same rule as the SQL function `mail_is_suppressed`, as a NOT EXISTS for
 // typed queries: `.where(eb => notSuppressed(eb, 'c.email', 'c.org_id'))`.
-export function notSuppressed(
-  _eb: ExpressionBuilder<any, any>,
+export function notSuppressed<DB, TB extends keyof DB>(
+  _eb: ExpressionBuilder<DB, TB>,
   addressRef: string | Expression<string>,
   orgIdRef: string | Expression<string | null> | null
 ): Expression<SqlBool> {

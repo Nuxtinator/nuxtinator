@@ -6,6 +6,7 @@
 import type { Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import type { ExtractedMention } from './markdown-mentions'
+import { messagesKnownUserIds } from './org-users'
 
 export interface MentionFanoutOpts {
   orgId: string | null
@@ -27,23 +28,7 @@ export async function fanoutMentions(
 
   // Resolve which mentioned IDs are real users in this org. In single mode
   // (orgId == null) we only check that they're real users.
-  let valid: string[]
-  if (opts.orgId) {
-    const memberRows = await tx
-      .selectFrom('memberships')
-      .select('user_id')
-      .where('user_id', 'in', mentions.map(m => m.id))
-      .where('org_id', '=', opts.orgId)
-      .execute()
-    valid = memberRows.map(r => r.user_id)
-  } else {
-    const userRows = await tx
-      .selectFrom('users')
-      .select('id')
-      .where('id', 'in', mentions.map(m => m.id))
-      .execute()
-    valid = userRows.map(r => r.id)
-  }
+  let valid = [...await messagesKnownUserIds(tx, opts.orgId, mentions.map(m => m.id))]
 
   // DM-member filter: a mention of someone not in the DM doesn't notify.
   if (opts.dmMemberIds) {

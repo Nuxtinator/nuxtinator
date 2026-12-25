@@ -15,6 +15,7 @@
 import type { Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import { extractMentions } from './markdown-mentions'
+import { messagesKnownUserIds } from './org-users'
 
 export const MAX_ITEM_BODY_BYTES = 64 * 1024
 export const MAX_COMMENT_BODY_BYTES = 32 * 1024
@@ -41,28 +42,11 @@ export async function validateMcpMarkdown(
   const mentions = extractMentions(bodyMd)
   if (mentions.length === 0) return bodyMd
 
-  const ids = mentions.map(m => m.id)
-  let resolved: Set<string>
-  if (opts.orgId) {
-    const rows = await tx
-      .selectFrom('memberships')
-      .select('user_id')
-      .where('user_id', 'in', ids)
-      .where('org_id', '=', opts.orgId)
-      .execute()
-    resolved = new Set(rows.map(r => r.user_id))
-  } else {
-    // Single-tenant fallback: the deployment is one logical org, so ANY real
-    // user is a valid mention target. Don't call this with `orgId: null` from
-    // a multi-tenant code path — it would let an MCP tool mention users from
-    // other orgs.
-    const rows = await tx
-      .selectFrom('users')
-      .select('id')
-      .where('id', 'in', ids)
-      .execute()
-    resolved = new Set(rows.map(r => r.id))
-  }
+  // Single-tenant fallback: the deployment is one logical org, so ANY real
+  // user is a valid mention target. Don't call this with `orgId: null` from
+  // a multi-tenant code path — it would let an MCP tool mention users from
+  // other orgs.
+  const resolved = await messagesKnownUserIds(tx, opts.orgId, mentions.map(m => m.id))
 
   const unresolved = mentions.filter(m => !resolved.has(m.id))
   if (unresolved.length > 0) {

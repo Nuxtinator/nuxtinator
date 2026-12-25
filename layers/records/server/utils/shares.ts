@@ -16,6 +16,7 @@ import { recordRecordsActivity } from './records-activity'
 import { getRecordsVisibilitySources, type RecordsShareVia } from './records-registry'
 import { getRecordTypes, recordsAccessGrantingKeys } from './definition-settings'
 import { visibleRecordIds } from './list-records'
+import { userInOrg } from './org-members'
 
 type Tx = Transaction<Database>
 
@@ -56,15 +57,7 @@ async function requireShareTarget(
     .selectFrom('users')
     .select(['users.id', 'users.display_name'])
     .where('users.id', '=', userId)
-  if (ctx.orgId) {
-    const orgId = ctx.orgId
-    qb = qb.where(eb => eb.exists(
-      eb.selectFrom('memberships')
-        .select('memberships.user_id')
-        .whereRef('memberships.user_id', '=', 'users.id')
-        .where('memberships.org_id', '=', orgId)
-    ))
-  }
+  if (ctx.orgId) qb = qb.where(userInOrg(ctx.orgId))
   const row = await qb.executeTakeFirst()
   if (!row) {
     throw createError({ statusCode: 400, statusMessage: 'Unknown user.' })

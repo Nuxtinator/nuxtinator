@@ -3,7 +3,7 @@
 // inbox": org members (or all users in single mode) whose roles grant
 // inbox.access, plus direct per-user grants. Role permission sets are
 // resolved once per distinct role list, not per user.
-import type { Transaction } from 'kysely'
+import { sql, type Transaction } from 'kysely'
 import type { Database } from '#core/server/database/schema'
 import { getRolePermissions } from '#core/server/utils/rbac'
 import { createNotification } from '#core/server/utils/notifications'
@@ -16,12 +16,13 @@ export async function inboxUsersWithAccess(tx: Tx, orgId: string | null): Promis
   const candidates: { id: string, roles: string[] }[] = []
 
   if (orgId) {
-    const rows = await tx
-      .selectFrom('memberships')
-      .innerJoin('users', 'users.id', 'memberships.user_id')
-      .select(['users.id', 'memberships.roles'])
-      .where('memberships.org_id', '=', orgId)
-      .execute()
+    // Raw SQL because memberships is typed only when the tenancy layer is loaded.
+    const { rows } = await sql<{ id: string, roles: string[] | null }>`
+      select users.id, memberships.roles
+      from memberships
+      inner join users on users.id = memberships.user_id
+      where memberships.org_id = ${orgId}
+    `.execute(tx)
     for (const r of rows) candidates.push({ id: r.id, roles: r.roles ?? [] })
   } else {
     const rows = await tx

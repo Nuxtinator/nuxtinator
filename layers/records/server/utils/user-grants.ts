@@ -13,6 +13,7 @@ import type { Database } from '#core/server/database/schema'
 import type { TenantContext } from '#tenant/server'
 import { listUserPermissionGrants } from '#core/server/utils/permission-grants'
 import { isRegisteredPermission, getPermissionMeta } from '#core/server/utils/permissions-registry'
+import { userInOrg } from './org-members'
 import { getRegisteredRecordTypes } from './records-registry'
 
 type Tx = Transaction<Database>
@@ -43,15 +44,7 @@ export async function requireGrantTarget(
     .selectFrom('users')
     .select('users.id')
     .where('users.id', '=', userId)
-  if (ctx.orgId) {
-    const orgId = ctx.orgId
-    qb = qb.where(eb => eb.exists(
-      eb.selectFrom('memberships')
-        .select('memberships.user_id')
-        .whereRef('memberships.user_id', '=', 'users.id')
-        .where('memberships.org_id', '=', orgId)
-    ))
-  }
+  if (ctx.orgId) qb = qb.where(userInOrg(ctx.orgId))
   const user = await qb.executeTakeFirst()
   if (!user) {
     throw createError({ statusCode: 400, statusMessage: 'Unknown user.' })

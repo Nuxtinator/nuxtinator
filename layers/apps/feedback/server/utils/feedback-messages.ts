@@ -320,11 +320,10 @@ async function teamWritersOf(tx: Tx, orgId: string | null, recordId: string): Pr
     .where('m.direction', '=', 'out')
     .where('m.author_user_id', 'is not', null)
   if (orgId) {
-    q = q.where(eb => eb.exists(eb
-      .selectFrom('memberships as ms')
-      .select('ms.user_id')
-      .whereRef('ms.user_id', '=', 'm.author_user_id')
-      .where('ms.org_id', '=', orgId)))
+    // Raw SQL because memberships is typed only when the tenancy layer is loaded.
+    q = q.where(sql<boolean>`exists (
+      select 1 from memberships ms where ms.user_id = m.author_user_id and ms.org_id = ${orgId}
+    )`)
   }
   return (await q.execute()).map(r => r.author_user_id!).filter(Boolean)
 }

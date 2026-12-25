@@ -64,7 +64,8 @@ export default defineNuxtModule({
         lock = {} // a malformed lock shouldn't break the build; the page degrades to empty
       }
     }
-    nuxt.options.runtimeConfig.layerLock = lock
+    // Its generated type has one literal key per locked layer, as with layerUnmet below.
+    nuxt.options.runtimeConfig.layerLock = lock as unknown as typeof nuxt.options.runtimeConfig.layerLock
     // Optional read-only token for listing tags of a PRIVATE layer source.
     nuxt.options.runtimeConfig.layerSourceToken = process.env.LAYER_SOURCE_TOKEN || ''
 

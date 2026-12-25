@@ -26,7 +26,6 @@ async function prompt(rl: ReturnType<typeof createInterface>, q: string, opts: {
   process.stdout.write(q)
   const stdin = process.stdin
   stdin.resume()
-  // @ts-expect-error tty-only API
   if (typeof stdin.setRawMode === 'function') stdin.setRawMode(true)
   let buf = ''
   return await new Promise<string>((resolve) => {
@@ -34,7 +33,6 @@ async function prompt(rl: ReturnType<typeof createInterface>, q: string, opts: {
       const s = chunk.toString('utf8')
       for (const ch of s) {
         if (ch === '\r' || ch === '\n') {
-          // @ts-expect-error tty-only API
           if (typeof stdin.setRawMode === 'function') stdin.setRawMode(false)
           stdin.removeListener('data', onData)
           process.stdout.write('\n')
