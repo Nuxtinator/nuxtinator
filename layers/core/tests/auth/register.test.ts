@@ -34,6 +34,11 @@ async function seedFirstUser(sql: ReturnType<typeof getHostAdminDb>) {
   `
 }
 
+// The confirmation link in a verification email's plain text.
+function verifyLink(text: string): URL {
+  return new URL(text.match(/https?:\/\/\S+\/api\/auth\/verify\?\S+/)![0])
+}
+
 describe('POST /api/auth/register', () => {
   const sql = getHostAdminDb()
 
@@ -147,6 +152,61 @@ describe('POST /api/auth/register', () => {
     expect(note.text).toMatch(/\/login\b/)
     expect(note.text).toMatch(/\/login\?view=reset/)
     expect(note.body).not.toMatch(/[?&]token=/)
+  })
+
+  it('carries the redirect through the verification link to the login page', async () => {
+    await seedFirstUser(sql)
+    const email = `test-core-redir-${randomUUID().slice(0, 8)}@example.com`
+    const redirect = '/some/page?a=1&b=2'
+    const res = await register({ email, password: 'testpassword123', display_name: 'Reg User', redirect })
+    expect(res.requiresVerification).toBe(true)
+
+    const link = verifyLink((await waitForMailTo(email)).text)
+    expect(link.searchParams.get('redirect')).toBe(redirect)
+
+    const click = await fetch(link.pathname + link.search, { redirect: 'manual' })
+    const login = new URL(click.headers.get('location')!, 'http://local')
+    expect(login.pathname).toBe('/login')
+    expect(login.searchParams.get('verified')).toBe('success')
+    expect(login.searchParams.get('redirect')).toBe(redirect)
+  })
+
+  it.each([
+    ['no redirect', undefined],
+    ['a full URL', 'https://evil.example/x'],
+    ['a protocol-relative URL', '//evil.example'],
+    ['a backslash URL', '/\\evil.example'],
+    ['a line break', '/page\r\nX: y'],
+    ['an over-long path', `/${'x'.repeat(1000)}`],
+    ['a value that is not a string', { path: '/page' }]
+  ])('signs up with only the token in the link for %s', async (_label, redirect) => {
+    await seedFirstUser(sql)
+    const email = `test-core-redir-${randomUUID().slice(0, 8)}@example.com`
+    const res = await register({ email, password: 'testpassword123', display_name: 'Reg User', redirect })
+    expect(res.requiresVerification).toBe(true)
+
+    const link = verifyLink((await waitForMailTo(email)).text)
+    expect([...link.searchParams.keys()]).toEqual(['token'])
+  })
+
+  it('answers the same for an existing address when a redirect is sent', async () => {
+    await seedFirstUser(sql)
+    const body = { email: `test-core-dup-${randomUUID().slice(0, 8)}@example.com`, password: 'testpassword123', display_name: 'First', redirect: '/some/page' }
+    const first = await register(body)
+    expect(await register(body)).toEqual(first)
+  })
+
+  it('sends the first user to the redirect, or to the default page without a valid one', async () => {
+    const signUpFirst = async (redirect?: string) => {
+      const res = await register({ email: `test-core-first-${randomUUID().slice(0, 8)}@example.com`, password: 'testpassword123', display_name: 'First', redirect })
+      expect(res.autoLoggedIn).toBe(true)
+      await cleanupCoreTestData(sql)
+      return res.redirect
+    }
+
+    const fallback = await signUpFirst()
+    expect(await signUpFirst('/some/page?a=1&b=2')).toBe('/some/page?a=1&b=2')
+    expect(await signUpFirst('//evil.example')).toBe(fallback)
   })
 
   it('stops sending the already-have-an-account note after three in a day', async () => {

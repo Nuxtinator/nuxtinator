@@ -11,6 +11,8 @@ import { isSelfRegistrationOpen } from '../../utils/registration'
 import { startSession, nativeTokenFields } from '../../utils/sessions'
 import { useRuntimeConfig, createError } from '#imports'
 import { launcherPath } from '#core/app/utils/launcher'
+import { sameSitePath } from '#core/app/utils/sign-in-redirect'
+import { withQueryParams } from '../../utils/account-path'
 
 // What every registration that isn't the first user's gets back, whether or
 // not the address already had an account.
@@ -48,6 +50,7 @@ export default defineEventHandler(async (event) => {
   const password = body?.password
   const display_name = typeof body?.display_name === 'string' ? body.display_name.trim() : ''
   const email = normalizeEmail(body?.email)
+  const redirect = sameSitePath(body?.redirect)
 
   if (!email || !password || typeof password !== 'string' || !display_name) {
     throw createError({ statusCode: 400, statusMessage: 'Email, password, and display name are required' })
@@ -119,7 +122,7 @@ export default defineEventHandler(async (event) => {
       // Multi-tenant: first user has no orgs yet — land them on the picker,
       // where they create the first org via the host-admin endpoint. Single-
       // tenant: no orgs exist, so land on the launcher.
-      redirect: useRuntimeConfig(event).public.tenancy === true ? '/orgs' : launcherPath(),
+      redirect: redirect ?? (useRuntimeConfig(event).public.tenancy === true ? '/orgs' : launcherPath()),
       ...nativeTokenFields(event, tokens),
       user: {
         id: userId,
@@ -136,7 +139,7 @@ export default defineEventHandler(async (event) => {
   // Normal registration: send verification email. Any failure is logged and
   // swallowed — the account is already committed, so turning an email failure
   // into a 500 would trap the user with an account they can't re-register.
-  const verificationUrl = `${getSiteUrl()}/api/auth/verify?token=${tokenKey}`
+  const verificationUrl = getSiteUrl() + withQueryParams('/api/auth/verify', { token: tokenKey, ...(redirect && { redirect }) })
 
   try {
     const emailSent = await sendTemplateEmail({
