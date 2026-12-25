@@ -51,10 +51,10 @@ describe('sharing a personal item', () => {
     const { user: friend, auth: friendAuth } = await createAndLoginUser(sql)
     const noteId = await createNote(owner.id)
 
-    expect((await $fetch(`/api/test-core-notes/${noteId}`, friendAuth).catch(e => e)).statusCode).toBe(404)
+    expect((await $fetch<any>(`/api/test-core-notes/${noteId}`, friendAuth).catch(e => e)).statusCode).toBe(404)
 
     const token = await shareByLink(noteId, ownerAuth, 'editor')
-    expect((await $fetch(`/api/test-core-notes/${noteId}`, friendAuth).catch(e => e)).statusCode).toBe(404)
+    expect((await $fetch<any>(`/api/test-core-notes/${noteId}`, friendAuth).catch(e => e)).statusCode).toBe(404)
 
     await accept(token, friendAuth)
     expect(await $fetch(`/api/test-core-notes/${noteId}`, friendAuth)).toMatchObject({ id: noteId })
@@ -77,7 +77,7 @@ describe('sharing a personal item', () => {
     const first = await createNote(owner.id)
     const second = await createNote(owner.id)
 
-    const toStranger = await $fetch(`/api/test-core-notes/${second}/shares`, {
+    const toStranger = await $fetch<any>(`/api/test-core-notes/${second}/shares`, {
       method: 'POST', body: { userId: stranger.id, role: 'viewer' }, ...ownerAuth
     }).catch(e => e)
     expect(toStranger.statusCode).toBe(400)
@@ -93,15 +93,15 @@ describe('sharing a personal item', () => {
     const noteId = await createNote(owner.id)
     await accept(await shareByLink(noteId, ownerAuth), friendAuth)
 
-    const notOwner = await $fetch(`/api/test-core-notes/${noteId}/shares`, { method: 'POST', body: { link: true, role: 'viewer' }, ...friendAuth }).catch(e => e)
+    const notOwner = await $fetch<any>(`/api/test-core-notes/${noteId}/shares`, { method: 'POST', body: { link: true, role: 'viewer' }, ...friendAuth }).catch(e => e)
     expect(notOwner.statusCode).toBe(403)
 
     const { shares } = await $fetch<ShareState>(`/api/test-core-notes/${noteId}/shares`, friendAuth)
-    const promote = await $fetch(`/api/test-core-notes/${noteId}/shares/${shares[0]!.id}`, { method: 'PATCH', body: { role: 'editor' }, ...friendAuth }).catch(e => e)
+    const promote = await $fetch<any>(`/api/test-core-notes/${noteId}/shares/${shares[0]!.id}`, { method: 'PATCH', body: { role: 'editor' }, ...friendAuth }).catch(e => e)
     expect(promote.statusCode).toBe(403)
 
     await $fetch(`/api/test-core-notes/${noteId}/shares/${shares[0]!.id}`, { method: 'DELETE', ...friendAuth })
-    expect((await $fetch(`/api/test-core-notes/${noteId}`, friendAuth).catch(e => e)).statusCode).toBe(404)
+    expect((await $fetch<any>(`/api/test-core-notes/${noteId}`, friendAuth).catch(e => e)).statusCode).toBe(404)
   })
 
   it('accepting a share the person already has keeps the higher role', async () => {
@@ -143,7 +143,7 @@ describe('sharing a personal item', () => {
     const noteId = await createNote(owner.id)
 
     for (const email of ['test-core-share@example.com,evil.example', '<test-core-share@example.com>', 'test-core-share(x)@example.com']) {
-      const err = await $fetch(`/api/test-core-notes/${noteId}/shares`, { method: 'POST', body: { email, role: 'viewer' }, ...ownerAuth }).catch(e => e)
+      const err = await $fetch<any>(`/api/test-core-notes/${noteId}/shares`, { method: 'POST', body: { email, role: 'viewer' }, ...ownerAuth }).catch(e => e)
       expect(err.statusCode, email).toBe(400)
     }
     const { shares } = await $fetch<ShareState>(`/api/test-core-notes/${noteId}/shares`, ownerAuth)

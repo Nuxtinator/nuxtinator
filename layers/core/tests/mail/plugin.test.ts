@@ -212,7 +212,7 @@ describe('the mail build', () => {
       await expect(utils.sendMail({ stream: 'system', to: 'a@x.test', subject: 's', html: '<p>h</p>' })).rejects.toThrow(message)
       expect(exit).not.toHaveBeenCalled()
     }
-    expect(errors.mock.calls.some(c => String(c[0]).includes('NUXT_SECRET_ENCRYPTION_KEY'))).toBe(true)
+    expect(errors.mock.calls.some((c: unknown[]) => String(c[0]).includes('NUXT_SECRET_ENCRYPTION_KEY'))).toBe(true)
   })
 
   it('with only MAIL_OUTBOX_PUBLIC_KEY, mail is queued for another process to send', async () => {
@@ -279,6 +279,6 @@ describe('the nightly job', () => {
     const purge = vi.spyOn(mail!, 'purgeOutbox')
     await ctl.cron!()
     expect(purge).toHaveBeenCalledTimes(1)
-    expect(errors.mock.calls.some(c => String(c[0]).includes('daily job failed'))).toBe(true)
+    expect(errors.mock.calls.some((c: unknown[]) => String(c[0]).includes('daily job failed'))).toBe(true)
   })
 })

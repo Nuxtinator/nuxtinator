@@ -9,7 +9,7 @@ afterEach(async () => { await cleanupInboxTestData(sql) })
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0])
 
-function imageForm(bytes: Uint8Array, name: string, type: string) {
+function imageForm(bytes: Uint8Array<ArrayBuffer>, name: string, type: string) {
   const fd = new FormData()
   fd.append('image', new Blob([bytes], { type }), name)
   return fd

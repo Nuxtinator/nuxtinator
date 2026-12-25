@@ -248,7 +248,7 @@ describe('public widget API', () => {
     const { widget } = await setup()
     await primeAiFake({ text: 'ok' })
     const turn = await sendTurn(widget.id, 'hi')
-    const res = await $fetch(`/api/v1/helpinator/widgets/${widget.id}/email`, {
+    const res = await $fetch<any>(`/api/v1/helpinator/widgets/${widget.id}/email`, {
       method: 'PUT', headers: widgetHeaders(turn.token), body: { email: 'v@example.com' }
     }).catch(e => e)
     expect(res.statusCode).toBe(410)

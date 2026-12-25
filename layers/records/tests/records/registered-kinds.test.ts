@@ -229,7 +229,8 @@ describe('a field whose kind\'s layer isn\'t loaded', () => {
       expect(err.statusCode).toBe(400)
       expect(err.data?.statusMessage ?? err.statusMessage).toContain('gone.stars')
     }
-    for (const query of [{ sort: 'rating' }, { where: where('rating', 'not_empty') }, { filters: JSON.stringify({ rating: 4 }) }]) {
+    const queries: Record<string, string>[] = [{ sort: 'rating' }, { where: where('rating', 'not_empty') }, { filters: JSON.stringify({ rating: 4 }) }]
+    for (const query of queries) {
       const err = await names(admin, query).catch(e => e)
       expect(err.statusCode, JSON.stringify(query)).toBe(400)
       expect(err.data?.statusMessage ?? err.statusMessage).toContain('gone.stars')

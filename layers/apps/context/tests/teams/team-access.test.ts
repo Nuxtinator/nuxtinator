@@ -280,7 +280,7 @@ describe('team-limited portfolios', () => {
 
   it('keeps an older all-portfolio conversation visible only when it predates every hidden portfolio', async () => {
     const s = await setup()
-    const [{ created_at: hiddenAt }] = await sql<{ created_at: Date }[]>`SELECT created_at FROM context_portfolios WHERE id = ${s.hidden.id}`
+    const [{ created_at: hiddenAt }] = await sql<[{ created_at: Date }]>`SELECT created_at FROM context_portfolios WHERE id = ${s.hidden.id}`
     async function legacyChat(at: Date) {
       const [conv] = await sql<{ id: string }[]>`
         INSERT INTO context_assistant_conversations (user_id, portfolio_id, org_id)
@@ -303,7 +303,7 @@ describe('team-limited portfolios', () => {
 
   it('creates a team-limited portfolio through MCP by team name', async () => {
     const s = await setup()
-    const [{ name: teamName }] = await sql<{ name: string }[]>`SELECT name FROM groups WHERE id = ${s.group.id}`
+    const [{ name: teamName }] = await sql<[{ name: string }]>`SELECT name FROM groups WHERE id = ${s.group.id}`
     const token = await issueMcpBearer(sql, s.teamMember.user.id, ['context.read', 'context.portfolio.create'])
     await sql`UPDATE memberships SET roles = ${['admin']} WHERE user_id = ${s.teamMember.user.id} AND org_id = ${s.org.id}`
     const res = await callMcpTool(token, 'create_portfolio', { org: s.org.slug, name: 'Team Notes', teams: [teamName!] })

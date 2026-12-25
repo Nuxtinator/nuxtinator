@@ -82,6 +82,15 @@ export default defineNuxtConfig({
 
   compatibilityDate: '2025-01-15',
 
+  // Hosts don't typecheck these parts of a layer (core's fetched-layers-typecheck),
+  // so `bun run typecheck` here does. Relative to dev/.nuxt.
+  typescript: {
+    tsConfig: {
+      include: ['tests', 'seeds', 'scripts', 'mcp'].flatMap(dir => [`../../layers/*/${dir}/**/*`, `../../layers/apps/*/${dir}/**/*`]),
+      exclude: ['../../layers/**/.nuxt']
+    }
+  },
+
   vite: {
     server: {
       // Leading dot = accept any *.localhost Host header, so NUXT_HOST

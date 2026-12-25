@@ -68,8 +68,8 @@ describe('Per-user settings', () => {
     const headers = withOrgHeader(auth, org.slug)
 
     for (const path of ['/api/me/settings/test-tenancy/nope', '/api/me/settings/core/app_layout']) {
-      expect((await $fetch(path, headers).catch(e => e)).statusCode).toBe(404)
-      expect((await $fetch(path, { method: 'PUT', body: { value: 1 }, ...headers }).catch(e => e)).statusCode).toBe(404)
+      expect((await $fetch<any>(path, headers).catch(e => e)).statusCode).toBe(404)
+      expect((await $fetch<any>(path, { method: 'PUT', body: { value: 1 }, ...headers }).catch(e => e)).statusCode).toBe(404)
     }
   })
 

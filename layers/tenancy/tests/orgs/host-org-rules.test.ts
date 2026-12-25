@@ -29,13 +29,13 @@ describe('host rules for org slugs and names', () => {
     const { auth } = await createOperatorAdmin(sql)
     const slug = blockedSlug()
 
-    const badSlug = await $fetch('/api/admin/orgs', { method: 'POST', body: { name: 'Acme', slug }, ...auth }).catch(e => e)
+    const badSlug = await $fetch<any>('/api/admin/orgs', { method: 'POST', body: { name: 'Acme', slug }, ...auth }).catch(e => e)
     expect(badSlug.statusCode).toBe(400)
     expect(badSlug.data.statusMessage).toBe('That address is not available.')
     expect(await sql`SELECT 1 FROM orgs WHERE slug = ${slug}`).toHaveLength(0)
 
     const fine = okSlug()
-    const badName = await $fetch('/api/admin/orgs', { method: 'POST', body: { name: 'test-tenancy-blocked Inc', slug: fine }, ...auth }).catch(e => e)
+    const badName = await $fetch<any>('/api/admin/orgs', { method: 'POST', body: { name: 'test-tenancy-blocked Inc', slug: fine }, ...auth }).catch(e => e)
     expect(badName.statusCode).toBe(400)
     expect(badName.data.statusMessage).toBe('That name is not available.')
     expect(await sql`SELECT 1 FROM orgs WHERE slug = ${fine}`).toHaveLength(0)
@@ -43,7 +43,7 @@ describe('host rules for org slugs and names', () => {
 
   it('the built-in slug rule answers before the host\'s', async () => {
     const { auth } = await createOperatorAdmin(sql)
-    const err = await $fetch('/api/admin/orgs', { method: 'POST', body: { name: 'Acme', slug: 'test-tenancy-blocked NOPE' }, ...auth }).catch(e => e)
+    const err = await $fetch<any>('/api/admin/orgs', { method: 'POST', body: { name: 'Acme', slug: 'test-tenancy-blocked NOPE' }, ...auth }).catch(e => e)
     expect(err.statusCode).toBe(400)
     expect(err.data.statusMessage).toContain('Slug')
   })
@@ -52,11 +52,11 @@ describe('host rules for org slugs and names', () => {
     const { org, auth } = await createOrgWithAdmin(sql)
     const headers = withOrgHeader(auth, org.slug)
 
-    const badSlug = await $fetch(`/api/o/${org.slug}/`, { method: 'PATCH', body: { slug: blockedSlug() }, ...headers }).catch(e => e)
+    const badSlug = await $fetch<any>(`/api/o/${org.slug}/`, { method: 'PATCH', body: { slug: blockedSlug() }, ...headers }).catch(e => e)
     expect(badSlug.statusCode).toBe(400)
     expect(badSlug.data.statusMessage).toBe('That address is not available.')
 
-    const badName = await $fetch(`/api/o/${org.slug}/`, { method: 'PATCH', body: { name: 'A test-tenancy-blocked name' }, ...headers }).catch(e => e)
+    const badName = await $fetch<any>(`/api/o/${org.slug}/`, { method: 'PATCH', body: { name: 'A test-tenancy-blocked name' }, ...headers }).catch(e => e)
     expect(badName.statusCode).toBe(400)
     expect(badName.data.statusMessage).toBe('That name is not available.')
 
@@ -68,11 +68,11 @@ describe('host rules for org slugs and names', () => {
     const { auth } = await createOperatorAdmin(sql)
     const org = await createTestOrg(sql)
 
-    const badSlug = await $fetch(`/api/admin/orgs/${org.id}`, { method: 'PATCH', body: { slug: blockedSlug() }, ...auth }).catch(e => e)
+    const badSlug = await $fetch<any>(`/api/admin/orgs/${org.id}`, { method: 'PATCH', body: { slug: blockedSlug() }, ...auth }).catch(e => e)
     expect(badSlug.statusCode).toBe(400)
     expect(badSlug.data.statusMessage).toBe('That address is not available.')
 
-    const badName = await $fetch(`/api/admin/orgs/${org.id}`, { method: 'PATCH', body: { name: 'test-tenancy-blocked' }, ...auth }).catch(e => e)
+    const badName = await $fetch<any>(`/api/admin/orgs/${org.id}`, { method: 'PATCH', body: { name: 'test-tenancy-blocked' }, ...auth }).catch(e => e)
     expect(badName.statusCode).toBe(400)
 
     const [row] = await sql<{ slug: string, name: string }[]>`SELECT slug, name FROM orgs WHERE id = ${org.id}`

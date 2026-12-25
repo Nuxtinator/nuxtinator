@@ -72,6 +72,15 @@ if (unreleased.length) {
   process.exit(1)
 }
 
+// The tag holds what is committed, so that is what gets checked.
+console.log('Typechecking the committed layers in throwaway hosts…')
+try {
+  execSync('bun run scripts/typecheck-consumer.ts --ref HEAD', { stdio: 'inherit' })
+} catch {
+  console.error(`\n${id} was not released: fix the errors above and commit, then release again.`)
+  process.exit(1)
+}
+
 // Targeted version-field edit so the file's formatting/key-order is preserved.
 const updated = /"version":\s*"[^"]*"/.test(pkgText)
   ? pkgText.replace(/"version":\s*"[^"]*"/, `"version": "${next}"`)

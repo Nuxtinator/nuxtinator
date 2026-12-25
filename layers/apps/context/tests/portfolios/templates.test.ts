@@ -108,10 +108,10 @@ describe('portfolio templates', () => {
     const added = await $fetch<ListedSection>(base, { method: 'POST', body: { key: 'checking' }, ...opts })
     expect(added).toMatchObject({ key: 'checking', title: 'Checking Process', is_custom: false })
 
-    const notBuiltin = await $fetch(base, { method: 'POST', body: { key: 'identity' }, ...opts }).catch(e => e)
+    const notBuiltin = await $fetch<any>(base, { method: 'POST', body: { key: 'identity' }, ...opts }).catch(e => e)
     expect(notBuiltin.statusCode).toBe(400)
 
-    const collides = await $fetch(base, { method: 'POST', body: { title: 'Team' }, ...opts }).catch(e => e)
+    const collides = await $fetch<any>(base, { method: 'POST', body: { title: 'Team' }, ...opts }).catch(e => e)
     expect(collides.statusCode).toBe(409)
 
     const custom = await $fetch<ListedSection>(base, { method: 'POST', body: { title: 'Identity' }, ...opts })

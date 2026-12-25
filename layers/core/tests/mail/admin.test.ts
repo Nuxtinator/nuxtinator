@@ -23,7 +23,7 @@ interface Domain {
   receiveAccountId: string | null
   probeAddress: string | null
   sendStatus: string
-  manualSteps: { send: { title: string, detail?: string }[], receive: { title: string }[] }
+  manualSteps: { send: { title: string, detail?: string }[], receive: { title: string, check?: string }[] }
   webhooks: { state: string, required: string[], configured: string[] | null }
   requiredEvents: string[]
 }

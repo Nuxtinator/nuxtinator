@@ -41,7 +41,7 @@ async function connectedAccount() {
       VALUES (${clientId}, ${user.id}, ${resource}, ${SCOPE})
     `
     const token = await createTestOauthToken(sql, user, [SCOPE, 'offline_access'], { clientId, refresh: true })
-    apps.push({ org, clientId, ...token })
+    apps.push({ org, ...token })
   }
   return { user, resource, apps }
 }

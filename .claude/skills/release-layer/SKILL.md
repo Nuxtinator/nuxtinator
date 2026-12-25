@@ -39,7 +39,7 @@ Cut a version release for a single nuxtinator layer. A "release" = bump the laye
    ```
    bun run release <layer> <version> --push
    ```
-   This bumps the `version` field, makes a path-scoped commit of just that change, tags `@nuxtinator/<id>@<version>`, and pushes the commit + tag. Drop `--push` only if the user asked to keep it local — then tell them the `git push --follow-tags` command to publish later.
+   This first typechecks the committed layers in throwaway hosts (`bun run typecheck:consumer`, under a minute) and stops on any error; report the errors rather than working around it. Then it bumps the `version` field, makes a path-scoped commit of just that change, tags `@nuxtinator/<id>@<version>`, and pushes the commit + tag. Drop `--push` only if the user asked to keep it local — then tell them the `git push --follow-tags` command to publish later.
 
 5. **Verify and report.**
    - `git ls-remote --tags origin '@nuxtinator/<id>@<version>'` confirms it's on the remote.

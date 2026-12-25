@@ -25,7 +25,7 @@ describe('messages read permission', () => {
     const roleless = await addMessagesMember(sql, org.id, [])
     const member = await addMessagesMember(sql, org.id, ['member'])
 
-    const reads: Array<[string, string]> = [
+    const reads: Array<['GET' | 'POST', string]> = [
       ['GET', '/api/messages/conversations'],
       ['GET', `/api/messages/conversations/${ch.id}/items`],
       ['GET', `/api/messages/items/${item.id}/comments`],
@@ -38,7 +38,7 @@ describe('messages read permission', () => {
       ['POST', `/api/messages/items/${item.id}/star`]
     ]
     for (const [method, path] of reads) {
-      const err = await $fetch(path, { method, ...withOrgHeader(roleless.auth, org.slug) }).catch(e => e)
+      const err = await $fetch<any>(path, { method, ...withOrgHeader(roleless.auth, org.slug) }).catch(e => e)
       expect(err.statusCode, `${method} ${path}`).toBe(403)
     }
     const ok = await $fetch<{ channels: Array<{ id: string }> }>('/api/messages/conversations', withOrgHeader(member.auth, org.slug))

@@ -19,6 +19,8 @@ import {
   clearMailhog
 } from '../helpers'
 
+interface SentInvite { id: string, kind: string, url: string }
+
 describe('POST /api/admin/users/invite (host-admin multi-org)', () => {
   const sql = getHostAdminDb()
 
@@ -84,7 +86,7 @@ describe('POST /api/admin/users/invite (host-admin multi-org)', () => {
     const orgB = await createTestOrg(sql)
     const email = `test-tenancy-invite-${randomUUID().slice(0, 8)}@example.com`
 
-    const res = await $fetch('/api/admin/users/invite', {
+    const res = await $fetch<{ invite: SentInvite, attachments: Array<{ status: string }> }>('/api/admin/users/invite', {
       method: 'POST',
       body: {
         email,
@@ -121,7 +123,7 @@ describe('POST /api/admin/users/invite (host-admin multi-org)', () => {
     const { auth } = await createOperatorAdmin(sql)
     const org = await createTestOrg(sql)
 
-    const res = await $fetch('/api/admin/users/invite', {
+    const res = await $fetch<{ invite: SentInvite, attachments: Array<{ status: string }> }>('/api/admin/users/invite', {
       method: 'POST',
       body: { link: true, display_name: 'test-tenancy-link', attachments: [{ orgId: org.id, roles: ['member'] }] },
       ...auth
@@ -148,7 +150,7 @@ describe('POST /api/admin/users/invite (host-admin multi-org)', () => {
     const existing = await createTenancyUser(sql)
     await sql`INSERT INTO memberships (id, user_id, org_id, roles) VALUES (${randomUUID()}, ${existing.id}, ${org.id}, ${'{member}'})`
 
-    const res = await $fetch('/api/admin/users/invite', {
+    const res = await $fetch<{ invite: SentInvite, attachments: Array<{ status: string }> }>('/api/admin/users/invite', {
       method: 'POST',
       body: { link: true, display_name: 'test-tenancy-link', attachments: [{ orgId: org.id, roles: ['admin'] }] },
       ...auth
@@ -168,7 +170,7 @@ describe('POST /api/admin/users/invite (host-admin multi-org)', () => {
     const { auth } = await createOperatorAdmin(sql)
     const org = await createTestOrg(sql)
     const email = `test-tenancy-invite-${randomUUID().slice(0, 8)}@example.com`
-    const created = await $fetch('/api/admin/users/invite', {
+    const created = await $fetch<{ invite: SentInvite, attachments: Array<{ status: string }> }>('/api/admin/users/invite', {
       method: 'POST',
       body: { email, attachments: [{ orgId: org.id, roles: ['member'] }] },
       ...auth
@@ -193,7 +195,7 @@ describe('POST /api/admin/users/invite (host-admin multi-org)', () => {
     const orgA = await createTestOrg(sql)
     const existing = await createTenancyUser(sql)
 
-    const res = await $fetch('/api/admin/users/invite', {
+    const res = await $fetch<{ invite: SentInvite, attachments: Array<{ status: string }> }>('/api/admin/users/invite', {
       method: 'POST',
       body: {
         email: existing.email,
@@ -201,7 +203,7 @@ describe('POST /api/admin/users/invite (host-admin multi-org)', () => {
       },
       ...auth
     })
-    expect(res.attachments[0].status).toBe('attached')
+    expect(res.attachments[0]!.status).toBe('attached')
 
     const memberships = await sql<{ c: number }[]>`SELECT count(*)::int as c FROM memberships WHERE user_id = ${existing.id} AND org_id = ${orgA.id}`
     expect(memberships[0]!.c).toBe(1)

@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "release": "bun run scripts/release.ts"
+    "release": "bun run scripts/release.ts",
+    "typecheck:consumer": "bun run scripts/typecheck-consumer.ts"
   },
   "workspaces": [
     "dev",

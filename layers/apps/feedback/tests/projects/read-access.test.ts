@@ -40,7 +40,7 @@ describe('feedback read access', () => {
     const member = await addFeedbackMember(sql, org.id, ['member'])
 
     for (const path of readPaths) {
-      const err = await $fetch(path, withOrgHeader(roleless.auth, org.slug)).catch(e => e)
+      const err = await $fetch<any>(path, withOrgHeader(roleless.auth, org.slug)).catch(e => e)
       expect(err.statusCode, path).toBe(403)
       await $fetch(path, withOrgHeader(member.auth, org.slug))
     }
@@ -54,7 +54,7 @@ describe('feedback read access', () => {
       ON CONFLICT (org_id, app_id) DO UPDATE SET enabled = excluded.enabled
     `
     for (const path of readPaths) {
-      const err = await $fetch(path, withOrgHeader(auth, org.slug)).catch(e => e)
+      const err = await $fetch<any>(path, withOrgHeader(auth, org.slug)).catch(e => e)
       expect(err.statusCode, path).toBe(410)
     }
     const write = await $fetch('/api/feedback/projects', {

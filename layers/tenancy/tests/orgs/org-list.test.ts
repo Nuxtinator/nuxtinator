@@ -35,10 +35,10 @@ describe('GET /api/orgs (caller\'s memberships)', () => {
 
     const res = await $fetch('/api/orgs', getAuthHeaders(user))
     expect(res.orgs.length).toBe(2)
-    expect(res.orgs[0].name).toBe('Alpha Co')
-    expect(res.orgs[0].roles).toEqual(['member'])
-    expect(res.orgs[1].name).toBe('Zeta Co')
-    expect(res.orgs[1].roles).toEqual(['admin'])
+    expect(res.orgs[0]!.name).toBe('Alpha Co')
+    expect(res.orgs[0]!.roles).toEqual(['member'])
+    expect(res.orgs[1]!.name).toBe('Zeta Co')
+    expect(res.orgs[1]!.roles).toEqual(['admin'])
   })
 
   it('does not leak orgs the caller is not a member of', async () => {

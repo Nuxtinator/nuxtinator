@@ -38,9 +38,9 @@ export interface AiFakeScript {
 }
 
 export interface AiFakeCall {
-  kind: 'complete' | 'generate'
+  kind: 'complete' | 'generate' | 'embed'
   model: string
-  system: string | undefined
+  system: string | Array<{ text: string, cache?: boolean }> | undefined
   messages: Array<{ role: string, content: string }>
   tools: string[]
   toolResults: Array<{ name: string, input: Record<string, unknown>, result: string }>

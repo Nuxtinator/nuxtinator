@@ -35,7 +35,7 @@ describe('list-of-100 access gate', () => {
     const auth = getAuthHeaders(user)
 
     for (const e of ENDPOINTS) {
-      const err = await $fetch(e.path, { method: e.method, body: e.body, ...withOrgHeader(auth, org.slug) }).catch(err => err)
+      const err = await $fetch<any>(e.path, { method: e.method, body: e.body, ...withOrgHeader(auth, org.slug) }).catch(err => err)
       expect(err.statusCode, `${e.method} ${e.path}`).toBe(410)
     }
   })

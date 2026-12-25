@@ -16,6 +16,8 @@ import {
   clearMailhog
 } from '../helpers'
 
+interface SentInvite { id: string, kind: string, url: string }
+
 describe('POST /api/o/[orgSlug]/invite', () => {
   const sql = getHostAdminDb()
 
@@ -66,7 +68,7 @@ describe('POST /api/o/[orgSlug]/invite', () => {
     const { org, auth } = await createOrgWithAdmin(sql)
     const email = `test-tenancy-orginvite-${randomUUID().slice(0, 8)}@example.com`
 
-    const res = await $fetch(`/api/o/${org.slug}/invite`, {
+    const res = await $fetch<{ invite: SentInvite, status: string }>(`/api/o/${org.slug}/invite`, {
       method: 'POST',
       body: { email, display_name: 'New Person', roles: ['member'] },
       ...withOrgHeader(auth, org.slug)
@@ -82,7 +84,7 @@ describe('POST /api/o/[orgSlug]/invite', () => {
     const msg = await waitForMailTo(email)
     const token = extractTokenFromBody(msg.body, 'token')
     const info = await $fetch(`/api/auth/invite-info?token=${token}`)
-    expect(info.orgs[0].slug).toBe(org.slug)
+    expect(info.orgs[0]!.slug).toBe(org.slug)
   })
 
   it('returns 409 when an invite is already pending for that email in this org', async () => {
@@ -95,7 +97,7 @@ describe('POST /api/o/[orgSlug]/invite', () => {
 
   it('creates a link invite, lists it, and revokes it', async () => {
     const { org, auth } = await createOrgWithAdmin(sql)
-    const res = await $fetch(`/api/o/${org.slug}/invite`, {
+    const res = await $fetch<{ invite: SentInvite, status: string }>(`/api/o/${org.slug}/invite`, {
       method: 'POST',
       body: { link: true, display_name: 'test-tenancy-link', roles: ['member'] },
       ...withOrgHeader(auth, org.slug)
@@ -115,7 +117,7 @@ describe('POST /api/o/[orgSlug]/invite', () => {
     const { org, auth } = await createOrgWithAdmin(sql)
     const existing = await createTenancyUser(sql)
 
-    const res = await $fetch(`/api/o/${org.slug}/invite`, {
+    const res = await $fetch<{ invite: SentInvite, status: string }>(`/api/o/${org.slug}/invite`, {
       method: 'POST',
       body: { email: existing.email, roles: ['member'] },
       ...withOrgHeader(auth, org.slug)
@@ -159,7 +161,7 @@ describe('POST /api/o/[orgSlug]/invite', () => {
     const { org, auth } = await createOrgWithAdmin(sql)
     const email = `test-tenancy-${randomUUID().slice(0, 8)}@example.com`
 
-    const res = await $fetch(`/api/o/${org.slug}/invite`, {
+    const res = await $fetch<{ invite: SentInvite, status: string }>(`/api/o/${org.slug}/invite`, {
       method: 'POST',
       body: { email, display_name: 'New Admin', roles: ['admin'] },
       ...withOrgHeader(auth, org.slug)
@@ -190,7 +192,7 @@ describe('resend / revoke of an org invite', () => {
   }
 
   async function linkInvite(org: { slug: string }, auth: Parameters<typeof withOrgHeader>[0], roles: string[]) {
-    const res = await $fetch(`/api/o/${org.slug}/invite`, {
+    const res = await $fetch<{ invite: SentInvite, status: string }>(`/api/o/${org.slug}/invite`, {
       method: 'POST',
       body: { link: true, display_name: 'test-tenancy-link', roles },
       ...withOrgHeader(auth, org.slug)

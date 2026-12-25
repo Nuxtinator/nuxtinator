@@ -25,7 +25,7 @@ describe('host-admin /api/admin/orgs/[orgId]/members/*', () => {
 
     const res = await $fetch(`/api/admin/orgs/${org.id}/members`, auth)
     expect(Array.isArray(res.members)).toBe(true)
-    const found = res.members.find((m: { user_id: string }) => m.user_id === member.id)
+    const found = res.members.find((m: { user_id: string }) => m.user_id === member.id)!
     expect(found).toBeDefined()
     expect(found.email).toBe(member.email)
     expect(found.display_name).toBe('Bob')

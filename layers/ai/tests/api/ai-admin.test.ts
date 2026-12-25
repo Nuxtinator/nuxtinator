@@ -70,7 +70,7 @@ describe('ai admin config', () => {
   it('serves the live model list to any authenticated user', async () => {
     const { opts } = await createAiOrg(sql, { admin: false })
     const { models } = await $fetch<{ models: { id: string, name: string }[] }>('/api/ai/models', { ...opts })
-    expect(models.map(m => m.id)).toEqual(expect.arrayContaining(AI_TEST_MODEL_IDS))
+    expect(models.map(m => m.id)).toEqual(expect.arrayContaining([...AI_TEST_MODEL_IDS]))
   })
 
   it('enables models and reflects them with live info', async () => {

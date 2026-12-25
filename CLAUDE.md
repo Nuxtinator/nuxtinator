@@ -76,8 +76,10 @@ bun dev          # start dev server (runs migrations on boot via Nitro plugin)
 bun run build    # production build
 bun run preview  # preview built app
 bun run lint     # eslint
-bun run typecheck  # vue-tsc / nuxt typecheck
+bun run typecheck  # vue-tsc / nuxt typecheck, layer tests, seeds, scripts and mcp folders included
 ```
+
+From the repo root, `bun run typecheck:consumer` typechecks the layers as a host sees them: copied into `_layers/` of a throwaway `prod/`, on freshly resolved dependencies, once with tenancy and once without. Run it after changing layer code. CI ([typecheck.yml](.github/workflows/typecheck.yml)) runs both typechecks on every PR and weekly, and `bun run release` refuses to tag while the consumer one fails.
 
 Dev server defaults to port **2080**.
 
@@ -330,6 +332,14 @@ Database is Postgres via Kysely + `kysely-postgres-js`. Schema composed: core ta
 - **Origin check.** Core's [02.origin-check.ts](layers/core/server/middleware/02.origin-check.ts) answers 403 to any request other than GET, HEAD or OPTIONS that the browser reports as coming from another origin (`Sec-Fetch-Site` other than `same-origin` / `none`; without that header, an `Origin` that isn't `NUXT_PUBLIC_SITE_URL`'s). Requests with neither header and `Authorization: Bearer` requests pass. A route that takes writes from other origins (a webhook, a widget's public API, an OAuth endpoint) is registered from its layer's Nitro plugin with `registerCrossOriginWrite('/path', '/prefix/**')`; register only routes that don't act on the session cookie alone.
 - **Security headers.** Core's [01.security-headers.ts](layers/core/server/middleware/01.security-headers.ts) sends `X-Content-Type-Options: nosniff` and `Content-Security-Policy: frame-ancestors 'none'`, plus `Strict-Transport-Security` when the site URL is https. A header a route sets itself wins, so a page meant to be embedded sets its own `Content-Security-Policy` in `routeRules` or in its handler.
 - App-id prefix everything — paths, tables, migration names, permissions, components, composables.
+
+## Depending on optional layers
+
+A layer uses another layer's tables, aliases or auto-imports only if it lists that layer in `nuxtinator.requires`, or it also works without it. Tenancy is always optional, so:
+
+- `orgs`, `memberships` and the other tenancy tables exist only in multi mode, and are typed only when tenancy is loaded. Query them behind an `orgId` check and through raw `sql` with a typed result ([org-members.ts](layers/records/server/utils/org-members.ts)), and give single mode its own answer (usually all users). Never `ctx.orgId!`.
+- Import tenancy helpers from `#tenant` / `#tenant/server`; the tenancy layer's auto-imports don't exist in single mode.
+- MCP tools of a layer that doesn't require `mcp` live in its `mcp/` folder and are registered by a module that checks for the `#mcp-layer` alias ([crm-mcp.ts](layers/apps/crm/modules/crm-mcp.ts)).
 
 ## Conventions for cross-layer imports
 

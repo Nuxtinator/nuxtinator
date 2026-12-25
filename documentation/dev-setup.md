@@ -51,8 +51,10 @@ bun run dev          # dev server (port 2080, runs migrations on boot)
 bun run build        # prod build
 bun run preview      # preview built app
 bun run lint         # eslint
-bun run typecheck    # vue-tsc / nuxt typecheck
+bun run typecheck    # vue-tsc / nuxt typecheck, layer tests included
 ```
+
+From the repo root, `bun run typecheck:consumer` builds two throwaway hosts from `prod/` (with and without tenancy), copies the layers into their `_layers/`, installs the newest dependency versions and typechecks both. It catches what `dev/` can't show, because `dev/` always loads every layer on locked versions. `--variant multi|single` runs one of them, `--ref <ref>` checks a commit instead of the working tree, and `--keep` leaves the hosts on disk.
 
 ## How layers are wired
 
