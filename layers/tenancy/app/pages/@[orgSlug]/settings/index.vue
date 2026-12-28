@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { validateSlug } from '#core/app/utils/slug'
+
 definePageMeta({
   middleware: 'auth'
 })
@@ -23,12 +25,33 @@ const saving = ref(false)
 const saveErr = ref('')
 const saveOk = ref('')
 
+const slugModalOpen = ref(false)
+const slugConfirm = ref('')
+const newSlug = computed(() => formSlug.value.trim())
+const slugConfirmed = computed(() => slugConfirm.value.trim() === newSlug.value)
+
 watch(org, (next) => {
   if (next) {
     formName.value = next.name
     formSlug.value = next.slug
   }
 }, { immediate: true })
+
+// A new slug breaks every link to the org, so it is saved only from the dialog.
+function submit() {
+  if (newSlug.value === org.value?.slug) return save()
+  saveOk.value = ''
+  saveErr.value = validateSlug(newSlug.value) ?? ''
+  if (saveErr.value) return
+  slugConfirm.value = ''
+  slugModalOpen.value = true
+}
+
+async function confirmSlug() {
+  if (!slugConfirmed.value || saving.value) return
+  await save()
+  slugModalOpen.value = false
+}
 
 async function save() {
   saving.value = true
@@ -39,7 +62,7 @@ async function save() {
       `/api/o/${orgSlug.value}`,
       {
         method: 'PATCH',
-        body: { name: formName.value.trim(), slug: formSlug.value.trim() }
+        body: { name: formName.value.trim(), slug: newSlug.value }
       }
     )
     saveOk.value = 'Saved.'
@@ -74,7 +97,7 @@ useHead({ title: 'General' })
       <form
         v-else-if="org"
         class="space-y-4 max-w-md"
-        @submit.prevent="save"
+        @submit.prevent="submit"
       >
         <UFormField label="Name">
           <UInput
@@ -112,5 +135,72 @@ useHead({ title: 'General' })
         </UButton>
       </form>
     </div>
+
+    <UModal
+      v-model:open="slugModalOpen"
+      title="Change this organization's slug?"
+      :dismissible="!saving"
+      :close="!saving"
+      :ui="{ content: 'max-w-md' }"
+    >
+      <template #body>
+        <form
+          id="confirm-org-slug-form"
+          class="space-y-5"
+          @submit.prevent="confirmSlug"
+        >
+          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            <dt class="text-(--ui-text-muted)">
+              Old address
+            </dt>
+            <dd class="font-mono break-all">
+              /@{{ org?.slug }}
+            </dd>
+            <dt class="text-(--ui-text-muted)">
+              New address
+            </dt>
+            <dd class="font-mono break-all">
+              /@{{ newSlug }}
+            </dd>
+          </dl>
+          <p class="text-sm">
+            Links and bookmarks to the old address stop working right away, for
+            everyone in the organization. They don't redirect to the new one.
+          </p>
+          <UFormField :label="`Type ${newSlug} to confirm`">
+            <UInput
+              v-model="slugConfirm"
+              class="w-full"
+              autofocus
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
+              :disabled="saving"
+            />
+          </UFormField>
+        </form>
+      </template>
+      <template #footer>
+        <div class="flex gap-2 justify-end w-full">
+          <UButton
+            variant="ghost"
+            color="neutral"
+            :disabled="saving"
+            @click="slugModalOpen = false"
+          >
+            Cancel
+          </UButton>
+          <UButton
+            type="submit"
+            form="confirm-org-slug-form"
+            color="error"
+            :loading="saving"
+            :disabled="!slugConfirmed"
+          >
+            Change slug
+          </UButton>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>
