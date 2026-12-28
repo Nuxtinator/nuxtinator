@@ -227,7 +227,7 @@ const editorProps = {
     insertImages(files)
     return true
   },
-  handleDrop(view: { posAtCoords: (coords: { left: number, top: number }) => { pos: number } | null }, event: DragEvent, _slice: unknown, moved: boolean) {
+  handleDrop(view: { posAtCoords: (coords: { left: number, top: number }) => { pos: number } | null }, event: DragEvent, _slice: unknown, moved: unknown) {
     const files = moved ? [] : imageFiles(event.dataTransfer?.files)
     if (files.length === 0 || !props.imageUploadUrl) return false
     event.preventDefault()
