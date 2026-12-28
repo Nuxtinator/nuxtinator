@@ -34,6 +34,12 @@ These entries are also the rules for their feature, with the components it's bui
 - **A person's avatar is changed by clicking it** (`UserAvatarPicker`), on `/admin/users` and an org's Members page: the same popover as a group's Image tab, without the Icon tab, and saved at once since those slideovers have no form to save it with. "Upload avatar" and "Remove avatar" buttons under the name were rejected: they took a row of the header for something rarely changed, and groups and people would have set their picture in two different ways.
 - **A new avatar for a person is positioned before it is saved** (`AvatarCropModal`), from the account page and from `UserAvatarPicker`: the picture fills a square with a circle over it, the person drags it and zooms with a slider (or the wheel, arrows and +/-), and Save uploads a 512px square of what the circle shows. Uploading the file as chosen and centring it in the circle was replaced because a photo with the face off-centre had no way to fix it. The size limit applies to the cropped image, so a large phone photo still fits. A crop library (Cropper.js, vue-advanced-cropper) was rejected as more than one circle, a drag and a zoom need. An animated GIF keeps only its first frame.
 
+## Organization settings
+
+- **Changing an org's slug asks for a typed confirmation** (`/@<slug>/settings`): Save opens a dialog with the old and new `/@` address and what stops working, and its button stays off until the new slug is typed. Every link to the org breaks at once with no redirect, and help text under the field was the only warning (feedback card, 2026-12). Changing only the name saves without the dialog.
+  - Typing the new slug was chosen over typing the current one, as deleting an org asks: the new slug is what everyone's links will hold, so typing it twice also catches a typo.
+  - A plain yes/no confirm was rejected: it's clicked through out of habit, and a slug change can't be softened afterwards.
+
 ## Views and records
 
 - **A view holds tabs, shown in the header row next to its name.** The view keeps the record type, sharing, a base filter and any hand-picked records; each tab picks its own layout (board, list, table or calendar), grouping, card fields, sort and an extra filter ANDed with the view's. "My tasks" is one view with "My open tasks", "By status" and so on as tabs, so one share covers all of them.
